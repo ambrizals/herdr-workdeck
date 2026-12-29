@@ -1,0 +1,69 @@
+# Workdeck
+
+A [Herdr](https://herdr.dev) layout for running several coding agents (Claude Code, OpenCode, Kilo Code) side by side: projects and tabs on the left, the agent's name, context use and cost in the top bar, and Files, Git, PRs, Issues and an Inbox on the right.
+
+![Workdeck](preview.png)
+
+*Sample projects and balances.*
+
+## Install
+
+Made on macOS with Herdr 0.1.21. Not tried on Windows or Linux.
+
+In Herdr, ask your agent:
+
+> Read ~/.config/herdr-app/AGENTS.md, then add this layout: https://github.com/ambrizals/herdr-workdeck
+
+Or by hand, from a clone. This never overwrites a mod you already have, it only names it:
+
+```sh
+H="${HERDR_APP_HOME:-$HOME/.config/herdr-app}"
+for m in mods/*; do n=$(basename "$m"); [ -e "$H/mods/$n" ] && echo "already there, skipped: $n" || cp -R "$m" "$H/mods/$n"; done
+[ -e "$H/layouts/workdeck.json" ] && echo "layout already there" || cp layouts/workdeck.json "$H/layouts/"
+herdr-app do layout.switch '{"name":"workdeck"}'
+```
+
+Several borrowed mods here are changed (see [NOTICE](NOTICE)). If you already have the original of one, such as `git-panel`, Workdeck runs with yours, but files may open differently and the panel won't slide.
+
+Then merge what you want of `keys.json` into your own, and `programs.json` if you use Kilo.
+
+### Optional parts
+
+| For | You need |
+|---|---|
+| Context use, cost, Inbox, balances | `node` 22.13 or later (it reads SQLite) |
+| PRs and Issues | [`gh`](https://cli.github.com), signed in |
+| PRs | the helper: `cd helper/branch-pr && go build -o "$H/mods/branch-pr/bin/herdr-pr" .` |
+| Issues from Linear instead of GitHub | the same in `helper/branch-issue`, to `mods/branch-issue/bin/herdr-linear`, and `"provider": "linear"` in its settings |
+| Kilo's status and subagents | copy `extras/kilo/herdr-status.js` to `~/.config/kilo/plugin/` and restart Kilo |
+| Kubernetes, DB Explorer | `kubectl`; `psql`, `mysql` or `sqlite3` |
+| YouTube Music | macOS and Google Chrome, with *Allow JavaScript from Apple Events* on |
+| Browser in the + menu | the [Cockpit](https://github.com/quaresc/cockpit) browser mod, not included. The row is hidden without it |
+
+## What it reads and runs
+
+Mods run with your permissions. These reach outside their own folder:
+
+- **Top bar, Inbox, subagents**: read Claude Code's transcripts in `~/.claude`, and OpenCode's and Kilo's databases in `~/.local/share`, to work out context, cost and open questions. The Inbox types your answer into the agent's terminal when you click one.
+- **Balance**: runs `kilo profile` and asks `claude` for your plan's limits. Each program uses its own sign-in, and no key is read.
+- **Agent Usage**: reads the agents' local usage records, and Codex's sign-in file to tell accounts apart.
+- **Git, PRs, Issues**: run `git` and `gh`. They commit, push, comment or merge only when you click.
+- **Kubernetes and DB Explorer**: run your own client programs against the servers you choose. They can delete things, after a confirmation.
+- **YT Music**: a small background script controls the YouTube Music tab in Chrome.
+
+## Changing it
+
+`scripts/sync.py` rebuilds `layouts/`, `mods/`, `keys.json` and `programs.json` from the Herdr home the layout is made in. It never reads Herdr's saved state. Edit there, not here.
+
+```sh
+node --test $(find mods -name '*.test.*js')
+for m in branch-pr branch-issue; do (cd helper/$m && go test ./...); done
+```
+
+## Credits
+
+Workdeck stands on other people's work, above all [Herdbook](https://github.com/zylbeyondlimits/herdr-herdbook). Each source, its licence and what was changed is in [NOTICE](NOTICE), with the licence texts in [licenses/](licenses).
+
+## Licence
+
+The parts written for Workdeck are [MIT](LICENSE). Borrowed parts keep their own licences.

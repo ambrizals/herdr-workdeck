@@ -1,0 +1,17 @@
+{
+  "programs": {
+    "kilo": {
+      "name": "Kilo Code",
+      "icon": "mods/agent-usage/kilo.svg",
+      "tint": true,
+      "tile": "#1c1d21",
+      "color": "#ffffff",
+      "match": [
+        "kilocode"
+      ],
+      "run": [
+        "kilo"
+      ]
+    }
+  }
+}

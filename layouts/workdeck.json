@@ -1,0 +1,290 @@
+{
+  "id": "root",
+  "type": "row",
+  "children": [
+    {
+      "id": "sidebar",
+      "type": "column",
+      "children": [
+        {
+          "id": "brand",
+          "type": "block",
+          "content": {
+            "mod": "workdeck-chrome"
+          },
+          "size": {
+            "px": 46
+          },
+          "window_drag": true
+        },
+        {
+          "id": "sidebar-lists",
+          "type": "column",
+          "children": [
+            {
+              "id": "balance",
+              "type": "block",
+              "content": {
+                "mod": "workdeck-balance"
+              },
+              "size": {
+                "px": 128
+              },
+              "min": 30,
+              "resizable": false
+            },
+            {
+              "id": "spaces",
+              "type": "block",
+              "content": {
+                "mod": "workdeck-spaces"
+              },
+              "size": {
+                "px": 76
+              },
+              "min": 60
+            },
+            {
+              "id": "agents",
+              "type": "block",
+              "content": {
+                "mod": "workdeck-agents"
+              },
+              "size": {
+                "weight": 1
+              },
+              "min": 90
+            }
+          ]
+        },
+        {
+          "id": "yt-music",
+          "type": "block",
+          "content": {
+            "mod": "yt-music"
+          },
+          "size": {
+            "px": 0
+          },
+          "min": 0
+        },
+        {
+          "id": "sidebar-footer",
+          "type": "block",
+          "content": {
+            "mod": "workdeck-chrome",
+            "props": {
+              "footer": true
+            }
+          },
+          "size": {
+            "px": 69
+          }
+        }
+      ],
+      "size": {
+        "px": 251
+      },
+      "min": 251,
+      "max": 480,
+      "background": "chrome",
+      "resizable": false
+    },
+    {
+      "id": "work",
+      "type": "column",
+      "children": [
+        {
+          "id": "tabs",
+          "type": "block",
+          "content": {
+            "mod": "workdeck-topbar"
+          },
+          "size": {
+            "px": 42
+          },
+          "window_drag": true
+        },
+        {
+          "id": "work-body",
+          "type": "row",
+          "children": [
+            {
+              "id": "main-side",
+              "type": "row",
+              "gap": 0,
+              "resizable": false,
+              "children": [
+                {
+                  "id": "gap-left",
+                  "type": "block",
+                  "content": {
+                    "mod": "workdeck-panel-toggle",
+                    "props": {
+                      "blank": true
+                    }
+                  },
+                  "size": {
+                    "px": 8
+                  }
+                },
+                {
+                  "id": "main",
+                  "type": "block",
+                  "content": {
+                    "tab": "active",
+                    "pane": {
+                      "background": "background",
+                      "border": {
+                        "width": 1,
+                        "color": "border"
+                      },
+                      "focus": {
+                        "width": 1,
+                        "color": "accent"
+                      },
+                      "gap": 8,
+                      "lone": true,
+                      "corners": {
+                        "radii": [
+                          10,
+                          10,
+                          10,
+                          10
+                        ],
+                        "outside": "canvas"
+                      }
+                    }
+                  },
+                  "background": "canvas"
+                },
+                {
+                  "id": "panel-toggle",
+                  "type": "block",
+                  "content": {
+                    "mod": "workdeck-panel-toggle"
+                  },
+                  "size": {
+                    "px": 8
+                  }
+                }
+              ]
+            },
+            {
+              "id": "panel",
+              "type": "row",
+              "children": [
+                {
+                  "id": "panel-body",
+                  "type": "stack",
+                  "children": [
+                    {
+                      "id": "files",
+                      "type": "block",
+                      "content": {
+                        "mod": "file-explorer"
+                      },
+                      "title": "Files"
+                    },
+                    {
+                      "id": "changes",
+                      "type": "block",
+                      "content": {
+                        "mod": "git-panel"
+                      },
+                      "title": "Git"
+                    },
+                    {
+                      "id": "prs",
+                      "type": "block",
+                      "content": {
+                        "mod": "branch-pr"
+                      },
+                      "title": "PRs"
+                    },
+                    {
+                      "id": "issues",
+                      "type": "block",
+                      "content": {
+                        "mod": "branch-issue"
+                      },
+                      "title": "Issues"
+                    },
+                    {
+                      "id": "asks",
+                      "type": "block",
+                      "content": {
+                        "mod": "workdeck-asks"
+                      },
+                      "title": "Inbox"
+                    }
+                  ],
+                  "active": "files"
+                },
+                {
+                  "id": "gap-right",
+                  "type": "block",
+                  "content": {
+                    "mod": "workdeck-panel-toggle",
+                    "props": {
+                      "blank": true
+                    }
+                  },
+                  "size": {
+                    "px": 8
+                  }
+                }
+              ],
+              "size": {
+                "px": 446
+              },
+              "min": 288,
+              "max": 908,
+              "gap": 0,
+              "resizable": false
+            }
+          ],
+          "padding": [
+            8,
+            0
+          ],
+          "gap": 0
+        },
+        {
+          "id": "status",
+          "type": "block",
+          "content": {
+            "mod": "workspace-status"
+          },
+          "size": {
+            "px": 28
+          }
+        }
+      ],
+      "resizable": false
+    }
+  ],
+  "background": "canvas",
+  "terminal_padding": [
+    12,
+    0
+  ],
+  "divider": {
+    "width": 1,
+    "color": "border"
+  },
+  "titlebar": "none",
+  "traffic_lights": [
+    12,
+    16
+  ],
+  "terminal_menu": "workdeck-menu",
+  "link_handlers": [
+    "editor-links"
+  ],
+  "title": "Workdeck",
+  "theme": {
+    "light": "paper",
+    "dark": "moss"
+  }
+}

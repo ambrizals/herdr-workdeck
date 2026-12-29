@@ -1,0 +1,7 @@
+.DS_Store
+*.d.ts
+jsconfig.json
+node_modules/
+bin/
+__pycache__/
+*.tmp

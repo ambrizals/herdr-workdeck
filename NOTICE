@@ -1,0 +1,49 @@
+Workdeck
+========
+
+A Herdr layout made of new mods and changed copies of other people's. Licence texts and
+the original notices are in licenses/, and beside some mods.
+
+From Herdbook, https://github.com/zylbeyondlimits/herdr-herdbook (17172db), MIT, itself partly
+adapted from Herdr's shipped mods (Apache-2.0). See the NOTICE in each folder too.
+  layouts/workdeck.json          changed: top bar, right panel, gaps, sizes, theme
+  mods/workdeck-agents           from herdbook-agents. Changed: tab cards, subagents, pins, motion
+  mods/workdeck-spaces           from herdbook-spaces. Changed: status list, history, motion
+  mods/workdeck-topbar           from herdbook-tabs. Changed: usage, cost, panel tabs, page controls
+  mods/workdeck-pane-controls    from herdbook-pane. Changed: context and cost reader
+  mods/workdeck-menu             from herdbook-menu. Changed: pins
+  mods/workdeck-rename           from herdbook-rename. Only renamed
+
+From Herdr, https://github.com/herdrdev/herdr-app, Apache-2.0
+  mods/workdeck-chrome           from workspace-chrome. Changed: keeps its layout at the minimum width
+  mods/workdeck-new-menu         from new-menu. Changed: DB Explorer, Kubernetes and Browser rows
+
+From herdr-powertools, https://github.com/stefanoginella/herdr-powertools (044d10d), Apache-2.0
+  mods/git-panel                 changed: sliding, how files open
+  mods/git-diff                  changed: opens in a tab, no file list, top bar controls
+  mods/file-explorer             changed: sliding, files open in new tabs
+  mods/file-editor               changed: changed lines are highlighted, top bar controls
+  mods/editor-links              changed: opens files in new tabs
+  mods/agent-usage               (188f2a8) unchanged
+
+From munza's herdr-mods, https://github.com/munza/herdr-mods (35425e6), Apache-2.0
+  mods/branch-pr                 changed: sliding, how files open
+  mods/branch-issue              changed: sliding, GitHub is the default provider
+  mods/better-changes            changed: opens in a tab, top bar controls
+  helper/                        unchanged source of the two helper programs
+
+From herdr-db-explorer, https://github.com/AlexJoom/herdr-db-explorer (7b88a1a), Apache-2.0
+  mods/workdeck-db-explorer      changed: title in the top bar, saved state, diagram
+
+From jchen0824's herdr-mods, https://github.com/jchen0824/herdr-mods (232363b), MIT
+  mods/kube                      changed: selection, bulk scale and delete, port forwarding, top bar
+
+From cybertron288's herdr-mods, https://github.com/cybertron288/herdr-mods (3150236), MIT
+  mods/yt-music                  changed: previous and next, queue
+
+The Inbox (mods/workdeck-asks) was inspired by dg-inbox in https://github.com/dobraga/herdr-mods.
+
+In every changed copy, names of the mods it refers to were changed to workdeck-*.
+Everything else, by the author of this repository: workdeck-asks, workdeck-balance,
+workdeck-panel-ghost, workdeck-panel-toggle, workdeck-side-menu, workdeck-sub-list,
+workdeck-subagents, workdeck-yt-queue, scripts/ and extras/.

@@ -1,0 +1,5 @@
+{
+  "place": "none",
+  "title": "Top bar",
+  "cloned_from": { "name": "herdbook-tabs", "version": "0.1.16" }
+}

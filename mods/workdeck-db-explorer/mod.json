@@ -1,0 +1,20 @@
+{
+  "version": "1.9.1",
+  "place": "none",
+  "title": "DB Explorer with saved connections",
+  "palette": [
+    {
+      "title": "DB Explorer with saved connections",
+      "command": "tab.new",
+      "args": {
+        "mod": "workdeck-db-explorer",
+        "name": "DB Explorer"
+      },
+      "words": "database postgres sql connection"
+    }
+  ],
+  "cloned_from": {
+    "name": "db-explorer",
+    "version": "0.1.21"
+  }
+}

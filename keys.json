@@ -1,0 +1,71 @@
+{
+  "global": {
+    "alt-f2": "mod.open:workdeck-rename",
+    "ctrl-cmd-g": "workdeck-topbar.side",
+    "cmd-shift-u": "mod.open:agent-usage",
+    "cmd-shift-k": {
+      "command": "tab.new",
+      "args": {
+        "name": "Kubernetes",
+        "mod": "kube"
+      }
+    },
+    "ctrl-shift-d": {
+      "args": {
+        "mod": "workdeck-db-explorer",
+        "name": "DB Explorer"
+      },
+      "command": "tab.new"
+    }
+  },
+  "mod:file-editor": {
+    "alt-down": "file-editor.line-down",
+    "alt-f3": "file-editor.next-change",
+    "alt-shift-f3": "file-editor.prev-change",
+    "alt-up": "file-editor.line-up",
+    "cmd-/": "file-editor.comment",
+    "cmd-\\": "file-editor.split-right",
+    "cmd-alt-\\": "file-editor.other-side",
+    "cmd-alt-f": "file-editor.replace",
+    "cmd-b": "file-editor.bold",
+    "cmd-d": "file-editor.next-same",
+    "cmd-e": "file-editor.code",
+    "cmd-f": "file-editor.find",
+    "cmd-g": "file-editor.find-next",
+    "cmd-i": "file-editor.italic",
+    "cmd-k": "file-editor.link",
+    "cmd-s": "file-editor.save",
+    "cmd-shift-7": "file-editor.numbers",
+    "cmd-shift-8": "file-editor.bullets",
+    "cmd-shift-9": "file-editor.tasks",
+    "cmd-shift-d": "file-editor.duplicate",
+    "cmd-shift-g": "file-editor.find-prev",
+    "cmd-shift-v": "file-editor.preview",
+    "cmd-shift-x": "file-editor.strike",
+    "cmd-w": "file-editor.close",
+    "ctrl-shift-v": "file-editor.preview",
+    "ctrl-w": "file-editor.close",
+    "escape": "file-editor.escape"
+  },
+  "mod:file-editor > Input": {
+    "cmd-\\": "file-editor.split-right",
+    "cmd-alt-\\": "file-editor.other-side",
+    "cmd-f": "file-editor.find",
+    "cmd-shift-v": "file-editor.preview",
+    "cmd-w": "file-editor.close",
+    "ctrl-shift-v": "file-editor.preview",
+    "ctrl-w": "file-editor.close"
+  },
+  "mod:file-explorer": {
+    "cmd-alt-c": "file-explorer.copy-path",
+    "cmd-alt-shift-c": "file-explorer.copy-relative-path",
+    "cmd-backspace": "file-explorer.delete",
+    "cmd-alt-n": "file-explorer.new-file",
+    "cmd-alt-shift-n": "file-explorer.new-folder",
+    "f2": "file-explorer.rename",
+    "cmd-z": "file-explorer.undo"
+  },
+  "layout:workdeck": {
+    "cmd-b": "terminal"
+  }
+}
