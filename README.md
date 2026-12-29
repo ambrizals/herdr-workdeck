@@ -87,6 +87,30 @@ Then merge what you want of `keys.json` into your own, and `programs.json` if yo
 | FigCraft (interface designs) | `node` 18 or later. Pick FigCraft in the + menu to download it, then connect your agents: see [its guide](mods/workdeck-figcraft/README.md). It opens in your normal browser |
 | Browser in the + menu | the [Cockpit](https://github.com/quaresc/cockpit) browser mod, not included. The row is hidden without it |
 
+## Design with FigCraft and your agents
+
+Draw interface designs in [FigCraft](https://github.com/storytold/figcraft), or let OpenCode, Kilo or Claude Code draw them. Designs are `.figcraft` files in your project, and an open design updates when an agent saves it.
+
+1. **Download it.** Pick **FigCraft** in the **+** menu and press **Download FigCraft** (about 140 MB).
+2. **Connect your agents.** This finds the ones you have and backs up each settings file it changes. Add `--undo` to take it out again.
+
+   ```sh
+   node "${HERDR_APP_HOME:-$HOME/.config/herdr-app}/mods/workdeck-figcraft/connect.mjs"
+   ```
+
+3. **Start a new agent session** and ask:
+
+   | Agent | How |
+   |---|---|
+   | OpenCode, Kilo | Press Tab to choose the **designer** agent, or write `@designer` |
+   | Claude Code | Just ask, or start with `/figcraft` |
+
+   > Draw a login screen for a phone: a title, email and password fields, and a Sign in button. Save it as designs/login.figcraft.
+
+   > Open designs/login.figcraft and add a "Forgot password?" link under the button.
+
+The agent tools are set up for macOS only so far. FigCraft opens in your normal browser. Saving, conflicts, earlier versions and exports are explained in [the full guide](mods/workdeck-figcraft/README.md).
+
 ## What it reads and runs
 
 Mods run with your permissions. These reach outside their own folder:
