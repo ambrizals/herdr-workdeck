@@ -78,6 +78,16 @@ export async function kubectl(args, { context, timeout = 25000, requestTimeout =
   throw new KubeError(`kubectl isn't installed or can't start (${String(last?.message ?? last)})`);
 }
 
+// Runs kubectl and puts the base64 it prints on the clipboard, decoded. The value never comes here, and is in no
+// program's arguments.
+export async function kubectlCopy(args, { context } = {}) {
+  if (isDemo(context)) return;
+  if (!kubectlBin) await kubectl(["version", "--client"], {}).catch(() => {}); // finds kubectl
+  const script = 'v=$("$@") || exit 1; case "$v" in *[!A-Za-z0-9+/=]*) echo "The secret has no such key any more." >&2; exit 1;; esac; if command -v pbcopy >/dev/null; then set -- pbcopy; elif command -v wl-copy >/dev/null; then set -- wl-copy; else set -- xclip -selection clipboard; fi; printf "%s" "$v" | base64 --decode | "$@"';
+  const r = await exec("/usr/bin/env", [`PATH=${await kubePath()}`, "/bin/sh", "-c", script, "sh", kubectlPath(), ...(context ? ["--context", context] : []), "--request-timeout=20s", ...args], { timeout: 25000 });
+  if (r.code !== 0) throw new KubeError(r.stderr || "Couldn't copy the value");
+}
+
 export const kubectlPath = () => kubectlBin ?? "kubectl";
 
 // ---- contexts ----
@@ -493,7 +503,7 @@ function apiOf(k) {
 }
 
 export function redactSecret(o) {
-  const data = Object.fromEntries(Object.keys(o.data ?? {}).map((key) => [key, `<hidden: ${Math.floor(((o.data[key] ?? "").length * 3) / 4)} bytes>`]));
+  const data = Object.fromEntries(Object.keys(o.data ?? {}).map((key) => [key, `<hidden: ${Math.floor(((o.data[key] ?? "").replace(/=+$/, "").length * 3) / 4)} bytes>`]));
   const ann = { ...(o.metadata?.annotations ?? {}) };
   if (ann["kubectl.kubernetes.io/last-applied-configuration"]) ann["kubectl.kubernetes.io/last-applied-configuration"] = "<hidden>";
   const { stringData: _s, ...rest } = o;

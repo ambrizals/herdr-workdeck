@@ -36,7 +36,7 @@ From herdr-db-explorer, https://github.com/AlexJoom/herdr-db-explorer (7b88a1a),
   mods/workdeck-db-explorer      changed: title in the top bar, saved state, diagram
 
 From jchen0824's herdr-mods, https://github.com/jchen0824/herdr-mods (232363b), MIT
-  mods/kube                      changed: selection, bulk scale and delete, port forwarding, top bar
+  mods/kube                      changed: revealing secret values, selection, bulk scale and delete, port forwarding, top bar
 
 From cybertron288's herdr-mods, https://github.com/cybertron288/herdr-mods (3150236), MIT
   mods/yt-music                  changed: previous and next, queue

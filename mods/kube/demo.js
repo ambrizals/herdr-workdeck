@@ -146,7 +146,11 @@ function events(ctx) {
     involvedObject: { kind: "Pod", name: p.metadata.name, namespace: p.metadata.namespace }, lastTimestamp: ago(40000 + i * 9000), source: { component: "kubelet" } }));
 }
 
-const LISTS = { pods, deployments, nodes, services, events, namespaces: (ctx) => Object.keys(APPS[ctx] ?? {}).map((n) => ({
+const SECRETS = { "db-credentials": { username: "c2hvcA==", password: "ZGVtby1wYXNzd29yZA==" }, "api-token": { token: "ZGVtby10b2tlbi0xMjM0" }, "web-tls": { "tls.crt": "LS0tLS1CRUdJTiBERU1PLS0tLS0KZGVtbwotLS0tLUVORCBERU1PLS0tLS0K", "keystore.p12": "MIIA//4=" } };
+const secrets = (ctx) => (ctx === EKS ? [] : Object.entries(SECRETS).map(([name, data], i) => ({ apiVersion: "v1", kind: "Secret", type: name === "web-tls" ? "kubernetes.io/tls" : "Opaque",
+  metadata: { name, namespace: "shop", uid: `secret-${ctx}-${name}`, creationTimestamp: ago((20 + i * 9) * D) }, data })));
+
+const LISTS = { secrets, pods, deployments, nodes, services, events, namespaces: (ctx) => Object.keys(APPS[ctx] ?? {}).map((n) => ({
   apiVersion: "v1", kind: "Namespace", metadata: { name: n, uid: `ns-${ctx}-${n}`, creationTimestamp: ago(90 * D) }, status: { phase: "Active" } })) };
 
 // CPU and memory that move a little between reads.
@@ -214,6 +218,7 @@ export function kubectl(ctx, args) {
       return { metadata: { name: p.metadata.name, namespace: p.metadata.namespace }, containers: [{ name: "app", usage: { cpu: u.cpu, memory: u.mem } }] };
     }) });
   }
+  if (a[0] === "get" && a[1] === "secret") return SECRETS[a[2]]?.[/"([^"]+)"/.exec(a.at(-1))?.[1]] ?? "<no value>";
   if (a[0] === "get") {
     const res = a[1];
     const ns = a.includes("-n") ? a[a.indexOf("-n") + 1] : null;

@@ -9,6 +9,7 @@ import { theme, run, panes, spaces, focused, notify, settings, props, exec, layo
 import { Bar } from "./topbar.js"; // this setup: the title, search and refresh are in the top bar
 import * as K from "./kube.js";
 import { LogPanel } from "./logview.js";
+import * as S from "./secret.js"; // this setup: reveals a secret's values
 import * as F from "./forwards.js"; // this setup: remembered port forwards
 import * as P from "./ports.js";
 import { targetOf, workloadsOf, calls, count, warning } from "./bulk.js"; // this setup: ticked rows
@@ -87,6 +88,7 @@ export default class Kube extends View {
     this.countInput = InputState.new({ placeholder: "replicas" });
     this.sureInput = InputState.new({ placeholder: "delete" });
     this.fwd = null;              // the port forward being set up
+    this.values = {};             // {key: {busy, error, text, note}}: revealed values of the secret in the drawer
     this.view = null;             // "forwards": the list of them instead of a table
     this.card = { x: null, y: null, drag: null }; // where the popup was moved to
     this.portInput = InputState.new({ placeholder: "port" });
@@ -283,17 +285,18 @@ export default class Kube extends View {
     this.detail = o;
     this.confirm = null;
     this.scaling = false;
-    if (!same) { this.events = null; this.related = null; this.usage = null; }
+    if (!same) { this.values = {}; this.events = null; this.related = null; this.usage = null; }
     this.syncYaml();
     this.focusH.focus();
     this.loadExtras(cx);
     cx.notify();
   }
-  closeDetail() { this.detail = null; this.events = null; this.related = null; this.usage = null; this.confirm = null; this.scaling = false; }
+  closeDetail() { this.detail = null; this.values = {}; this.events = null; this.related = null; this.usage = null; this.confirm = null; this.scaling = false; }
 
   syncDetail() {
     if (!this.detail) return;
     const fresh = this.items.find((o) => this.keyOf(o) === this.keyOf(this.detail));
+    if (fresh && fresh.metadata?.resourceVersion !== this.detail.metadata?.resourceVersion) this.values = {};
     if (fresh) this.detail = fresh;
     this.syncYaml();
   }
@@ -611,6 +614,40 @@ export default class Kube extends View {
       const r = await exec("/bin/sh", ["-c", 'if command -v pbcopy >/dev/null; then printf "%s" "$1" | pbcopy; elif command -v wl-copy >/dev/null; then printf "%s" "$1" | wl-copy; else printf "%s" "$1" | xclip -selection clipboard; fi', "sh", text]).catch((e) => ({ code: 1, stderr: String(e) }));
       notify(r.code === 0 ? { title: `Copied ${text}`, level: "success", timeout: 2500 } : { title: "Couldn't copy", body: r.stderr, level: "error" });
     });
+  }
+
+  // ---- a secret's values: read when asked for, one at a time, and hidden again after a minute ----
+
+  reveal(o, key, cx) {
+    const values = this.values, context = this.ctxOf(o), v = values[key] = { busy: true };
+    cx.spawn(async (cx) => {
+      let got;
+      try { got = S.shown(await K.kubectl(S.args(o, key), { context })); } catch (e) { got = { error: msg(e) }; }
+      if (this.values !== values || values[key] !== v) return; // closed, changed or hidden meanwhile
+      const mine = values[key] = got;
+      if (!got.error) cx.timer.after(S.SHOWN, (cx) => { if (values[key] === mine) { delete values[key]; cx.notify(); } });
+      cx.notify();
+    });
+    cx.notify();
+  }
+  copyValue(o, key, cx) {
+    cx.spawn(async () => {
+      try { await K.kubectlCopy(S.args(o, key), { context: this.ctxOf(o) }); notify({ title: this.demo ? "Nothing copied: this is a demo cluster" : `Copied the value of ${key}`, level: "success", timeout: 2500 }); }
+      catch (e) { notify({ title: "Couldn't copy the value", body: msg(e), level: "error" }); }
+    });
+  }
+  secretRow(t, o, key, masked) {
+    const v = this.values[key], open = Boolean(v) && !v.busy && !v.error, size = S.size(masked);
+    return v_flex().gap(4)
+      .child(h_flex().gap(6).items_center().text_size(12)
+        .child(div().min_w(0).truncate().text_color(t.foreground).child(key))
+        .when(size !== null, (e) => e.child(div().flex_none().text_size(11).text_color(t.dim).child(`${size} bytes`)))
+        .child(div().flex_1())
+        .child(v?.busy ? svg(ICON("spinner")).size(12).text_color(t.accent).spin(900)
+          : this.link(t, `kube-secret-show-${key}`, open ? "Hide" : "Reveal", (cx) => { if (open) { delete this.values[key]; cx.notify(); } else this.reveal(o, key, cx); }))
+        .child(this.link(t, `kube-secret-copy-${key}`, "Copy", (cx) => this.copyValue(o, key, cx))))
+      .children(open ? (v.text ? [this.mono(t, v.text)] : []) : [this.mono(t, "••••••••").text_color(t.dim)])
+      .when(Boolean(v?.error || v?.note), (e) => e.child(div().text_size(11).text_color(v.error ? t.ansi1 : t.dim).child(v.error ?? v.note)));
   }
 
   // ---- table data ----
@@ -1120,7 +1157,7 @@ export default class Kube extends View {
 
   yamlView(t, o) {
     return v_flex().flex_1().min_h(0)
-      .when(o.kind === "Secret", (e) => e.child(div().px(14).py(6).text_size(11).text_color(t.dim).child("Secret values are hidden. Only key names and sizes are shown.")))
+      .when(o.kind === "Secret", (e) => e.child(div().px(14).py(6).text_size(11).text_color(t.dim).child("Secret values are hidden here. Reveal them in Overview.")))
       .child(Editor.new(this.yaml).flex_1().min_h(0));
   }
 
@@ -1230,8 +1267,8 @@ export default class Kube extends View {
         .child(this.mono(t, String(v).length > 4000 ? `${String(v).slice(0, 4000)}\n… (${String(v).length} chars, see YAML)` : String(v)))))];
       case "Secret": return [this.section(t, "Data", [
         this.kv(t, "Type", o.type),
-        ...Object.entries(o.data ?? {}).map(([k, v]) => this.kv(t, k, v)),
-        div().text_size(11).text_color(t.dim).child("Values stay hidden here. Read one with kubectl in a terminal if you need it."),
+        ...Object.entries(o.data ?? {}).map(([k, v]) => this.secretRow(t, o, k, v)),
+        div().text_size(11).text_color(t.dim).child("A revealed value is hidden again after a minute, or when you close this."),
       ])];
       case "Node": return [this.section(t, "Node", [
         this.kv(t, "Capacity", `CPU ${K.cpu(st.capacity?.cpu)} · Memory ${K.mem(st.capacity?.memory)} · Pods ${st.capacity?.pods ?? ""}`),

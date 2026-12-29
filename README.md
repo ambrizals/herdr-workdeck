@@ -94,7 +94,7 @@ Mods run with your permissions. These reach outside their own folder:
 - **Balance**: runs `kilo profile` and asks `claude` for your plan's limits. Each program uses its own sign-in, and no key is read.
 - **Agent Usage**: reads the agents' local usage records, and Codex's sign-in file to tell accounts apart.
 - **Git, PRs, Issues**: run `git` and `gh`. They commit, push, comment or merge only when you click.
-- **Kubernetes and DB Explorer**: run your own client programs against the servers you choose. They can delete things, after a confirmation.
+- **Kubernetes and DB Explorer**: run your own client programs against the servers you choose. They can delete things, after a confirmation. A Kubernetes secret's value is read only when you click Reveal or Copy.
 - **YT Music**: a small background script controls the YouTube Music tab in Chrome.
 
 ## Changing it
