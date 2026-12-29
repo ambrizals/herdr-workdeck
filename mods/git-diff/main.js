@@ -856,7 +856,7 @@ export default class GitDiff extends View {
   // This setup: alone in its tab, this pane's own bars are drawn by the top bar (workdeck-topbar, fileBar()), from
   // shared `workdeck-topbar.bar` { [tab]: bar }. A click there comes back as the command top:<tab>:<id>.
   topped() {
-    return Boolean(this.own && !this.popup && this.tab) && shared("layout") === "herdbook" && panes().filter(p => p.tab === this.tab).length === 1;
+    return Boolean(this.own && !this.popup && this.tab) && shared("layout") === "workdeck" && panes().filter(p => p.tab === this.tab).length === 1;
   }
 
   tellBar(bar, cx) {
@@ -942,7 +942,7 @@ export default class GitDiff extends View {
     } else if (name === "whole") {
       if (!this.cur || this.doc?.pictures) return;
       // This setup: the whole file is the editor's to show. A deleted one is only here.
-      if (shared("layout") === "herdbook" && this.file() && this.file().mark !== "D") return this.edit();
+      if (shared("layout") === "workdeck" && this.file() && this.file().mark !== "D") return this.edit();
       this.whole = !this.whole;
       cx.spawn(async (cx) => { await this.open(cx, false); cx.notify(); });
     } else if (name === "edit") this.edit();
@@ -990,7 +990,7 @@ export default class GitDiff extends View {
     // In a history, the file by the name it has now, whatever it was called in the commit shown.
     const path = r.source.kind === "history" ? r.source.path : f.path;
     // This setup: in a tab of its own (workdeck-topbar/file-tab.js).
-    if (shared("layout") === "herdbook") {
+    if (shared("layout") === "workdeck") {
       setShared("workdeck-topbar.open-file", { tab: this.tab, path: `${r.root}/${path}`, on: r.on ?? null, at: Date.now(), ...(line && r.source.kind === "work" ? { select: { line, start: 0, end: 0 } } : {}) });
       if (this.popup) closeOverlay(props().overlay);
       return run("workdeck-topbar.open-file");

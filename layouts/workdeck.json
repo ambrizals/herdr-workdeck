@@ -112,8 +112,6 @@
             {
               "id": "main-side",
               "type": "row",
-              "gap": 0,
-              "resizable": false,
               "children": [
                 {
                   "id": "gap-left",
@@ -143,8 +141,6 @@
                         "width": 1,
                         "color": "accent"
                       },
-                      "gap": 8,
-                      "lone": true,
                       "corners": {
                         "radii": [
                           10,
@@ -153,7 +149,9 @@
                           10
                         ],
                         "outside": "canvas"
-                      }
+                      },
+                      "gap": 8,
+                      "lone": true
                     }
                   },
                   "background": "canvas"
@@ -168,7 +166,9 @@
                     "px": 8
                   }
                 }
-              ]
+              ],
+              "gap": 0,
+              "resizable": false
             },
             {
               "id": "panel",

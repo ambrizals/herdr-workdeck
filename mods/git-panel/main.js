@@ -1301,7 +1301,7 @@ class GitPanel extends View {
     if (targetTab && targetTab !== f?.tab) return;
     if (!tab || !this.root) return;
     // This setup: a diff opens in the space's diff tab (workdeck-topbar/file-tab.js).
-    if (mod === DIFF && shared("layout") === "herdbook") {
+    if (mod === DIFF && shared("layout") === "workdeck") {
       setShared("workdeck-topbar.open-diff", { ...ask, tab, on: this.on ?? null, cwd: location().cwd, at: Date.now() });
       return run("workdeck-topbar.open-diff");
     }
@@ -1345,7 +1345,7 @@ class GitPanel extends View {
   edit(path) {
     const tab = focused()?.tab;
     // This setup: in a tab of its own (workdeck-topbar/file-tab.js).
-    if (shared("layout") === "herdbook" && tab && this.root) {
+    if (shared("layout") === "workdeck" && tab && this.root) {
       setShared("workdeck-topbar.open-file", { tab, path: `${this.root}/${path}`, on: this.on ?? null, cwd: location().cwd, at: Date.now() });
       return run("workdeck-topbar.open-file");
     }

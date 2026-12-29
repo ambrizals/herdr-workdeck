@@ -13,3 +13,8 @@ test("paths and the status that matters most", () => {
   assert.equal(tilde("/h/a", "/h"), "~/a"); assert.equal(tilde("/hx/a", "/h"), "/hx/a");
   assert.equal(loudest(["idle", "working", "blocked"]), "blocked"); assert.equal(loudest(["idle", null]), null);
 });
+
+test("temporary folders are not kept, and old ones go", () => {
+  const saved = { a: { folder: "/private/tmp/x/one", name: "one", at: 1 }, b: { folder: "/work/two", name: "two", at: 2 } };
+  assert.deepEqual(Object.keys(remember(saved, [{ id: "c", folder: "/tmp/three", name: "three" }], "/home", 5)), ["b"]);
+});

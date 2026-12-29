@@ -27,7 +27,8 @@ KEYS = {"global": ["alt-f2", "ctrl-cmd-g", "cmd-shift-u", "cmd-shift-k", "ctrl-s
         "mod:file-editor": None, "mod:file-editor > Input": None, "mod:file-explorer": None}
 
 pattern = re.compile(r"(?<![\w-])(" + "|".join(sorted(map(re.escape, NAMES), key=len, reverse=True)) + r")(?![\w-])")
-rename = lambda text: pattern.sub(lambda m: NAMES[m[1]], text)
+LAYOUT = ('shared("layout") === "herdbook"', 'shared("layout") === "workdeck"')  # what the mods do only in this layout
+rename = lambda text: pattern.sub(lambda m: NAMES[m[1]], text).replace(*LAYOUT)
 
 
 def swap(text, old, new):

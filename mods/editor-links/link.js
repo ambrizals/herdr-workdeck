@@ -91,7 +91,7 @@ export async function handleLink({ link, source }) {
   const at = col ? col - 1 : 0;
   const select = line ? { line, start: at, end: at } : null;
   // This setup: in a tab of its own (workdeck-topbar/file-tab.js), unless this tab has an editor beside the terminal.
-  if (!editor && shared("layout") === "herdbook") {
+  if (!editor && shared("layout") === "workdeck") {
     setShared("workdeck-topbar.open-file", { tab, path, on, cwd: source.cwd ?? null, select, at: Date.now() });
     run("workdeck-topbar.open-file");
     return "handled";

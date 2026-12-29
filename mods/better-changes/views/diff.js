@@ -152,7 +152,7 @@ export const diffMethods = {
   // This setup: a PR's patch has no more lines to show, so Full file opens the copy on this computer
   // in a tab with the editor (workdeck-topbar/file-tab.js).
   opensEditor() {
-    return this.scope === "patch" && shared("layout") === "herdbook";
+    return this.scope === "patch" && shared("layout") === "workdeck";
   },
 
   openInEditor(cx) {
@@ -351,7 +351,7 @@ export const diffMethods = {
   // This setup: alone in its tab, this pane's own bars are drawn by the top bar (workdeck-topbar, fileBar()), from
   // shared `workdeck-topbar.bar` { [tab]: bar }. A click there comes back as the command top:<tab>:<id>.
   topped() {
-    return Boolean(this.mode === "diff" && this.diffTab()) && shared("layout") === "herdbook" && panes().filter(p => p.tab === this.diffTab()).length === 1;
+    return Boolean(this.mode === "diff" && this.diffTab()) && shared("layout") === "workdeck" && panes().filter(p => p.tab === this.diffTab()).length === 1;
   },
 
   tellBar(bar, cx) {

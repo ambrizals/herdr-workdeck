@@ -1072,7 +1072,7 @@ class Files extends View {
     const turn = this.opens = (this.opens ?? 0) + 1;
     lastTree = this;
     // This setup: in a tab of its own, with this list beside it (workdeck-topbar/file-tab.js).
-    if (!aside && shared("layout") === "herdbook") {
+    if (!aside && shared("layout") === "workdeck") {
       setShared("workdeck-topbar.open-file", { path: ops.under(this.root, path), on: this.on ?? null, tab: focused()?.tab ?? null, cwd: location().cwd, temporary, keep: temporary, at: Date.now() });
       return run("workdeck-topbar.open-file");
     }

@@ -6,6 +6,52 @@ A [Herdr](https://herdr.dev) layout for running several coding agents (Claude Co
 
 *Sample projects and balances.*
 
+## Screenshots
+
+All with made-up data.
+
+### Tabs with subagents
+
+Each tab is a card. Its subagents are listed inside with status and time, and their context and cost show in purple in the top bar.
+
+![Tabs with subagents](screenshots/subagents.png)
+
+### Inbox
+
+Questions and permission requests from every project, answered from the card.
+
+![Inbox](screenshots/inbox.png)
+
+### Files
+
+Files open in a tab of their own, with changed lines highlighted.
+
+![Files](screenshots/files.png)
+
+### Git
+
+Commit graph, changes and commit box. A change opens as a diff.
+
+![Git](screenshots/git.png)
+
+### Database
+
+Tables, structure and SQL for SQLite, Postgres and MySQL.
+
+![Database](screenshots/database.png)
+
+### Database diagram
+
+How the tables are connected.
+
+![Database diagram](screenshots/diagram.png)
+
+### Kubernetes
+
+Browse a cluster, and select several resources to scale or delete.
+
+![Kubernetes](screenshots/kubernetes.png)
+
 ## Install
 
 Made on macOS with Herdr 0.1.21. Not tried on Windows or Linux.

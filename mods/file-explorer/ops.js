@@ -66,7 +66,7 @@ export function copyPaths(cx, root, paths, relative = false) {
 export function openPane(mod, tab, request) {
   if (!tab) return;
   // This setup: a diff opens in the space's diff tab (workdeck-topbar/file-tab.js).
-  if (mod === "git-diff" && shared("layout") === "herdbook") {
+  if (mod === "git-diff" && shared("layout") === "workdeck") {
     setShared("workdeck-topbar.open-diff", { ...request, tab, at: Date.now() });
     return run("workdeck-topbar.open-diff");
   }

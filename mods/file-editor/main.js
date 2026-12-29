@@ -1461,7 +1461,7 @@ export default class FileEditor extends View {
   // This setup: alone in its tab, this pane's own bars are drawn by the top bar (workdeck-topbar, fileBar()), from
   // shared `workdeck-topbar.bar` { [tab]: bar }. A click there comes back as the command top:<tab>:<id>.
   topped() {
-    return Boolean(this.own && this.tab) && shared("layout") === "herdbook" && panes().filter(p => p.tab === this.tab).length === 1;
+    return Boolean(this.own && this.tab) && shared("layout") === "workdeck" && panes().filter(p => p.tab === this.tab).length === 1;
   }
 
   tellBar(bar, cx) {
