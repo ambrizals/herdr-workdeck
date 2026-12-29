@@ -77,13 +77,14 @@ Then merge what you want of `keys.json` into your own, and `programs.json` if yo
 
 | For | You need |
 |---|---|
-| Context use, cost, Inbox, balances | `node` 22.13 or later (it reads SQLite) |
+| Context use, cost, Inbox, balances | `node` 22.13 or later (it reads SQLite). Homebrew, nvm, Volta, fnm, mise and asdf are found |
 | PRs and Issues | [`gh`](https://cli.github.com), signed in |
 | PRs | the helper: `cd helper/branch-pr && go build -o "$H/mods/branch-pr/bin/herdr-pr" .` |
 | Issues from Linear instead of GitHub | the same in `helper/branch-issue`, to `mods/branch-issue/bin/herdr-linear`, and `"provider": "linear"` in its settings |
 | Kilo's status and subagents | copy `extras/kilo/herdr-status.js` to `~/.config/kilo/plugin/` and restart Kilo |
 | Kubernetes, DB Explorer | `kubectl`; `psql`, `mysql` or `sqlite3` |
 | YouTube Music | macOS and Google Chrome, with *Allow JavaScript from Apple Events* on |
+| FigCraft (interface designs) | `node` 18 or later. Pick FigCraft in the + menu to download it, then connect your agents: see [its guide](mods/workdeck-figcraft/README.md). It opens in your normal browser |
 | Browser in the + menu | the [Cockpit](https://github.com/quaresc/cockpit) browser mod, not included. The row is hidden without it |
 
 ## What it reads and runs
@@ -95,6 +96,7 @@ Mods run with your permissions. These reach outside their own folder:
 - **Agent Usage**: reads the agents' local usage records, and Codex's sign-in file to tell accounts apart.
 - **Git, PRs, Issues**: run `git` and `gh`. They commit, push, comment or merge only when you click.
 - **Kubernetes and DB Explorer**: run your own client programs against the servers you choose. They can delete things, after a confirmation. A Kubernetes secret's value is read only when you click Reveal or Copy.
+- **FigCraft**: downloads FigCraft's web version and command-line tool from its GitHub releases when you press Download, and checks them against fixed checksums. A small server on this computer only, with a key in its address, reads and saves `.figcraft` files. `connect.mjs` changes your agents' settings, only when you run it, and keeps copies.
 - **YT Music**: a small background script controls the YouTube Music tab in Chrome.
 
 ## Changing it

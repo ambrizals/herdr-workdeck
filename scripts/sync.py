@@ -12,7 +12,7 @@ from pathlib import Path
 
 HOME = Path(os.environ.get("HERDR_APP_HOME") or Path.home() / ".config/herdr-app")
 REPO = Path(__file__).resolve().parent.parent
-MINE = ["topbar", "agents", "spaces", "asks", "balance", "db-explorer", "new-menu", "pane-controls",
+MINE = ["topbar", "agents", "spaces", "asks", "balance", "db-explorer", "figcraft", "new-menu", "pane-controls",
         "panel-ghost", "panel-toggle", "side-menu", "sub-list", "subagents", "yt-queue"]
 NAMES = {f"my-{x}": f"workdeck-{x}" for x in MINE}
 NAMES |= {"herdbook-menu": "workdeck-menu", "herdbook-rename": "workdeck-rename"}
@@ -48,6 +48,7 @@ def copy(src, name):
         out.parent.mkdir(parents=True, exist_ok=True)
         if path.suffix in TEXT:
             out.write_text(rename(path.read_text()))
+            shutil.copymode(path, out)
         else:
             shutil.copy2(path, out)
 

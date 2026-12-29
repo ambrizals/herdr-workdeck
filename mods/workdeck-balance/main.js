@@ -34,7 +34,7 @@ export default class Balance extends View {
     cx.notify();
     cx.spawn(async (cx) => {
       try {
-        const r = await exec("node", [`${appHome()}/mods/workdeck-balance/balances.mjs`], { timeout: 30000 });
+        const r = await exec("/bin/sh", [`${appHome()}/mods/workdeck-topbar/node.sh`, `${appHome()}/mods/workdeck-balance/balances.mjs`], { timeout: 30000 });
         if (r.code === 0) {
           const now = JSON.parse(r.stdout);
           // A provider that didn't answer keeps its last reading, marked as old.

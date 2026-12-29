@@ -18,7 +18,7 @@ A dark workspace for running several coding agents at once. The left sidebar lis
 - **Status**: a space shows Running with a spinner, Needs you in red, or Idle. A tab's card shows the same for its agent, with how long it has run.
 - **Context pill**: colors separate reading, writing and running commands. Hovering dims the bar and shows the tokens used over it. Clicking opens Agent Usage.
 - **Subagents** are listed in the tab's card with status and time. Their context and cost count in the top bar. Clicking one opens it.
-- **Tabs** can be pinned from their card. **+** offers a terminal, DB Explorer, Kubernetes and the installed agents.
+- **Tabs** can be pinned from their card. **+** offers a terminal, DB Explorer, Kubernetes, FigCraft and the installed agents.
 - **Spaces** that are closed stay in the history (clock icon) and can be opened again.
 - **Right panel**: choosing a tab slides the old content out and the new in. Tabs that don't fit go into a dropdown. The sidebar icon, or `ctrl-cmd-g`, slides the whole panel away.
 - **Files and changes** open in tabs of their own: a file in the editor with changed lines highlighted, a change as a side-by-side diff.
@@ -40,7 +40,7 @@ root (row)
 ```
 
 - **Blocks**: `workdeck-chrome` (twice, the second with `props: { "footer": true }`), `workdeck-balance`, `workdeck-spaces`, `workdeck-agents`, `yt-music`, `workdeck-topbar`, `file-explorer`, `git-panel`, `branch-pr`, `branch-issue`, `workdeck-asks`, and `workdeck-panel-toggle`, which is only an 8px gap.
-- **Opened as tabs or popups**: `file-editor`, `git-diff`, `better-changes`, `workdeck-db-explorer`, `kube`, `agent-usage`, `workdeck-new-menu`, `workdeck-side-menu`, `workdeck-sub-list`, `workdeck-subagents`, `workdeck-yt-queue`, `workdeck-menu`, `workdeck-rename`. `workdeck-panel-ghost` draws the panel's slide.
+- **Opened as tabs or popups**: `file-editor`, `git-diff`, `better-changes`, `workdeck-db-explorer`, `kube`, `agent-usage`, `workdeck-figcraft`, `workdeck-new-menu`, `workdeck-side-menu`, `workdeck-sub-list`, `workdeck-subagents`, `workdeck-yt-queue`, `workdeck-menu`, `workdeck-rename`. `workdeck-panel-ghost` draws the panel's slide.
 - **Used by others**: `workdeck-pane-controls/context.mjs` reads context, cost and subagents. `editor-links` opens file links from terminals.
 - **Shipped with Herdr**: `workspace-status`, `picker`, `menu`, `machine-add`, `worktree`.
 - **Programs run**: `node`, `git`, `gh`, `hc`, `sh`, and when you use those parts `kilo`, `claude`, `kubectl`, a database client and `osascript`. The README says what each part reads.
@@ -52,6 +52,7 @@ root (row)
 - Kilo reports no status until `extras/kilo/herdr-status.js` is in its plugin folder.
 - Mods can't import from each other's folders, so files such as `slide.js` are in several. Change them all together.
 - An installed original of a borrowed mod is never replaced. The panel then works without the changes made here.
+- FigCraft is downloaded on first use, and agents get its tools only after `node mods/workdeck-figcraft/connect.mjs`. Ask before running that: it changes their settings.
 - `terminal_padding` is `[horizontal, vertical]`.
 
 ## Done when

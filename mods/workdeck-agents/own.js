@@ -15,7 +15,7 @@ export async function askOwn(changed) {
   state.busy = true;
   state.asked = asked;
   try {
-    const r = await exec("node", [`${appHome()}/mods/workdeck-pane-controls/context.mjs`, "--state", `${appHome()}/data/workdeck-agents/context.json`, ...names], { timeout: 20000 });
+    const r = await exec("/bin/sh", [`${appHome()}/mods/workdeck-topbar/node.sh`, `${appHome()}/mods/workdeck-pane-controls/context.mjs`, "--state", `${appHome()}/data/workdeck-agents/context.json`, ...names], { timeout: 20000 });
     if (r.code === 0) state.by = JSON.parse(r.stdout);
   } catch { /* the last reading stays */ } finally { state.at = Date.now(); state.busy = false; }
   // How long one has run changes every time: only what is shown counts.

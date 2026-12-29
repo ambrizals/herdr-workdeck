@@ -367,7 +367,7 @@ export default class Spaces extends View {
     this.finding = true; this.askedFor = asked; this.askedAt = Date.now();
     cx.spawn(async () => {
       try {
-        const r = await exec("node", [`${appHome()}/mods/workdeck-spaces/sessions.mjs`, ...list.map((p) => p.terminal)], { timeout: 15000 });
+        const r = await exec("/bin/sh", [`${appHome()}/mods/workdeck-topbar/node.sh`, `${appHome()}/mods/workdeck-spaces/sessions.mjs`, ...list.map((p) => p.terminal)], { timeout: 15000 });
         const here = new Set(panes().map((p) => p.terminal));
         if (r.code === 0) this.sessions = Object.fromEntries(Object.entries({ ...this.sessions, ...JSON.parse(r.stdout) }).filter(([x]) => here.has(x)));
       } catch { /* the last answer stays */ } finally { this.finding = false; }

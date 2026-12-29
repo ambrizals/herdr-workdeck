@@ -39,7 +39,7 @@ async function askContext(list) {
   context.asked = asked;
   try {
     const dir = `${appHome()}/mods/workdeck-pane-controls`;
-    const r = await exec("node", [`${dir}/context.mjs`, "--state", `${appHome()}/data/workdeck-topbar/context.json`, ...names], { timeout: 20000 });
+    const r = await exec("/bin/sh", [`${appHome()}/mods/workdeck-topbar/node.sh`, `${dir}/context.mjs`, "--state", `${appHome()}/data/workdeck-topbar/context.json`, ...names], { timeout: 20000 });
     if (r.code === 0) context.by = { ...context.by, ...Object.fromEntries(names.map((x) => [x, null])), ...JSON.parse(r.stdout) };
   } catch { /* the last reading stays */ } finally {
     // Without an answer it isn't loading any more: undefined means not asked yet.
@@ -61,6 +61,7 @@ const FADE = { duration: 100, easing: "ease-out" }, GROW = { duration: 250, easi
 const KIND_COLORS = { read: "#5b9dff", write: "#3ecf8e", run: "#f0883e" };
 
 import { openFile, openDiff } from "./file-tab.js";
+import { designOf, openDesigns, press, wake, promptFor } from "./design-tab.js";
 
 // An agent's title without the agent's own name, as in the sidebar (workdeck-agents/groups.js).
 const agentTitle = (p) => {
@@ -108,7 +109,7 @@ export default class TopBar extends View {
       if (!list.length || f.busy || (key === f.key && Date.now() - f.at < 20000)) return;
       Object.assign(f, { key, at: Date.now(), busy: true, had: here });
       cx.spawn(async () => {
-        await exec("node", [`${appHome()}/mods/workdeck-topbar/fill.mjs`, `${appHome()}/data/workdeck-topbar/fill.json`, ...list], { timeout: 15000 }).catch(() => {});
+        await exec("/bin/sh", [`${appHome()}/mods/workdeck-topbar/node.sh`, `${appHome()}/mods/workdeck-topbar/fill.mjs`, `${appHome()}/data/workdeck-topbar/fill.json`, ...list], { timeout: 15000 }).catch(() => {});
         f.busy = false;
       });
     });
@@ -122,7 +123,8 @@ export default class TopBar extends View {
       for (;;) {
         const asked = await nextCommand();
         if (asked === "side") { this.toggleSide(cx); continue; } // ⌃⌘G
-        if (asked === "address") { this.address?.focus(); cx.notify(); }
+        if (asked === "designs" || asked?.startsWith("designs:")) openDesigns(asked === "designs" ? null : decodeURIComponent(asked.slice(8))).catch((e) => herdrAll.notify({ title: "Couldn't open FigCraft", body: String(e?.message ?? e), level: "error" }));
+        else if (asked === "address") { this.address?.focus(); cx.notify(); }
         if (asked === "kube-search") { this.kubeFind?.focus(); cx.notify(); }
         if (asked === "open-file") cx.spawn((cx) => openFile(cx));
         if (asked === "open-diff") cx.spawn((cx) => openDiff(cx));
@@ -393,7 +395,7 @@ export default class TopBar extends View {
 
   // ---- A Browser tab: its address and buttons, for cockpit's browser (mods/cockpit-browser/pages.js).
   browse(page, request) {
-    exec("node", [`${appHome()}/mods/cockpit-browser/ctl.mjs`, JSON.stringify({ owner: page.owner, ...request })], { timeout: 10_000 }).catch(() => {});
+    exec("/bin/sh", [`${appHome()}/mods/workdeck-topbar/node.sh`, `${appHome()}/mods/cockpit-browser/ctl.mjs`, JSON.stringify({ owner: page.owner, ...request })], { timeout: 10_000 }).catch(() => {});
   }
   browserBar(t) {
     const page = shared("cockpit.web.front"), ink = t.foreground.slice(0, 7), own = (n) => `mods/cockpit-browser/icons/${n}.svg`;
@@ -422,6 +424,27 @@ export default class TopBar extends View {
         .child(tool("notes", "message-square-plus", page?.notes ? `${page.notes} note${page.notes === 1 ? "" : "s"}: read or send them` : "Write notes for the agent", ui(page?.notes ? { type: "recap" } : { type: "grab", mode: "annotate" }), { off: none, on: page?.grab === "annotate" || page?.notes > 0 }))
         .child(tool("devtools", "code", "DevTools", ui({ type: "devtools" }), { off: none, on: Boolean(page?.devtools) })))
       .child(tool("more", "more", "Page size, zoom, downloads and more", ui({ type: "menu", name: "more" }), { off: none }));
+  }
+
+  // ---- A FigCraft tab: the design's name, whether it is saved, and its buttons (mods/workdeck-figcraft).
+  designBar(t) {
+    const page = shared("cockpit.web.front"), d = designOf(page), own = (n) => `mods/workdeck-figcraft/icons/${n}.svg`;
+    // After a restart of the computer the page is back before its server is.
+    if (this.designPage !== page.id) { this.designPage = page.id; wake().then((had) => { if (had) this.browse(page, { op: "tab.reload", tab: page.id }); }).catch(() => {}); }
+    const ask = (what) => () => press(page, what).catch(() => {});
+    const copy = () => exec("/bin/sh", ["-c", 'if command -v pbcopy >/dev/null; then printf "%s" "$1" | pbcopy; elif command -v wl-copy >/dev/null; then printf "%s" "$1" | wl-copy; else printf "%s" "$1" | xclip -selection clipboard; fi', "sh", promptFor(d)]).then(() => { this.designCopied = Date.now(); }).catch(() => {});
+    const copied = Date.now() - (this.designCopied ?? 0) < 2500;
+    return h_flex().id("design-bar").flex_1().min_w(0).h_full().gap(8).items_center()
+      .child(svg(own("pen")).size(14).flex_none().text_color(t.foreground))
+      .child(h_flex().id("design-where").min_w(40).gap(6).items_center().overflow_hidden().tooltip(d.file ? `${d.root}/${d.file}` : d.root)
+        .when(this.room() > 460, (el) => el.child(div().min_w(0).truncate().text_size(12).text_color(t.dim).child(`${d.root.split("/").pop()}  ›`)))
+        .child(div().min_w(0).truncate().text_size(12.8).font_medium().text_color(t.foreground).child(d.name)))
+      .when(Boolean(d.file), (el) => el.child(div().flex_none().text_size(11.5).text_color(d.unsaved ? t.working : t.dim).child(d.unsaved ? "Saving…" : "Saved")))
+      .child(div().flex_1())
+      .child(h_flex().flex_none().gap(2).items_center()
+        .when(Boolean(d.file), (el) => el.child(this.button(t, "design-all", svg(own("grid")).size(14), "All designs of this folder", ask("home"))))
+        .child(this.button(t, "design-ask", svg(own("copy")).size(14).text_color(copied ? t.accent : t.foreground), copied ? "Copied: paste it to your agent" : "Copy a prompt about this design for an agent", copy))
+        .child(this.button(t, "design-reload", "mods/cockpit-browser/icons/refresh-cw.svg", "Load again from the file", ask("reload"))));
   }
 
   // ---- A DB Explorer tab: where you are, its views and its buttons (mods/workdeck-db-explorer).
@@ -630,7 +653,7 @@ export default class TopBar extends View {
       .on_mouse_up("left", (e, cx) => { if (finishJsDrag(herdrAll, cx, null, Date.now(), e?.position)) cx.notify(); })
       .child(h_flex().id("top-info").flex_1().min_w(0).h_full().gap(12).items_center().overflow_hidden()
         .on_size_change(({ width }, cx) => { if (width !== this.width) { this.width = width; cx.notify(); } })
-        .children(!p ? this.waiting(t) : this.fileOf(p) ? [this.fileBar(t, p, this.fileOf(p))] : p.mod === "cockpit-browser" ? [this.browserBar(t)]
+        .children(!p ? this.waiting(t) : this.fileOf(p) ? [this.fileBar(t, p, this.fileOf(p))] : p.mod === "cockpit-browser" ? [designOf(shared("cockpit.web.front")) ? this.designBar(t) : this.browserBar(t)]
           : p.mod === "workdeck-db-explorer" && shared("workdeck-db-explorer.top")?.[p.pane] ? [this.dbBar(t, p, shared("workdeck-db-explorer.top")[p.pane])]
           : p.mod === "kube" && shared("kube.top")?.[p.pane] ? [this.kubeBar(t, p, shared("kube.top")[p.pane])] : view ? [this.back(t, view), this.subagents(t, p, view)].filter(Boolean) : [this.title(t, p), this.usage(t, p), this.subagents(t, p)].filter(Boolean)))
       .when(Boolean(p), (el) => el

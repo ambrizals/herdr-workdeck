@@ -16,7 +16,7 @@ adapted from Herdr's shipped mods (Apache-2.0). See the NOTICE in each folder to
 
 From Herdr, https://github.com/herdrdev/herdr-app, Apache-2.0
   mods/workdeck-chrome           from workspace-chrome. Changed: keeps its layout at the minimum width
-  mods/workdeck-new-menu         from new-menu. Changed: DB Explorer, Kubernetes and Browser rows
+  mods/workdeck-new-menu         from new-menu. Changed: DB Explorer, Kubernetes, Browser and FigCraft rows
 
 From herdr-powertools, https://github.com/stefanoginella/herdr-powertools (044d10d), Apache-2.0
   mods/git-panel                 changed: sliding, how files open
@@ -43,7 +43,10 @@ From cybertron288's herdr-mods, https://github.com/cybertron288/herdr-mods (3150
 
 The Inbox (mods/workdeck-asks) was inspired by dg-inbox in https://github.com/dobraga/herdr-mods.
 
+workdeck-figcraft shows FigCraft, https://github.com/storytold/figcraft (MIT or Apache-2.0). FigCraft itself
+is not in this repository: it is downloaded from its releases.
+
 In every changed copy, names of the mods it refers to were changed to workdeck-*.
 Everything else, by the author of this repository: workdeck-asks, workdeck-balance,
-workdeck-panel-ghost, workdeck-panel-toggle, workdeck-side-menu, workdeck-sub-list,
+workdeck-figcraft, workdeck-panel-ghost, workdeck-panel-toggle, workdeck-side-menu, workdeck-sub-list,
 workdeck-subagents, workdeck-yt-queue, scripts/ and extras/.

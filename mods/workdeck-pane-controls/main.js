@@ -53,7 +53,7 @@ async function askContext(list) {
   context.asked = asked;
   try {
     const dir = `${appHome()}/mods/workdeck-pane-controls`;
-    const r = await exec("node", [`${dir}/context.mjs`, "--state", `${appHome()}/data/workdeck-pane-controls/context.json`, ...names], { timeout: 20000 });
+    const r = await exec("/bin/sh", [`${appHome()}/mods/workdeck-topbar/node.sh`, `${dir}/context.mjs`, "--state", `${appHome()}/data/workdeck-pane-controls/context.json`, ...names], { timeout: 20000 });
     if (r.code === 0) context.by = { ...context.by, ...Object.fromEntries(names.map((x) => [x, null])), ...JSON.parse(r.stdout) };
   } catch { /* the last reading stays */ } finally { context.at = Date.now(); context.busy = false; }
 }

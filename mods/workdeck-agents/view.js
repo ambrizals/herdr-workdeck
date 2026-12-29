@@ -17,7 +17,7 @@ export async function view(cx, row, pane, parent) {
   if (!pick || !pane) { history(row.open); return; }
   const mine = ++turn;
   // A second Kilo Code never updates a session that is still being written: watch.mjs follows it instead.
-  const program = agent === "kilo" && row.t.status === "working" ? ["node", `${appHome()}/mods/workdeck-agents/watch.mjs`, pick] : [agent, "--session", pick];
+  const program = agent === "kilo" && row.t.status === "working" ? ["/bin/sh", `${appHome()}/mods/workdeck-topbar/node.sh`, `${appHome()}/mods/workdeck-agents/watch.mjs`, pick] : [agent, "--session", pick];
   run("pane.focus", { pane });
   const r = await exec("hc", ["run", "--bg", "--rm", "--no-notify", "--json", "--parent", parent, "--label", `${LABEL}=${pick}`,
     ...(row.dir ? ["--cwd", row.dir] : []), ...program], { timeout: 10000 }).catch(() => null);

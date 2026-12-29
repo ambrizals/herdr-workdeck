@@ -8,6 +8,7 @@
 // props { own: name }), and file-editor.from { [tab]: { cwd, on } }, the folder a tab was opened from.
 import { panes, spaces, shared, setShared, run, notify } from "herdr";
 import { PINS, pinsOf } from "./pins.js";
+import { openDesigns } from "./design-tab.js";
 
 const EDITOR = "file-editor", TREE = "file-explorer", DIFF = "git-diff", FROM = "file-editor.from";
 const SOON = 3000;
@@ -36,6 +37,7 @@ async function one(cx, key, work) {
 export const openFile = (cx) => one(cx, "workdeck-topbar.open-file", async (o) => {
   const on = o.on ?? null, space = spaceOf(o.tab), cwd = folderOf(o);
   if (!space || !o.path) return;
+  if (/\.figcraft$/i.test(o.path) && !on) return openDesigns(o.path); // a design opens in FigCraft
   const own = shared(`${EDITOR}.own`) ?? {}, shown = shared(`${EDITOR}.shown`) ?? {};
   const editorIn = (tab) => panes().find((p) => p.tab === tab && p.mod === EDITOR);
   const tabs = space.tabs.map((t) => t.id).filter(editorIn);

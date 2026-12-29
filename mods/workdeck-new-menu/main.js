@@ -66,8 +66,9 @@ function modShortcut(mod) {
 export default class NewMenu extends View {
   init(_props, cx) {
     // Only with the Cockpit browser mod installed.
-    this.web = false;
+    this.web = this.fig = false;
     readTextFile(`${appHome()}/mods/cockpit-browser/mod.json`).then((x) => { if (x) { this.web = true; cx.notify(); } }).catch(() => {});
+    readTextFile(`${appHome()}/mods/workdeck-figcraft/mod.json`).then((x) => { if (x) { this.fig = true; cx.notify(); } }).catch(() => {});
     const machine = spaces().find(s => s.active)?.machine;
     const where = machine ?? "";
     this.agents = shared(KNOWN)?.[where] ?? [];
@@ -95,7 +96,7 @@ export default class NewMenu extends View {
     const startAgent = agent => run("tab.new", { space: space?.id, argv: agent.run });
     const installed = this.agents.filter(a => a.installed);
     const choices = this.failed ? installed : [...installed, ...this.agents.filter(a => !a.installed).slice(0, 2)];
-    return v_flex().min_h(0).w_full().h(Math.min(510, 268 + Math.max(1, choices.length + (this.failed ? 1 : 0)) * 31)).bg(t.popover).p(5).text_size(12.8)
+    return v_flex().min_h(0).w_full().h(Math.min(541, 268 + (this.fig ? 31 : 0) + Math.max(1, choices.length + (this.failed ? 1 : 0)) * 31)).bg(t.popover).p(5).text_size(12.8)
       .id("new-menu").track_focus(this.handle)
       .on_key_down((e) => {
         if (e.modifiers.control || e.modifiers.platform || e.modifiers.alt) return;
@@ -111,6 +112,7 @@ export default class NewMenu extends View {
         () => run("tab.new", { space: space?.id, mod: "kube", name: "Kubernetes" }), modShortcut("Kubernetes")))
       .when(this.web, el => el.child(this.row("browser", svg("mods/cockpit-browser/icons/globe.svg").size(14).text_color(t.foreground), "Browser",
         () => run("tab.new", { space: space?.id, mod: "cockpit-browser", name: "Browser", props: { terminal: panes().find(p => p.focused)?.terminal ?? null } }), modShortcut("cockpit-browser"))))
+      .when(this.fig && !space?.machine, el => el.child(this.row("figcraft", svg("mods/workdeck-figcraft/icons/pen.svg").size(14).text_color(t.foreground), "FigCraft", () => run("workdeck-topbar.designs"))))
       .child(div().px(9).pt(8).pb(4).text_size(11).text_color(t.dim).child("Start an agent"))
       .child(v_flex().flex_1().min_h(0).overflow_y_scrollbar()
         .children(choices.map((a, i) => this.row(a.key, a.tint ? svg(a.icon).size(14).text_color(t.foreground) : image(a.icon).size(14), a.name,

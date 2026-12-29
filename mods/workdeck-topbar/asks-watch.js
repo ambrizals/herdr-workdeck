@@ -41,7 +41,7 @@ export class AsksWatch {
     this.busy = true;
     cx.spawn(async () => {
       try {
-        const r = await exec("node", [`${appHome()}/mods/workdeck-asks/asks.mjs`, ...new Set(list.map((p) => p.terminal))], { timeout: 15000 });
+        const r = await exec("/bin/sh", [`${appHome()}/mods/workdeck-topbar/node.sh`, `${appHome()}/mods/workdeck-asks/asks.mjs`, ...new Set(list.map((p) => p.terminal))], { timeout: 15000 });
         if (r.code !== 0) return;
         const found = JSON.parse(r.stdout);
         // Not saved yet what it asks: again soon.

@@ -29,7 +29,7 @@ class Inbox extends View {
     cx.spawn(async (cx) => {
       let r = null;
       try {
-        const x = await exec("node", [`${appHome()}/mods/workdeck-asks/answer.mjs`, a.terminal, JSON.stringify({ ask: { kind, text, options }, ...want })], { timeout: 90000 });
+        const x = await exec("/bin/sh", [`${appHome()}/mods/workdeck-topbar/node.sh`, `${appHome()}/mods/workdeck-asks/answer.mjs`, a.terminal, JSON.stringify({ ask: { kind, text, options }, ...want })], { timeout: 90000 });
         r = JSON.parse(x.stdout);
       } catch { /* below */ }
       if (r?.ok) {

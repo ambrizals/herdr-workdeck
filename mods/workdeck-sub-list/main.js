@@ -17,7 +17,7 @@ export default class SubList extends View {
       if (this.busy) return;
       this.busy = true;
       try {
-        const r = await exec("node", [`${appHome()}/mods/workdeck-pane-controls/context.mjs`, p.parent], { timeout: 10000 });
+        const r = await exec("/bin/sh", [`${appHome()}/mods/workdeck-topbar/node.sh`, `${appHome()}/mods/workdeck-pane-controls/context.mjs`, p.parent], { timeout: 10000 });
         const now = r.code === 0 ? JSON.parse(r.stdout)[p.parent] : null;
         if (now?.subs) { this.reading = now; cx.notify(); }
       } catch { /* the last reading stays */ } finally { this.busy = false; }

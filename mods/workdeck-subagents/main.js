@@ -20,7 +20,7 @@ export default class Subagents extends View {
   }
 
   async read(what, id) {
-    const r = await exec("node", [`${appHome()}/mods/workdeck-subagents/history.mjs`, what, props().agent, id], { timeout: 20000 });
+    const r = await exec("/bin/sh", [`${appHome()}/mods/workdeck-topbar/node.sh`, `${appHome()}/mods/workdeck-subagents/history.mjs`, what, props().agent, id], { timeout: 20000 });
     if (r.code !== 0) throw new Error((r.stderr || "The history could not be read").trim().split("\n").find((l) => /Error/.test(l)) ?? "The history could not be read");
     return JSON.parse(r.stdout);
   }
