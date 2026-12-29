@@ -91,6 +91,8 @@ Then merge what you want of `keys.json` into your own, and `programs.json` if yo
 
 Draw interface designs in [FigCraft](https://github.com/storytold/figcraft), or let OpenCode, Kilo or Claude Code draw them. Designs are `.figcraft` files in your project, and an open design updates when an agent saves it.
 
+![A sample coffee app design open in FigCraft](screenshots/figcraft.png)
+
 1. **Download it.** Pick **FigCraft** in the **+** menu and press **Download FigCraft** (about 140 MB).
 2. **Connect your agents.** This finds the ones you have and backs up each settings file it changes. Add `--undo` to take it out again.
 
