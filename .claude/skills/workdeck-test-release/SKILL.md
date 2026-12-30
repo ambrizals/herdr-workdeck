@@ -31,7 +31,7 @@ Ask before starting Docker or removing a container you didn't start.
 
 ## CI
 
-`.github/workflows/tests.yml` runs on every push to `main` and `ci/**`, and on pull requests:
+`.github/workflows/tests.yml` runs on every push to `main`, `dev` and `ci/**`, and on pull requests:
 
 - **Unit** on macOS and Linux, with Node 22.13 and 24.
 - **Integration** on Linux with Postgres 17, MySQL 8.4 and SQLite. A skipped test counts as a failure here.
