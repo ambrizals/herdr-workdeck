@@ -21,6 +21,8 @@ UPSTREAM = ["agent-usage", "better-changes", "branch-issue", "branch-pr", "edito
             "file-explorer", "git-diff", "git-panel", "kube", "yt-music"]
 # Their tests need helpers that live in herdr-powertools.
 NO_TESTS = {"agent-usage", "editor-links", "file-editor", "file-explorer", "git-diff", "git-panel"}
+# Except these, which are our own.
+OWN_TESTS = {"run-model.test.mjs"}
 SKIP_DIRS = {"node_modules", ".git", "bin", "__pycache__"}
 TEXT = {".js", ".mjs", ".cjs", ".json", ".md", ".py", ".sh", ".svg", ".txt", ""}
 KEYS = {"global": ["alt-f2", "ctrl-cmd-g", "cmd-shift-u", "cmd-shift-k", "ctrl-shift-d"],
@@ -42,7 +44,7 @@ def copy(src, name):
         rel = path.relative_to(HOME / "mods" / src)
         if path.is_dir() or SKIP_DIRS & set(rel.parts) or path.name.endswith((".d.ts", ".tmp")) or path.name in ("jsconfig.json", ".DS_Store"):
             continue
-        if name in NO_TESTS and ".test." in path.name:
+        if name in NO_TESTS and ".test." in path.name and path.name not in OWN_TESTS:
             continue
         out = REPO / "mods" / name / rel
         out.parent.mkdir(parents=True, exist_ok=True)

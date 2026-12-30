@@ -5,6 +5,8 @@
 ## Good to know
 
 - A click on a file asks `git-diff` to show it.
+- The window for a GitHub Actions run is `run-window.js`, also when it is opened from the PRs panel. GitLab keeps the small one in `failure.js`.
+- GitHub gives a job's log only when the job is done. Until then the steps are live and the log isn't.
 - `git-guard.js` keeps commands safe. Use it for every new Git command.
 
 ## Files
@@ -15,7 +17,7 @@
 | `checkout.js` | Find spaces whose live terminals are in a checkout of the chosen local branch |
 | `confirm.js` | Asks before something is deleted or discarded |
 | `controls.js` | The controls of docs/agents/design.md ("Controls"), one builder for each: its sizes, its colors and its states |
-| `failure.js` | A read-only window for one GitHub Actions run or GitLab pipeline |
+| `failure.js` | A read-only window for a failed GitLab pipeline |
 | `forge.js` | Which service a repository is on: hub.js reads GitHub and gitlab.js GitLab, with the same functions |
 | `git-guard.js` | Safe ways to run Git, the same file as in `git-diff` |
 | `git.js` | What git is asked, and what its answers mean |
@@ -28,6 +30,9 @@
 | `refs.js` | What the Refs view lists, from what the panel read: its sections, their rows in order, what a filter leaves of them and how many are held back |
 | `review-base.js` | The two branch pickers use the refs the panel has already read on the checkout's machine |
 | `rows.js` | A list that takes the arrow keys, Enter and the keys of its rows: the Refs view, and the files of the lower half |
+| `run-model.js` | What a GitHub Actions run says, as plain functions: states, times, the log split by step, and the order of the jobs |
+| `run-read.js` | Reads a run, its jobs, logs, notes and artifacts with `gh`, and runs it again, cancels it or downloads a file |
+| `run-window.js` | The window for a GitHub Actions run: every job and step, live, with logs, a summary and artifacts |
 | `sh.js` | `sh` on every computer: `exec("sh", args, options)` that also works on Windows |
 | `slide.js` | The right panel's tabs slide in: from the right when the new tab is further right, else from the left |
 | `write.js` | A commit message written by a coding agent's command-line program, with the change and earlier messages as its prompt |
@@ -35,8 +40,8 @@
 | `writer-codex.js` | Writes a commit message with Codex: `codex exec`, after taking its tools away |
 | `writer-copilot.js` | Writes a commit message with the GitHub Copilot CLI: `copilot -p`, without tools |
 
-This mod has no tests here.
+Tests: `node --test mods/git-panel/run-model.test.mjs`. The original's own tests need helpers that aren't here.
 
 ## Where it comes from
 
-A copy from herdr-powertools. Changed: sliding, and how files open. Credits and licence: [NOTICE](../../NOTICE).
+A copy from herdr-powertools. Changed: sliding, how files open, the look of the graph and the header, commit search, and the window for a run. Credits and licence: [NOTICE](../../NOTICE).

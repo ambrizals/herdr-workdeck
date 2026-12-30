@@ -40,7 +40,6 @@ export const savedMethods = {
         author: this.author,
         unresolved: Boolean(this.unresolved),
         workflowOpen: this.workflowOpen,
-        checkOpen: this.checkOpen,
       }),
     );
   },
@@ -105,8 +104,6 @@ export const savedMethods = {
       this.unresolved = Boolean(saved.unresolved);
       this.workflowOpen =
         saved.workflowOpen && typeof saved.workflowOpen === "object" ? saved.workflowOpen : {};
-      this.checkOpen =
-        saved.checkOpen && typeof saved.checkOpen === "object" ? saved.checkOpen : {};
       this.composer = null;
       this.draftKey = null;
       // Cleared first so that restoring the draft doesn't write it to the old PR's key.

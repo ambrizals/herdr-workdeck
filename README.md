@@ -44,7 +44,9 @@ Files open in a tab of their own, with changed lines highlighted.
 
 ### Git
 
-Commit graph, changes and commit box. A change opens as a diff.
+Commit graph with search, changes and commit box. A change opens as a diff. Each commit shows how its checks went, and **View run** opens every job and step of the GitHub Actions run, with logs.
+
+**PRs** follows the checks of your pull request while they run. Its tab in the top bar shows whether they run, failed or passed, and a message tells you when one fails.
 
 ![Git](screenshots/git.png)
 

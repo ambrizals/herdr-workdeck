@@ -105,6 +105,7 @@ function rows(m) {
     out.push({ label: "New tag here…", icon: "tag", away: true, act: naming({ what: "tag", at: m.sha }) });
     if (m.hub) out.push(web(`Open commit on ${WORDS.name}`, links.commit(m.hub, m.sha), true));
     if (m.run?.state === "fail" && m.run.id) out.push({ label: `Show ${WORDS.step}…`, icon: "graph", away: true, act: ask({ op: "failure", run: m.run }) });
+    else if (m.run?.id && WORDS.name === "GitHub") out.push({ label: "Show checks…", icon: "graph", away: true, act: ask({ op: "failure", run: m.run }) });
     // A pipeline has no name but its number: "Pipeline #7".
     const own = m.run?.name?.toLowerCase().startsWith(`${WORDS.run} #`);
     if (m.run) out.push(web(`Open ${WORDS.run}${own ? m.run.name.slice(WORDS.run.length) : ` (${m.run.name})`}`, m.run.url, !m.hub));

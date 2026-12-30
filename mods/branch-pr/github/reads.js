@@ -1,11 +1,10 @@
 // Reads through the helper, which holds the `gh` calls. Authentication lives on
 // this computer, including for remote spaces.
 import { exec, appHome } from "herdr";
-import { duration, size } from "../settings.js";
+import { duration } from "../settings.js";
 import { runIdOf, searchQuery } from "./model.js";
 
 const SEARCH_DEBOUNCE_MS = 450;
-const LOG_TAIL_BYTES = 60000;
 
 export const readMethods = {
   searchChanged(cx) {
@@ -148,6 +147,8 @@ export const readMethods = {
   refresh(cx) {
     this.settleToken++;
     this.settling = false;
+    this.liveChecks = null;
+    this.liveAt = 0;
     this.loadBranchPRs(cx);
     this.resolveRepo(cx);
     if (this.pr) this.openPR(this.pr.number, cx, this.pr.repository);
@@ -157,34 +158,16 @@ export const readMethods = {
     const id = runIdOf(check);
     if (!id) return;
     const key = this.spaceKey;
-    this.jobs[id] = { loading: true };
-    cx.notify();
+    // What is known stays on screen while it is read again.
+    this.jobs[id] = { ...this.jobs[id], loading: true };
     cx.spawn(async (cx) => {
       try {
         const pages = await this.api({ action: "jobs", repo: this.pr.repository, run: Number(id) });
-        if (key === this.spaceKey) this.jobs[id] = { jobs: pages.flatMap((p) => p.jobs ?? []) };
+        if (key !== this.spaceKey) return;
+        const jobs = pages.flatMap((p) => p.jobs ?? []);
+        this.jobs[id] = { jobs, at: Date.now(), live: jobs.some((j) => j.status !== "completed") };
       } catch (e) {
-        if (key === this.spaceKey) this.jobs[id] = { error: e.message };
-      }
-      cx.notify();
-    });
-  },
-
-  loadLogs(job, cx) {
-    const key = this.spaceKey;
-    this.logs[job.id] = { loading: true };
-    cx.notify();
-    cx.spawn(async (cx) => {
-      try {
-        const data = await this.api({
-          action: "logs",
-          repo: this.pr.repository,
-          job: job.id,
-          tail: size(this.settings.logs.keep_last, LOG_TAIL_BYTES),
-        });
-        if (key === this.spaceKey) this.logs[job.id] = data;
-      } catch (e) {
-        if (key === this.spaceKey) this.logs[job.id] = { error: e.message };
+        if (key === this.spaceKey) this.jobs[id] = { jobs: this.jobs[id]?.jobs, error: e.message, at: Date.now() };
       }
       cx.notify();
     });

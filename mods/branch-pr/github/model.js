@@ -58,15 +58,6 @@ export function panelShown(node, mod) {
   return panelShown(active, mod);
 }
 
-// What a person wants from a failed step: `gh` starts each line with the job, the
-// step and a timestamp, and keeps the terminal colour codes.
-export function cleanLog(text) {
-  return (text ?? "")
-    .replace(/^\uFEFF/, "")
-    .replace(/^[^\t\n]*\t[^\t\n]*\t\uFEFF?\S+ /gm, "")
-    .replace(/(\x1b|\^\[)\[[0-9;]*m/g, "");
-}
-
 export function timeAgo(iso, now = Date.now()) {
   const minutes = Math.floor((now - new Date(iso).getTime()) / 60000);
   if (!(minutes >= 1)) return "just now";
@@ -141,6 +132,19 @@ export function cardChecks(card) {
   if (card.checks?.length) return checkSummary(card.checks).status;
   const state = card.commits?.nodes?.[0]?.commit?.statusCheckRollup?.state;
   return state ? checkStatus({ state: state === "EXPECTED" ? "PENDING" : state }) : null;
+}
+
+// What changed between two looks at the same PR: the checks that failed since, and how many passed when
+// the last one did. The first look is no news, and a new commit starts anew. Each: { oid, kinds: { check: kind } }.
+export function checkNews(before, now) {
+  const kinds = Object.entries(now.kinds);
+  if (!before) return { failed: [], passed: 0 };
+  const same = before.oid === now.oid;
+  const failed = kinds.filter(([key, kind]) => kind === "failure" && !(same && before.kinds[key] === "failure")).map(([key]) => key);
+  const busy = (list) => list.some((kind) => kind === "running" || kind === "pending");
+  const all = kinds.map(([, kind]) => kind);
+  const done = same && busy(Object.values(before.kinds)) && !busy(all) && !all.includes("failure");
+  return { failed, passed: done ? all.filter((kind) => kind === "success").length : 0 };
 }
 
 export const runIdOf = (check) =>

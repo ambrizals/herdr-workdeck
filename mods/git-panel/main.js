@@ -26,10 +26,13 @@ import Naming from "./naming.js";
 import BranchPicker, { missingUpstreamBadge } from "./review-base.js";
 import Confirm from "./confirm.js";
 import Failure from "./failure.js";
+import RunWindow, { RunMenu, colorOf, mark } from "./run-window.js";
 import * as C from "./controls.js";
 import * as ops from "./ops.js";
 import { forgeOf, repoAt } from "./forge.js";
 import * as git from "./git.js";
+import { reader } from "./run-read.js";
+import { countsOf, countWords, isDone, span } from "./run-model.js";
 import * as write from "./write.js";
 import * as checkout from "./checkout.js";
 import { sections, isFolded } from "./refs.js";
@@ -39,6 +42,10 @@ import { layout as lanes, TOP, MID } from "./lanes.js";
 const MOD = "git-panel";
 // The diff pane and the editor: what they read in shared state.
 const DIFF = "git-diff", EDITOR = "file-editor";
+// The marks of run-window.js for the states of hub.js and gitlab.js.
+const KIND = { fail: "bad", running: "run", pass: "ok", waiting: "wait" };
+// "4m ago", "3h ago", and the day for what is older than a week.
+const longAgo = (seconds) => { const s = Date.now() / 1000 - seconds; return s < 45 ? "just now" : s < 604800 ? `${git.ago(seconds)} ago` : git.when(seconds).replace(/,? \d\d?:\d\d.*$/, ""); };
 // The command on which each mod that is a pane takes the keyboard.
 const TAKES = { [DIFF]: "focus", [EDITOR]: "focus", "database-explorer": "focus-pane" };
 // The menu and the dialogs of this mod that are open. Each is a copy of it, and copies share this.
@@ -50,11 +57,11 @@ const PASS_FOR = 500;
 const ICON = (name) => `mods/${MOD}/${name}.svg`;
 const CHROME = (name) => `mods/workspace-chrome/${name}.svg`;
 
-// The graph: a row's height, a column's width, the room left of the first column, and the
+// The height of a row of Refs and of the files, and of a commit; the room left of the first column, and the
 // most columns drawn (a wider history is drawn with its last columns on top of each other).
-const ROW = 26, LANE = 12, PAD = 9, LANES = 9;
-// In a row: the circle with the author's initials, and the least room the date has.
-const AVATAR = 16, AGO = 30;
+const ROW = 26, COMMIT = 46, PAD = 14, LANES = 9;
+// A column is narrower when there are many.
+const laneOf = (width) => (width <= 4 ? 15 : width <= 6 ? 12 : 9);
 // About the room a Refs row's buttons take: one with a word on it, and the menu's.
 const ACTS = 100;
 // The key of the row for what is not committed yet.
@@ -69,6 +76,8 @@ const SPLIT = 0.42, SPLIT_LEAST = 120;
 // How often the timer looks (it does nothing unless something is due), and when a look is due
 // with no word from the folder watch: on this machine, and on another, which has no watch.
 const TICK = 1500, HERE_EVERY = 15000, THERE_EVERY = 8000;
+// The least room the date of a branch has.
+const AGO = 30;
 // GitHub or GitLab is asked this often, and this often while a workflow runs. A repository that is not
 // there is asked about again after a while: a remote may have been added.
 const HUB_EVERY = 60000, HUB_RUNNING = 15000, HUB_AGAIN = 600000;
@@ -206,13 +215,13 @@ class GitPanel extends View {
   init(_props, cx) {
     // Opened by itself as a popup or a dialog: the menu, the name prompt, the question.
     const p = props();
-    const Other = p?.reviewBase || p?.branchPicker ? BranchPicker : p?.failure ? Failure : p?.menu ? Menu : p?.naming ? Naming : p?.confirm ? Confirm : null;
+    const Other = p?.reviewBase || p?.branchPicker ? BranchPicker : p?.runMenu ? RunMenu : p?.failure ? (p.failure.forge === "gitlab" ? Failure : RunWindow) : p?.menu ? Menu : p?.naming ? Naming : p?.confirm ? Confirm : null;
     if (Other) {
       this.other = new Other();
       this.refocus = (p.refocus ?? p.menu?.refocus) === true;
       over.add(this);
       // The failed run's window stays open beside the panel. It takes the keyboard only as it opens.
-      if (Other === Failure) cx.timer.after(500, () => over.delete(this));
+      if (Other === Failure || Other === RunWindow) cx.timer.after(500, () => over.delete(this));
       this.other.init(cx);
       return;
     }
@@ -270,6 +279,8 @@ class GitPanel extends View {
     this.find = InputState.new({ placeholder: "Filter branches, tags and stashes" });
     // "Show all" was said of the list as it was: another filter starts cut again.
     this.find.on("change", (_e, cx) => { this.query = this.find.value(); this.all = {}; cx.notify(); });
+    this.seeker = InputState.new({ placeholder: "Search commits" });
+    this.seeker.on("change", (_e, cx) => { this.seek = this.seeker.value(); this.scroll.scroll_to_item(0); cx.notify(); });
     this.given = typeof p?.filter === "string" ? p.filter : "";
     this.filter(this.given);
     this.reset();
@@ -395,7 +406,7 @@ class GitPanel extends View {
     if (!this.shows()) return;
     // Scrolled to the end with the scrollbar, which says nothing as it moves: the wheel does
     // (`graph()`), and this is for the rest.
-    if (this.view === "graph" && this.nearEnd()) this.loadMore(cx);
+    if (this.view === "graph" && !this.seek && this.nearEnd()) this.loadMore(cx);
     // A read that took long is not started again at once: in a big repository an agent at
     // work changes files all the time, and the reads would run back to back.
     if (now - this.last < this.cost * 4) return;
@@ -722,7 +733,7 @@ class GitPanel extends View {
   async act(r, cx) {
     if (r.op === "failure") {
       const forge = this.hub?.repo?.forge ?? null, repo = forgeOf(forge).runRepo(r.run, this.hub?.repo);
-      if (repo) openOverlay({ mod: MOD, kind: "window", key: "git-graph.failure", width: 0.65, height: 0.67,
+      if (repo) openOverlay({ mod: MOD, kind: "window", key: forge === "gitlab" ? "git-graph.failure" : "git-panel.run", width: forge === "gitlab" ? 0.65 : 0.82, height: forge === "gitlab" ? 0.67 : 0.84,
         props: { failure: { root: r.root, on: r.on, forge, repo, run: r.run } } });
       else if (/^https?:\/\//.test(r.run?.url || "")) cx.open_url(r.run.url);
       return;
@@ -1076,6 +1087,7 @@ class GitPanel extends View {
     }
     const by = e.key === "down" ? 1 : e.key === "up" ? -1 : 0, n = this.commits.length;
     if (!by || !n) return false;
+    if (this.seek) return false;
     const at = this.graphAt(), to = at === undefined ? 0 : Math.max(0, Math.min(n - 1, at + by)), { sha } = this.commits[to];
     const sel = sha === WORK ? { kind: "work" } : { kind: "commit", sha };
     if (!e.is_held) this.pick(sel);
@@ -1087,7 +1099,7 @@ class GitPanel extends View {
     this.scroll.scroll_to_item(to);
     // Near the end, the next page is read, as with the wheel. The handle tells of the last layout, so
     // this goes by the row.
-    if ((n - to) * ROW <= Math.max(this.scroll.viewport_size().height, ROW * 20)) this.loadMore(cx);
+    if ((n - to) * COMMIT <= Math.max(this.scroll.viewport_size().height, COMMIT * 12)) this.loadMore(cx);
     return true;
   }
 
@@ -1185,6 +1197,7 @@ class GitPanel extends View {
     const at = this.index.get(sha);
     if (at === undefined) return;
     if (this.view !== "graph") this.setView("graph");
+    if (this.seek) { this.seeker.set_value(""); this.seek = ""; }
     this.center(at);
   }
 
@@ -1212,11 +1225,11 @@ class GitPanel extends View {
   // Whether the graph is shown scrolled to within a screen of its end. The handle tells of the
   // last layout: one of another list (another repository, before a page came) is not believed.
   // A row is drawn a whole number of the screen's pixels tall, so at a zoom the list is up to a
-  // pixel a row longer than ROW says (26154 for 1000 rows at 1.3).
+  // pixel a row longer than COMMIT says.
   nearEnd() {
     const s = this.scroll, high = s.content_size().height, view = s.viewport_size().height, n = this.commits.length;
-    if (!high || !view || Math.abs(high - Math.max(n * ROW, view)) > n + ROW * 2) return false;
-    return s.offset().y + view >= high - Math.max(view, ROW * 20);
+    if (!high || !view || Math.abs(high - Math.max(n * COMMIT, view)) > n + COMMIT * 2) return false;
+    return s.offset().y + view >= high - Math.max(view, COMMIT * 12);
   }
 
   // The next page of the log, once: not again until a read has brought this one (`paged`), and
@@ -1364,18 +1377,8 @@ class GitPanel extends View {
   // ---- drawing
 
   color(t, n) {
-    const palette = [t.ansi4, t.ansi5, t.ansi2, t.ansi3, t.ansi6, t.ansi1, t.ansi12, t.ansi13];
+    const palette = [t.ansi6, t.ansi5, t.ansi3, t.ansi4, t.ansi2, t.ansi13, t.ansi12, t.ansi1];
     return palette[n % palette.length];
-  }
-
-  // Whose commit a row is: the author's initials in a circle, in a color of the theme that is
-  // always the same for a name. So one author among others stands out without being read.
-  // The name itself is in the tooltip.
-  author({ sha, author: name }, t) {
-    const palette = [t.ansi4, t.ansi2, t.ansi5, t.ansi3, t.ansi6, t.ansi1, t.ansi12, t.ansi10, t.ansi13, t.ansi11, t.ansi14, t.ansi9];
-    const color = palette[Math.abs(git.hash(name)) % palette.length];
-    return div().id(`git-graph-author-${sha}`).flex_none().w(AVATAR).h(AVATAR).rounded(AVATAR / 2).bg(color + "30").flex().items_center().justify_center()
-      .when(Boolean(name), (e) => e.tooltip(name).accessibility_label(name)).text_size(8.5).font_semibold().text_color(color).child(git.initials(name));
   }
 
   // One line of the graph, as a shape. The same few shapes make every row, so each is made
@@ -1384,7 +1387,7 @@ class GitPanel extends View {
     const id = `${x1},${y1},${x2},${y2},${loose}`;
     let p = this.paths.get(id);
     if (!p) {
-      const b = PathBuilder.stroke(1.5).move_to(x1, y1);
+      const b = PathBuilder.stroke(2).move_to(x1, y1);
       if (x1 === x2) b.line_to(x2, y2);
       // Into a commit from above, the line leaves straight down and arrives level; out of
       // one to below, it leaves level and arrives straight down.
@@ -1399,26 +1402,26 @@ class GitPanel extends View {
   }
 
   cell(row, commit, t, head) {
-    const x = (lane) => PAD + Math.min(lane, LANES - 1) * LANE, ys = [0, ROW / 2, ROW];
+    const lane = laneOf(this.width), H = COMMIT, x = (n) => PAD + Math.min(n, LANES - 1) * lane, ys = [0, H / 2, H];
     const color = this.color(t, row.color), cx = x(row.lane);
-    const el = div().relative().w(PAD * 2 + (this.width - 1) * LANE).h(ROW).flex_none();
-    for (const [a, ay, b, by, c, loose] of row.lines) {
+    const el = div().relative().w(PAD * 2 + (this.width - 1) * lane).h(H).flex_none();
+    if (!row.found) for (const [a, ay, b, by, c, loose] of row.lines) {
       el.child(window.paint_path(this.path(x(a), ys[ay], x(b), ys[by], loose ? 1 : 0), this.color(t, c)).absolute().top(0).left(0).size_full());
     }
     const work = commit.sha === WORK, merge = commit.parents.length > 1;
     // HEAD is a ring; what is not committed, and a merge, are hollow; the rest are dots.
-    if (head) el.child(div().absolute().left(cx - 5).top(ROW / 2 - 5).w(10).h(10).rounded(5).bg(t.background).border(2).border_color(color));
-    else if (work || merge) el.child(div().absolute().left(cx - 4).top(ROW / 2 - 4).w(8).h(8).rounded(4).bg(t.background).border(1.5).border_color(color));
-    else el.child(div().absolute().left(cx - 3.5).top(ROW / 2 - 3.5).w(7).h(7).rounded(3.5).bg(color));
+    const dot = (size) => div().absolute().left(cx - size / 2).top((H - size) / 2).w(size).h(size).rounded(size / 2);
+    if (head) el.child(dot(12).bg(t.background).border(2.5).border_color(color));
+    else if (work || merge) el.child(dot(10).bg(t.background).border(2).border_color(color));
+    else el.child(dot(9).bg(color));
     return el;
   }
 
   pill(p, t, color) {
-    const el = h_flex().flex_shrink(1).min_w(28).max_w(104).h(17).px(5).gap(3).items_center().rounded(4).text_size(10.5);
-    if (p.kind === "tag") el.border_1().border_color(t.border).text_color(t.muted);
-    else if (p.current) el.bg(color).text_color(t.background).font_semibold();
-    else if (p.kind === "head") el.border_1().border_color(color).text_color(t.foreground);
-    else el.border_1().border_color(t.border).text_color(t.muted);
+    const el = h_flex().flex_shrink(1).min_w(28).max_w(150).h(17).px(7).gap(3).items_center().rounded(9).text_size(10.5).font_medium();
+    if (p.current) el.bg(color).text_color(t.background).font_semibold();
+    else if (p.kind === "head") el.bg(`${color.slice(0, 7)}26`).text_color(color);
+    else el.bg(t.raised).text_color(t.muted);
     if (branchPill(p)) el.id(`git-graph-branch-${p.kind}-${p.name}`).tooltip(p.name);
     if (p.kind === "tag") el.child(svg(ICON("tag")).size(9).flex_none());
     el.child(div().min_w(0).truncate().child(p.name));
@@ -1432,46 +1435,37 @@ class GitPanel extends View {
     const selected = work ? this.sel?.kind === "work" : this.sel?.kind === "commit" && (this.sel.sha === c.sha || this.sel.other === c.sha);
     const run = this.hub?.runs?.[c.sha];
     // The virtual list can size rows from their content. Pin them to its viewport so the
-    // subject and ref labels can shrink around the lanes and trailing marks.
+    // subject and ref labels can shrink around the lanes and the mark at the end.
     const zoom = Number(settings()?.zoom) || 1;
     const wide = this.scroll?.viewport_size?.().width || (this.size?.width ?? 0) / zoom;
-    const el = h_flex().w(wide > 0 ? wide : "auto").max_w_full().min_w(0).overflow_hidden().h(ROW).flex_none().pr(10).gap(6).items_center().when(selected, (e) => e.bg(t.selected))
-      .child(this.cell(row, c, t, c.sha === this.status.oid));
-    // Limit the ref labels to about half the row and let them shrink further on crowded rows.
-    if (pills.length) el.child(h_flex().flex_shrink(1).min_w(0).max_w("52%").gap(4).items_center().overflow_hidden()
+    const n = this.status.staged.length + this.status.unstaged.length;
+    const text = v_flex().flex_1().min_w(0).justify_center();
+    const title = h_flex().w_full().min_w(0).gap(6).items_center().overflow_hidden()
+      .child(div().flex_shrink(1).min_w(40).truncate().text_size(12.5).font_medium().text_color(work || c.parents.length > 1 ? t.muted : t.foreground).child(work ? "Uncommitted changes" : c.subject));
+    // The first ref labels, which shrink on a crowded row; how many more there are.
+    if (pills.length) title.child(h_flex().flex_shrink(1).min_w(0).max_w("55%").gap(4).items_center().overflow_hidden()
       .children(pills.slice(0, 2).map((p) => this.pill(p, t, this.color(t, row.color))))
       .when(pills.length > 2, (e) => e.child(div().flex_none().text_size(11).text_color(t.dim).child(`+${pills.length - 2}`))));
-    if (work) {
-      const n = this.status.staged.length + this.status.unstaged.length;
-      el.child(h_flex().flex_1().min_w(0).gap(6).items_center().child(div().min_w(0).truncate().text_color(t.muted).child("Uncommitted changes"))
-        .child(div().flex_none().text_color(t.dim).child(String(n))));
-    } else {
-      // The ID wraps out of sight as a whole when the subject needs its room.
-      el.child(h_flex().flex_1().min_w(0).h(ROW).flex_wrap().overflow_hidden().items_center().justify_between().gap(6)
-        .child(h_flex().h(ROW).flex_shrink(1).min_w(0).items_center()
-          .child(div().min_w(0).truncate().text_color(c.parents.length > 1 ? t.muted : t.foreground).child(c.subject)))
-        .child(div().flex_none().text_size(11).text_color(t.muted).opacity(0.75)
-          .font_family(settings().font_family ?? "JetBrains Mono").child(short(c.sha))));
-      // Which end of a comparison the row is: both are selected and look the same.
-      if (end) el.child(div().flex_none().text_size(10).text_color(t.accent).child(end));
-      if (run?.state) el.child(div().id(`git-graph-run-${c.sha}`).flex_none().w(6).h(6).rounded(3).bg(checkColor(t, run.state)).tooltip([run.name, checkWord(run.state)].filter(Boolean).join(" · ")));
-      // The author, then the date in a column of its own width: the circles line up down
-      // the list, whatever the dates are.
-      el.child(this.author(c, t));
-      el.child(div().flex_none().min_w(AGO).flex().justify_end().text_size(11).text_color(t.dim).child(git.ago(c.time)));
-    }
-    return el;
+    const sub = work ? `${n} ${n === 1 ? "file" : "files"} · not committed yet` : [c.author, longAgo(c.time), short(c.sha)].filter(Boolean).join(" · ");
+    text.child(title).child(div().w_full().truncate().text_size(11).text_color(t.dim).child(sub));
+    const inner = h_flex().flex_1().min_w(0).h(COMMIT).overflow_hidden().pr(10).gap(8).items_center().rounded(9).border_1().border_color(selected ? t.input : "#00000000")
+      .when(selected, (e) => e.bg(t.selected)).child(this.cell(row, c, t, c.sha === this.status.oid).ml(-1)).child(text);
+    // Which end of a comparison the row is: both are selected and look the same.
+    if (end) inner.child(div().flex_none().text_size(10.5).text_color(t.accent).child(end));
+    if (run?.state) inner.child(mark(t, KIND[run.state] ?? "wait", 15).id(`git-graph-run-${c.sha}`).tooltip([run.name, checkWord(run.state)].filter(Boolean).join(" · ")));
+    return h_flex().w(wide > 0 ? wide : "auto").max_w_full().min_w(0).h(COMMIT).flex_none().px(6).child(inner);
   }
 
   graph(t) {
     // A previous list can ask for its rows while a checkout jump loads a shorter history.
     // Its count, keys and lane geometry must all come from the same read.
-    const commits = this.commits, rows = this.rows, pills = this.pills, n = commits.length, root = this.root, on = this.on;
+    const words = (this.seek ?? "").trim().toLowerCase(), hits = words ? this.commits.map((c, i) => i).filter((i) => this.commits[i].sha !== WORK && `${this.commits[i].subject}\n${this.commits[i].author}\n${this.commits[i].sha}`.toLowerCase().includes(words)) : null;
+    const commits = hits ? hits.map((i) => this.commits[i]) : this.commits, rows = hits ? hits.map((i) => ({ ...this.rows[i], found: true })) : this.rows, pills = this.pills, n = commits.length, root = this.root, on = this.on;
     const pair = this.pair(), end = (sha) => (!pair ? null : sha === pair.from.sha ? "from" : sha === pair.to.sha ? "to" : null);
-    if (!n) return this.blank(t, "No commits yet");
+    if (!n) return hits ? div().flex_1().min_h(0).p(6).child(C.message(t, `None of the ${this.commits.length} commits read has "${this.seek.trim()}" in its title, author or ID.${this.more ? " Older ones are read when you scroll down without a search." : ""}`)) : this.blank(t, "No commits yet");
     // The keyboard came to the graph by a key: the row it is on is brought in sight.
     const keys = this.handle.is_focused(), at = this.graphAt();
-    if (keys && !this.graphKeys && !this.back && !this.centered && !this.justPressed() && at !== undefined) this.scroll.scroll_to_item(at);
+    if (keys && !this.graphKeys && !this.back && !this.centered && !this.justPressed() && at !== undefined && !hits) this.scroll.scroll_to_item(at);
     this.graphKeys = keys;
     this.centered = false;
     return v_flex().flex_1().min_h(0)
@@ -1479,18 +1473,18 @@ class GitPanel extends View {
       // With an id: without one Herdr names an element that has handlers by how many were built before
       // it. The files below are, and a click under way was lost when they arrived.
       .child(div().id("git-graph").flex_1().min_h(0).relative()
-        .on_scroll_wheel((_e, cx) => { if (this.nearEnd()) this.loadMore(cx); })
+        .on_scroll_wheel((_e, cx) => { if (!hits && this.nearEnd()) this.loadMore(cx); })
         // A row's click says which row, not which keys were held: the press does, and it
         // comes here first (a row stops nothing). Kept for the click that follows it.
         .on_mouse_down("left", (e) => { this.adding = this.adds(e.modifiers); })
-        .child(v_virtual_list("git-panel", n, ROW, (i) => commits[i].sha, (range) => {
+        .child(v_virtual_list("git-panel", n, COMMIT, (i) => commits[i].sha, (range) => {
           const out = [];
           for (let i = range.start; i < Math.min(n, range.end); i++) {
             const c = commits[i];
             out.push(this.graphRow(c, rows[i], pills.get(c.sha) ?? [], t, end(c.sha)));
           }
           return out;
-        }).track_scroll(this.scroll).size_full()
+        }).track_scroll(this.scroll).size_full().pt(5)
           .on_item_click((sha, cx) => {
             const adding = this.adding;
             this.adding = false;
@@ -1504,7 +1498,7 @@ class GitPanel extends View {
             if (root === this.root && on === this.on) this.rowMenu(sha, pills.get(sha));
           }))
         .child(Scrollbar.vertical("git-panel").viewport_from_layout().absolute().inset_0()))
-      .when(this.more, (el) => el.child(h_flex().id("git-more").flex_none().h(26).px(12).items_center().border_t(1).border_color(t.border).text_size(11).text_color(t.muted).cursor_pointer()
+      .when(this.more && !hits, (el) => el.child(h_flex().id("git-more").flex_none().h(26).px(12).items_center().border_t(1).border_color(t.border).text_size(11).text_color(t.muted).cursor_pointer()
         .hover((s) => s.bg(t.hover)).on_click((_e, cx) => this.loadMore(cx))
         .child(this.paged === this.limit ? `${n} commits shown · Load more` : `${n} commits shown · Loading more…`)));
   }
@@ -1532,26 +1526,26 @@ class GitPanel extends View {
     const branch = st.branch ?? (st.oid ? `detached at ${short(st.oid)}` : this.root ? "no commits yet" : "");
     const pull = h?.upstream ? `Pull from ${h.upstream} (fast-forward only)` : "No upstream branch to pull from", push = to ? `Push to ${to.label}` : "No remote to push to";
     const bare = this.bare;
+    // Fetch, Pull and Push in words, with how many commits wait.
+    const word = (id, busy, label, tip, act, off, lit) => this.button(t, id, ICON(busy === "fetch" ? "fetch" : busy), tip, act, { label, name: tip, off, spin: this.busy === id.slice(4) })
+      .h(28).px(9).rounded(8).bg(lit ? t.selected : t.raised).text_color(lit ? t.foreground : t.muted);
     return v_flex().flex_none().when(!bare, (e) => e.border_b(1).border_color(t.border))
-      .child(h_flex().id("git-head").h(bare ? 32 : 42).pl(14).pr(8).gap(2).items_center()
+      .child(h_flex().id("git-head").h(bare ? 38 : 46).pl(12).pr(10).gap(5).items_center()
         .on_mouse_down("right", () => this.menu({ kind: "repo", name }))
-        .child((bare ? div().font_medium() : div().font_semibold()).child("Git"))
-        .child(div().flex_1())
-        .child(many
-          ? C.dropdown(t, "git-repo", name, () => this.menu({ kind: "repos", repos, base: survey.base, states }), { tip: `${repos.length} repositories here: choose which one to show` })
-          : div().flex_shrink(1).min_w(0).px(6).truncate().text_color(t.dim).child(name))
+        .when(many, (e) => e.child(C.dropdown(t, "git-repo", name, () => this.menu({ kind: "repos", repos, base: survey.base, states }), { tip: `${repos.length} repositories here: choose which one to show` }).h(28)))
+        .when(!this.root, (e) => e.child(div().font_semibold().child("Git")))
         .when(Boolean(this.root), (e) => e
-          .child(this.button(t, "git-fetch", ICON("fetch"), "Fetch every remote", (cx) => this.ask({ op: "fetch" }, cx), { spin: this.busy === "fetch" }))
-          .child(this.button(t, "git-pull", ICON("down"), pull, (cx) => this.pull(cx),
-            { off: !h?.upstream || h.gone, label: st.behind ? String(st.behind) : null, name: pull, spin: this.busy === "pull" }))
-          .child(this.button(t, "git-push", ICON("up"), push, (cx) => this.push(cx),
-            { off: !to, label: st.ahead ? String(st.ahead) : null, name: push, spin: this.busy === "push" }))))
+          .child(C.dropdown(t, "git-branch-picker-button", branch, () => this.branches(), { icon: CHROME("git-branch"), tip: `Switch branch in ${name}…` }).h(28).px(10).rounded(8).text_size(12.5).font_medium())
+          .when(Boolean(h?.gone), (x) => x.child(missingUpstreamBadge(t, h)))
+          .child(div().flex_1())
+          .child(word("git-fetch", "fetch", "Fetch", "Fetch every remote", (cx) => this.ask({ op: "fetch" }, cx)))
+          .child(word("git-pull", "down", st.behind ? `Pull ${st.behind}` : "Pull", pull, (cx) => this.pull(cx), !h?.upstream || h.gone, st.behind))
+          .child(word("git-push", "up", st.ahead ? `Push ${st.ahead}` : "Push", push, (cx) => this.push(cx), !to, st.ahead))))
       .when(strip, (e) => e.child(h_flex().flex_wrap().px(12).pb(6).gap(4).children(repos.map((r, i) => this.chip(t, r, i, states[r.root])))))
-      .when(Boolean(this.root), (e) => e.child(h_flex().h(32).px(12).pb(6).gap(8).items_center()
-        .child(h_flex().flex_1().min_w(0).gap(5).items_center()
-          .child(C.dropdown(t, "git-branch-picker-button", branch, () => this.branches(), { icon: CHROME("git-branch"), tip: "Switch branch…" }))
-          .when(Boolean(h?.gone), (x) => x.child(missingUpstreamBadge(t, h))))
-        .child(C.segmented(t, "git-view", [["graph", "Graph"], ["refs", "Refs"]], this.view, (view) => this.setView(view), { place: "panel" }))))
+      .when(Boolean(this.root), (e) => e.child(h_flex().h(36).px(12).pb(8).gap(8).items_center()
+        .child(C.segmented(t, "git-view", [["graph", "Graph"], ["refs", "Refs"]], this.view, (view) => this.setView(view), { place: "panel" }))
+        .child(div().flex_1())
+        .when(this.view === "graph", (x) => x.child(C.filter(t, this.seeker, { clear: () => { this.seeker.set_value(""); this.seek = ""; } }).w(170).flex_none()))))
       .when(Boolean(this.state), (e) => e.child(div().px(14).py(5).text_size(12).bg(t.blocked + "22").text_color(t.foreground).child(`${this.state} in progress: finish or abort it in a terminal. Actions wait until then.`)))
       .when(Boolean(note), (e) => e.child(h_flex().id("git-note").px(14).py(5).gap(8).items_start().text_size(12)
         .text_color(note.error ? t.ansi1 : t.muted)
@@ -1935,15 +1929,40 @@ class GitPanel extends View {
         .when(Boolean(rest), (e) => e.child(div().text_size(12).text_color(t.muted).child(rest.length > 1200 ? `${rest.slice(0, 1200)}…` : rest)))
         .child(h_flex().gap(6).items_center().text_size(11).text_color(t.dim)
           .child(div().flex_1().min_w(0).truncate().child(`${c.author} · ${git.when(c.time)}`))
-          .when(Boolean(runInfo), (e) => e.child(h_flex().id("git-run").flex_none().gap(4).items_center().cursor_pointer().hover((x) => x.text_color(t.foreground)).tooltip([runInfo?.name, runInfo?.state === "fail" ? `Show ${this.words.step}…` : `${checkWord(runInfo?.state)} · Open ${this.words.run}`].filter(Boolean).join(" · "))
-            .on_click((_e, cx) => this.ask(runInfo.state === "fail" ? { op: "failure", run: runInfo } : { op: "url", url: runInfo.url }, cx))
-            .child(div().w(6).h(6).rounded(3).bg(checkColor(t, runInfo?.state)))
-            .child(div().child(checkWord(runInfo?.state)))))
           .child(h_flex().id("git-sha").flex_none().gap(3).items_center().cursor_pointer().hover((x) => x.text_color(t.foreground)).tooltip("Copy the commit ID")
             .on_click((_e, cx) => this.ask({ op: "copy", text: c.sha }, cx))
             .child(div().font_family(settings().font_family ?? "JetBrains Mono").child(short(c.sha)))
-            .child(svg(ICON("copy")).size(10))));
+            .child(svg(ICON("copy")).size(10))))
+        .when(Boolean(runInfo?.state), (e) => e.child(this.runCard(t, runInfo)));
     });
+  }
+
+  // The checks of a commit, and the way to them. How many jobs, and how long, is asked once for a run that is done.
+  runCard(t, info) {
+    const gitlab = this.hub?.repo?.forge === "gitlab", kind = KIND[info.state] ?? "wait", color = colorOf(t, kind);
+    const key = `${info.id}:${info.state}`, known = this.runs ??= new Map(), root = this.root;
+    if (!gitlab && kind !== "run" && kind !== "wait" && !known.has(key)) {
+      const repo = forgeOf(null).runRepo(info, this.hub?.repo);
+      known.set(key, null);
+      if (known.size > 80) known.delete(known.keys().next().value);
+      if (repo) this.spawn(async (cx) => {
+        try {
+          const gh = reader(repo, root, this.on), [run, jobs] = await Promise.all([gh.run(info.id), gh.jobs(info.id)]);
+          known.set(key, { run, jobs });
+          cx.notify();
+        } catch { /* the card says less */ }
+      });
+    }
+    const d = known.get(key), n = d && countsOf(d.jobs);
+    const sub = d ? [countWords(n), isDone(d.run) ? span(d.run.run_started_at, d.run.updated_at) : null].filter(Boolean).join(" · ") : kind === "run" ? "Follow it live" : `On ${this.words.name}`;
+    const open = (_e, cx) => { cx.stop_propagation(); this.ask(gitlab && info.state !== "fail" ? { op: "url", url: info.url } : { op: "failure", run: info }, cx); };
+    return h_flex().id("git-run").mt(3).pl(11).pr(8).py(8).gap(10).items_center().rounded(10).border_1().cursor_pointer()
+      .border_color(kind === "bad" ? `${color.slice(0, 7)}59` : t.border).bg(kind === "bad" ? `${color.slice(0, 7)}14` : t.raised).hover((s) => s.border_color(t.input)).on_click(open)
+      .child(mark(t, kind, 16))
+      .child(v_flex().flex_1().min_w(0).gap(2)
+        .child(div().truncate().text_size(12.5).font_semibold().text_color(t.foreground).child(`${info.name ?? "Checks"} ${{ bad: "failed", ok: "passed", run: "running", wait: "waiting" }[kind]}`))
+        .child(div().truncate().text_size(11.5).text_color(t.muted).child(sub)))
+      .child(C.button(t, "git-run-open", gitlab ? "Open" : "View run", (cx, e) => open(e, cx), { place: "panel" }).h(26));
   }
 
   // Above the files two commits differ by: the two of them, the older one first. A click on
@@ -2056,6 +2075,9 @@ class GitPanel extends View {
         // In the filter, Escape empties it, and with nothing in it gives the keyboard back.
         else if (e.key === "escape" && C.hasKeyboard(this.find)) {
           if (this.query) this.filter(""); else this.handle.focus();
+          cx.stop_propagation(); cx.notify();
+        } else if (e.key === "escape" && C.hasKeyboard(this.seeker)) {
+          if (this.seek) { this.seeker.set_value(""); this.seek = ""; } else this.handle.focus();
           cx.stop_propagation(); cx.notify();
         } else if (this.listKey(e, cx)) { cx.stop_propagation(); cx.notify(); }
       })

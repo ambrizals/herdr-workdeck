@@ -2,7 +2,7 @@
 export const GAP = 3, MORE = 34;
 const BADGE = 24;
 // Padding, border, icon and its gap, then the title at 12.8 px, a little generously.
-export const widthOf = (tab) => 37 + Math.ceil([...tab.title].length * 7.4) + (tab.badge ? BADGE : 0);
+export const widthOf = (tab) => 37 + Math.ceil([...tab.title].length * 7.4) + (tab.badge || tab.mark ? BADGE : 0);
 export function fit(tabs, room, active = null) {
   const total = (list) => list.reduce((sum, x) => sum + widthOf(x), 0) + GAP * Math.max(0, list.length - 1);
   if (total(tabs) <= room) return { shown: tabs, hidden: [] };

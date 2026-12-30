@@ -6,6 +6,10 @@
 
 - Needs the Go program in [helper/branch-pr](../../helper/branch-pr/README.md), built to `bin/herdr-pr`. `bin/` isn't in the repository.
 
+- Checks are read by themselves (`github/live.js`): every 5 seconds while they run and the panel is open, every 15 when it is closed, and rarely when nothing runs.
+- A click on a job opens the run window of `git-panel`.
+- It keeps `branch-pr.checks` in shared state for the mark on the PRs tab in the top bar.
+
 ## Files
 
 | File | What it does |
@@ -20,10 +24,11 @@
 | `actions/menus.js` | The one popup open at a time, shared by every chooser in the panel |
 | `actions/worktrees.js` | Checkouts of a PR: those that exist, and making a new one as a new space |
 | `github/discovery.js` | Which repository and PR this copy is looking at, following the space, its checkout and its branch |
+| `github/live.js` | Keeps the checks up to date, says when one fails or all are done, and tells the top bar |
 | `github/model.js` | What GitHub's answers mean, as plain functions: no Herdr, no drawing |
 | `github/reads.js` | Reads through the helper, which holds the `gh` calls |
 | `state/saved.js` | What survives a reload: each repository's filters and open PR, each PR's tab and filters, and which comments have been read |
-| `views/checks.js` | The Checks tab: workflows, their checks, steps and failed output, and handing a failure to an agent |
+| `views/checks.js` | The Checks tab: how all checks stand, each workflow with its jobs, the step under way or the failed one, and handing a failure to an agent |
 | `views/conversation.js` | The Comments tab: everything said on the PR, and answering it or handing it on |
 | `views/detail.js` | A PR: its tabs, what stands in the way of merging it, and the Overview tab |
 | `views/files.js` | The Files tab: what the PR changes, file by file |
@@ -31,8 +36,8 @@
 | `views/ui.js` | The design kit: Herdr's own conventions, measured from its shipped mods, as tokens and small components, with only what this mod uses |
 | `views/worktrees.js` | The Overview's worktrees: a row per checkout, and the form for a new one |
 
-This mod has no tests here.
+Tests: `node --test mods/branch-pr/live.test.mjs`.
 
 ## Where it comes from
 
-A copy from munza's herdr-mods. Changed: sliding, and how files open. Credits and licence: [NOTICE](../../NOTICE).
+A copy from munza's herdr-mods. Changed: sliding, how files open, and live checks. Credits and licence: [NOTICE](../../NOTICE).
