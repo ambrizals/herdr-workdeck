@@ -71,7 +71,8 @@ const KIND_COLORS = { read: "#5b9dff", write: "#3ecf8e", run: "#f0883e" };
 import { openFile, openDiff } from "./file-tab.js";
 import { checkBar } from "./check-bar.js"; // the setup check
 import { drawingOf, drawBar, drawCommand, watchDiagram } from "./draw-tab.js";
-import { designOf, openOutside, openDesigns, press, wake, promptFor } from "./design-tab.js";
+import { barAway, hasDesign } from "./design-full.js";
+import { designOf, opened, openOutside, openDesigns, press, wake, promptFor } from "./design-tab.js";
 
 // An agent's title without the agent's own name, as in the sidebar (workdeck-agents/groups.js).
 const agentTitle = (p) => {
@@ -110,6 +111,7 @@ export default class TopBar extends View {
       if (had && had !== INBOX) run("layout.select", { stack: "panel-body", child: had }); else run("layout.hide", { id: "panel" });
     };
     cx.timer.every(1500, (cx) => this.asks.look(cx, back));
+    cx.timer.every(200, () => this.stepAside());
     watchDiagram(cx);
     share();
     // OpenCode's and Kilo's windows filled to the border (fill.mjs): told when one stops working, and undone once it has gone.
@@ -452,11 +454,24 @@ export default class TopBar extends View {
       .child(tool("more", "more", "Page size, zoom, downloads and more", ui({ type: "menu", name: "more" }), { off: none }));
   }
 
+  // A FigCraft tab has its own header: this bar is away while one is in front (design-full.js).
+  stepAside() {
+    const front = shared("cockpit.web.front");
+    if (designOf(front)) this.wakeDesign(front);
+    const tab = spaces().find((s) => s.active)?.tabs.find((x) => x.active)?.id, shown = panes().filter((p) => p.tab === tab), web = shown.find((p) => p.mod === "cockpit-browser");
+    const design = web && hasDesign({ page: shared("cockpit.web.titles")?.[web.pane], last: shared("cockpit.web.last")?.[web.pane], opened: opened.at, now: Date.now(), isDesign: designOf }), w = herdrAll.window?.();
+    const away = design ? barAway({ design, pane: web.pane, shown: shown.map((p) => p.pane), page: shared("space.page"), only: shared("space.windows")?.only, buttons: w?.buttons, sidebarHidden: find(layout(), "sidebar")?.hidden }) : false;
+    if (away === this.away) return;
+    this.away = away;
+    if (Boolean(find(layout(), "tabs")?.hidden) !== away) run(away ? "layout.hide" : "layout.show", { id: "tabs" });
+  }
+  // After a restart of the computer the page is back before its server is.
+  wakeDesign(page) {
+    if (this.designPage !== page.id || this.pageRested(page.id)) { this.designPage = page.id; wake().then((had) => { if (had) this.browse(page, { op: "tab.reload", tab: page.id }); }).catch(() => {}); }
+  }
   // ---- A FigCraft tab: the design's name, whether it is saved, and its buttons (mods/workdeck-figcraft).
   designBar(t) {
     const page = shared("cockpit.web.front"), d = designOf(page), own = (n) => `mods/workdeck-figcraft/icons/${n}.svg`;
-    // After a restart of the computer the page is back before its server is.
-    if (this.designPage !== page.id || this.pageRested(page.id)) { this.designPage = page.id; wake().then((had) => { if (had) this.browse(page, { op: "tab.reload", tab: page.id }); }).catch(() => {}); }
     const ask = (what) => () => press(page, what).catch(() => {});
     const copy = () => exec("/bin/sh", ["-c", 'if command -v pbcopy >/dev/null; then printf "%s" "$1" | pbcopy; elif command -v wl-copy >/dev/null; then printf "%s" "$1" | wl-copy; else printf "%s" "$1" | xclip -selection clipboard; fi', "sh", promptFor(d)]).then(() => { this.designCopied = Date.now(); }).catch(() => {});
     const copied = Date.now() - (this.designCopied ?? 0) < 2500;
@@ -693,6 +708,7 @@ export default class TopBar extends View {
     const own = (name) => `mods/workdeck-pane-controls/${name}.svg`;
     const canMove = this.has.menu && p && (Boolean(p.terminal) || (herdrAll.commands?.() ?? []).some((c) => c.name === "pane.move" && (c.args ?? []).some((a) => a.name === "space")));
     const only = shared("space.windows")?.only;
+    if (p?.mod === "cockpit-browser" && !this.away && !checking()) cx.spawn(async () => this.stepAside()); // at once, not at the next look
     if (shared("space.page") && !only) return this.pageBar(t, lightsPadding);
     const tools = p && (view || ["cockpit-browser", "workdeck-db-explorer", "kube", "workdeck-setup-check"].includes(p.mod) || this.fileOf(p)); // these need their bar
     if (only && !sideOpen && !this.sideBusy && !this.over && !tools) return this.quiet(t, p, space, lightsPadding);

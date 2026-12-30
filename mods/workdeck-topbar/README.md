@@ -19,6 +19,7 @@
 | `check-bar.js` | The top bar of a Setup check tab (mods/workdeck-setup-check): its title, what needs a step, when it looked, and its buttons |
 | `db-bar.js` | The top bar of a DB Explorer tab: what is open, how careful to be with it, its views and its buttons |
 | `design-tab.js` | FigCraft in a tab of its own: a page of the Browser tab (mods/cockpit-browser), from the server in this folder |
+| `design-full.js` | When this bar is hidden for a FigCraft tab, which has its own header. Known before the page has loaded, so the bar doesn't flash |
 | `drag.js` | Dual-engine cross-surface drag (Workspace / Tab / Pane) + edge auto-scroll |
 | `draw-tab.js` | Drawings (mods/workdeck-draw): a page of the Browser tab, and what the top bar shows for it |
 | `file-tab.js` | Opens files and diffs in tabs of their own, for the Files and Git panels, the diff's edit button and links in terminals |

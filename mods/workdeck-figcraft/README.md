@@ -32,14 +32,15 @@ For example:
 
 > Build the screen in designs/login.figcraft as a React component.
 
-The sparkle button in the top bar copies the start of such a prompt for the design you have open. A model that can see pictures does better, as it checks its own work with screenshots; others get by with sizes and positions.
+With the top bar showing (see "One header" below), its copy button copies the start of such a prompt for the design you have open. A model that can see pictures does better, as it checks its own work with screenshots; others get by with sizes and positions.
 
 In OpenCode and Kilo only the designer has the tools. Their descriptions take about 13,000 tokens of every request, so your other agents stay as they were.
 
 ## Good to know
 
-- **Tab or browser:** with the Browser tab installed, the small switch on the FigCraft row in the **+** menu says where designs open: `tab`, or `browser` for your own (Safari, Edge, or whichever you have set). The arrow button in the top bar opens the design in front there once.
-- **Saving is automatic**, about three seconds after your last change, because agents read the file. The top bar says "Saving…" or "Saved".
+- **One header:** FigCraft has its own, so Herdr's top bar is hidden while a design is alone in its tab. The bar and its buttons for the design are there when the tab is split or the left sidebar is hidden.
+- **Tab or browser:** with the Browser tab installed, the small switch on the FigCraft row in the **+** menu says where designs open: `tab`, or `browser` for your own (Safari, Edge, or whichever you have set). With the top bar showing, its arrow button opens the design in front there once.
+- **Saving is automatic**, about three seconds after your last change, because agents read the file. The top bar, when it shows, says "Saving…" or "Saved".
 - **An agent's change shows up by itself** when it saves. If you changed something at the same time, you are asked: keep yours, load theirs, or save yours as a copy.
 - **Earlier versions** are in `data/workdeck-figcraft/versions`, up to 30 for each design.
 - **Exports** (PNG, SVG, PDF) go to an `exports` folder beside the design and never replace a file.
