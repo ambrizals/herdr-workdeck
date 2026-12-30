@@ -71,6 +71,17 @@
     "cmd-p": "workdeck-topbar.over:mod.open:picker",
     "cmd-shift-e": "workdeck-topbar.drawings",
     "ctrl-shift-d": "workdeck-topbar.module:db",
-    "cmd-shift-k": "workdeck-topbar.module:kube"
+    "cmd-shift-k": "workdeck-topbar.module:kube",
+    "ctrl-1": "workdeck-spaces.select:1",
+    "ctrl-2": "workdeck-spaces.select:2",
+    "ctrl-3": "workdeck-spaces.select:3",
+    "ctrl-4": "workdeck-spaces.select:4",
+    "ctrl-5": "workdeck-spaces.select:5",
+    "ctrl-6": "workdeck-spaces.select:6",
+    "ctrl-7": "workdeck-spaces.select:7",
+    "ctrl-8": "workdeck-spaces.select:8",
+    "ctrl-9": "workdeck-spaces.select:9",
+    "cmd-alt-[": "workdeck-spaces.prev",
+    "cmd-alt-]": "workdeck-spaces.next"
   }
 }

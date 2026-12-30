@@ -14,7 +14,8 @@ Each folder in `mods/` is one mod. `mod.json` describes it and `main.js` draws i
 | Sidebar, top to bottom | `workdeck-chrome` (name, search, footer), `workdeck-spaces` (spaces), `workdeck-agents` (tabs as cards), `workdeck-balance`, `yt-music` |
 | Subagents in a tab's card | `workdeck-agents`, `workdeck-sub-list`; their history opens in `workdeck-subagents` |
 | Top bar | `workdeck-topbar`: the one bar for every page and tab |
-| Centre, when a space is clicked | `workdeck-space-page`: tabs as cards, and History (`closed-view.js`, `closed.js`) |
+| Centre, when a space is clicked | `workdeck-space-page`: tabs as cards, the Git row (`facts-view.js`, `facts.js`), and History (`closed-view.js`, `closed.js`) |
+| Whether a space opens its page or its tab | `workdeck-spaces/choose.js`, `pick()` in its `main.js` |
 | Tabs that aren't terminals | `file-editor`, `git-diff`, `workdeck-db-explorer`, `kube`, `workdeck-figcraft`, `workdeck-draw`, `workdeck-setup-check` |
 | Panel on the right | `file-explorer`, `git-panel`, `branch-pr`, `branch-issue`, `workdeck-asks` (Inbox) |
 | Menus and small windows | `workdeck-new-menu` (+), `workdeck-menu`, `workdeck-side-menu`, `workdeck-rename`, `workdeck-toast` |

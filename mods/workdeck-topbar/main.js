@@ -599,9 +599,7 @@ export default class TopBar extends View {
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => run("mod.open", { name: "picker" }))
         .child(div().flex_1().text_size(12).text_color(t.dim).child("Search spaces, tabs and folders"))
         .child(div().px(7).rounded(5).bg(t.foreground.slice(0, 7) + "0f").text_size(11).text_color(t.muted).child("⌘P")))
-      .child(div().flex_1())
-      .child(h_flex().id("page-new-space").h(26).px(10).items_center().rounded(7).bg(t.ansi6).text_color(t.background).text_size(12).font_medium().cursor_pointer().hover((s) => s.opacity(0.88))
-        .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => run("workdeck-spaces.open")).child("New space"));
+      .child(div().flex_1());
   }
 
   button(t, id, icon, tip, action) {

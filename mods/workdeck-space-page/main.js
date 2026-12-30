@@ -7,6 +7,7 @@ import * as herdrAll from "herdr";
 import { spaces, panes, terminals, run, theme, shared, setShared, layout, openOverlay, home, appHome, exec, props, closeOverlay, nextCommand } from "herdr";
 import { card, follow, waiting, ago, LABEL } from "./page.js";
 import { Closed, menuView, readKey } from "./closed-view.js";
+import { Facts, BranchMenu } from "./facts-view.js";
 import { startModDrag, trackDragMove, finishJsDrag, recentlyDragged, clearJsDrag } from "./drag.js";
 
 const MARK = { ansi6: "#22a99a", ansi3: "#e3814f", ansi4: "#5b8def", ansi5: "#8b7cf6", ansi2: "#3fae6a", ansi1: "#d9649a" };
@@ -20,7 +21,8 @@ export default class SpacePage extends View {
     this.handle = cx.focus_handle();
     this.at = 0;
     if (props()?.menu) { if (!checking()) this.handle.focus(); return; } // the menu of a closed tab
-    this.closed = new Closed(this);
+    if (props()?.branches) { this.branches = new BranchMenu(this, cx); return; } // the menu of the branch
+    this.closed = new Closed(this); this.facts = new Facts();
     if (checking()) return;
     cx.spawn(async (cx) => { for (;;) { const c = await nextCommand(); if (c === "focus") this.handle.focus(); else this.closed.act(c, this.model(shared("space.page")), cx); } });
     cx.timer.every(100, (cx) => this.tick(cx));
@@ -46,7 +48,7 @@ export default class SpacePage extends View {
         .finally(() => { this.asking = false; this.askedAt = Date.now(); });
     }
     // Only a change of what it shows draws it again.
-    if (page) { const m = this.model(page); this.closed.tick(m, cx); const now = JSON.stringify(m); if (now !== this.drawn) { this.drawn = now; cx.notify(); } }
+    if (page) { const m = this.model(page); this.closed.tick(m, cx); if (m && !page.read) this.facts.tick(m, cx); const now = JSON.stringify(m); if (now !== this.drawn) { this.drawn = now; cx.notify(); } }
   }
   model(page) {
     const w = spaces().find((s) => s.id === page?.space);
@@ -107,6 +109,7 @@ export default class SpacePage extends View {
       .child(h_flex().child(this.pill(t, c.status)));
   }
   render() {
+    if (this.branches) return this.branches.render();
     if (props()?.menu) return menuView(this, props().menu, () => closeOverlay(props().overlay));
     const t = theme(), page = shared("space.page"), m = checking() ? null : this.model(page), root = v_flex().id("space-page").size_full().min_h(0).bg(t.background).track_focus(this.handle)
       .on_size_change(({ width }, cx) => { if (width !== this.width) { this.width = width; cx.notify(); } });
@@ -122,7 +125,7 @@ export default class SpacePage extends View {
         .child(h_flex().flex_none().gap(11).items_center()
           .child(h_flex().size(32).flex_none().items_center().justify_center().rounded(9).bg(color.startsWith("#") ? color : MARK[color] ?? t[color]).text_size(14).font_bold().text_color("#ffffff").child([...m.name][0].toUpperCase()))
           .child(v_flex().flex_1().min_w(0).gap(2).child(div().truncate().text_size(15).font_semibold().text_color(t.foreground).child(m.name))
-            .child(div().truncate().text_size(11.5).text_color(t.muted).child([tilde(m.folder), m.branch].filter(Boolean).join("  ·  "))))
+            .child(div().truncate().text_size(11.5).text_color(t.muted).child(tilde(m.folder))))
           .children(m.own ? [this.button(t, "page-back", "Move to main window", false, () => run(`workdeck-spaces.back:${m.id}`)), this.button(t, "page-show", "Show window", true, () => this.open(m, null))]
             : [this.button(t, "page-rename", "Rename", false, () => run("space.rename", { id: m.id })), ...(/[^A-Za-z0-9]/.test(m.id) ? [] : [this.button(t, "page-window", "Open in separate window", false, () => run(`workdeck-spaces.window:${m.id}`))]), this.button(t, "page-open", "Open", true, () => this.open(m, null))]))
         .when(Boolean(m.ask), (el) => el.child(h_flex().id("page-ask").flex_none().gap(10).px(12).py(9).items_center().rounded(10).bg(t.blocked.slice(0, 7) + "17")
@@ -130,6 +133,7 @@ export default class SpacePage extends View {
           .child(v_flex().flex_1().min_w(0).gap(2).child(div().truncate().text_size(12.5).font_medium().text_color(t.foreground).child(`${m.ask.who} is asking you something${m.ask.more > 0 ? `, and ${m.ask.more} more` : ""}`))
             .child(div().truncate().text_size(11.5).text_color(t.muted).child((m.ask.text ?? "").split("\n")[0])))
           .child(this.button(t, "page-answer", "Answer", false, () => this.open(m, m.ask.pane)))))
+        .children([this.facts.row(t, m)].filter(Boolean))
         .child(h_flex().flex_none().pt(4).px(2).items_center().child(div().flex_1().text_size(11.5).font_medium().text_color(t.dim).child("Tabs"))
           .child(div().text_size(11).text_color(t.dim).child("Drag a tab onto another space to move it")))
         .children(rows.map((r, n) => h_flex().flex_none().gap(10).items_start().children(r.map((c, k) => this.card(t, m, c, n * cols + k))).children(Array.from({ length: cols - r.length }, () => div().flex_1()))))

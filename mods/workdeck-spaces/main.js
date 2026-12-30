@@ -15,6 +15,7 @@ import { openBeside } from "./beside.js";
 import * as herdrAll from "herdr";
 import { remember, recentOf, tilde } from "./recent.js";
 import * as H from "./history.js";
+import { choose, remember as leftAt } from "./choose.js";
 import { Motion, TIME } from "./motion.js";
 import {
   activeDrag,
@@ -126,6 +127,7 @@ export default class Spaces extends View {
         for (;;) {
           const c = await nextCommand();
           if (c?.startsWith("page:")) { const w = spaces().find((s) => s.id === c.slice(5)); if (w) this.pick(w); }
+          else if (/^(select:\d|next|prev)$/.test(c ?? "")) { const all = spaces(), at = all.findIndex((s) => s.active), w = c.startsWith("select:") ? all[Number(c.slice(7)) - 1] : all[(at + (c === "next" ? 1 : -1) + all.length) % all.length]; if (w && !(w.active && !c.startsWith("select:"))) this.pick(w); }
           else if (c?.startsWith("go:")) { const [, id, pane] = c.split(":"); this.goThere(id, pane); }
           else if (c?.startsWith("window:")) this.own("open", c.slice(7), cx);
           else if (c === "main") { if (this.only) this.toMain(); }
@@ -143,7 +145,15 @@ export default class Spaces extends View {
     cx.timer.every(250, (cx) => this.checkNew(cx));
   }
 
+  // Notes whether the space in front shows its page or a tab.
+  left() {
+    if (this.only || Date.now() < (this.quiet ?? 0) || !find(layout(), "space-page")) return;
+    const all = spaces(), known = shared("space.last") ?? {}, last = leftAt(known, shared("space.page"), all.find((s) => s.active)?.id, all.map((s) => s.id));
+    if (all.length && last !== known) setShared("space.last", last);
+  }
+
   checkNew(cx) {
+    this.left();
     const now = Date.now();
     const sp = spaces();
     for (const s of sp) if (!this.shown.has(s.id)) this.born[s.id] ??= now;
@@ -617,9 +627,20 @@ export default class Spaces extends View {
       .child(div().flex_none().px(7).py(2).rounded(5).bg(t.foreground.slice(0, 7) + "0f").text_size(11).text_color(t.muted).child("⌃⌘S")));
   }
   // A click shows the space's page (workdeck-space-page) in place of its terminal; a card there opens the terminal.
+  // Several choices in a row pass through spaces that aren't in front yet: nothing is noted then, but a click on the one in front is.
+  went(id, to) { this.quiet = Date.now() + 500; if (id) setShared("space.last", { ...(shared("space.last") ?? {}), [id]: to }); }
+  // Choosing a space comes back to where it was left: its page or its tab (choose.js).
   pick(w) {
+    const page = shared("space.page"), front = spaces().find((s) => s.active)?.id;
     if (!find(layout(), "space-page")) return run("space.select", { id: w.id });
-    setShared("space.page", { space: w.id, at: Date.now() });
+    this.left();
+    if (!this.detached(w) && choose(shared("space.last") ?? {}, front, w.id) === "tab") {
+      this.went();
+      if (page && page.tab === undefined) setShared("space.page", null); // one that was still to come; another goes by itself
+      return run("space.select", { id: w.id });
+    }
+    this.went(w.id, "page");
+    setShared("space.page", { space: w.id, at: Date.now(), ...(w.active ? { tab: w.tabs?.find((x) => x.active)?.id } : {}) });
     run("layout.show", { id: "space-page" }); run("layout.hide", { id: "work-body" });
     if (!w.active) run("space.select", { id: w.id });
   }
