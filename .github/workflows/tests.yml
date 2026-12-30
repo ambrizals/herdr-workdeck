@@ -1,0 +1,84 @@
+name: Tests
+
+on:
+  push:
+    branches: [main, "ci/**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    name: Unit (${{ matrix.os }}, Node ${{ matrix.node }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+        # 22.13 is the oldest version Workdeck supports.
+        node: ["22.13", "24"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+      # The tests of DB Explorer that need a Postgres or MySQL are skipped here. The next job runs them.
+      - run: node --test mods/*/*.test.*js
+
+  integration:
+    name: Integration (Postgres, MySQL, SQLite)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      # The tests look for these two containers by name (mods/workdeck-db-explorer/testkit.mjs).
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: shop
+          POSTGRES_PASSWORD: only-for-tests
+          POSTGRES_DB: shop
+        options: --name herdr-test-pg --health-cmd "pg_isready -U shop" --health-interval 3s --health-timeout 5s --health-retries 30
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: only-for-tests
+        options: --name herdr-test-mysql --health-cmd "mysqladmin ping -h 127.0.0.1 -ponly-for-tests" --health-interval 3s --health-timeout 5s --health-retries 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - name: Test against the databases
+        shell: bash
+        run: |
+          node --test --test-reporter=spec mods/workdeck-db-explorer/*.test.*js | tee result.txt
+          # Without a database the tests skip themselves. Here that is a failure.
+          grep -qE 'skipped 0$' result.txt || { echo "::error::Some database tests were skipped"; exit 1; }
+
+  helpers:
+    name: Go helpers (${{ matrix.helper }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        helper: [branch-pr, branch-issue]
+    defaults:
+      run:
+        working-directory: helper/${{ matrix.helper }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: helper/${{ matrix.helper }}/go.mod
+          cache: false
+      - run: go vet ./...
+      - run: go test ./...
+      - run: go build -o /dev/null .
