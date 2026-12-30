@@ -56,7 +56,7 @@ export default class SpacePage extends View {
     const cards = (w.tabs ?? []).map((x) => card(x, own, { asks, labels, pages: shared("cockpit.web.titles") ?? {}, since: shared("agents.since") ?? {} }));
     const at = own.find((p) => p.cwd), blocked = cards.find((c) => c.status === "blocked");
     const ask = asks[0] ? { pane: asks[0].pane, who: own.find((p) => p.pane === asks[0].pane)?.program?.name ?? "An agent", text: asks[0].text, more: asks.length - 1 } : blocked ? { pane: blocked.pane, who: blocked.kind, text: blocked.title, more: 0 } : null;
-    return { id: w.id, name: w.name || "Space", folder: at?.cwd || w.folder, branch: at?.branch ?? "", cards, ask, machine: w.machine ?? null, open: own.map((p) => p.terminal).filter(Boolean), own: (shared("space.windows")?.ids ?? []).includes(w.id), minute: Math.floor(Date.now() / 60000) };
+    return { id: w.id, name: w.name || "Space", folder: at?.cwd || w.folder, branch: at?.branch ?? "", cards, ask, machine: w.machine ?? null, root: w.folder || at?.cwd || "", open: own.map((p) => p.terminal).filter(Boolean), own: (shared("space.windows")?.ids ?? []).includes(w.id), minute: Math.floor(Date.now() / 60000) };
   }
   // Its terminal comes in front; for a space with a window of its own, there.
   open(m, pane) {

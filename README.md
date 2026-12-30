@@ -16,6 +16,12 @@ Right-click a space and choose **Open in separate window**. It shows only that s
 
 ![A space in its own window](screenshots/separate-window.png)
 
+### History
+
+Under a space's tabs: its conversations with every agent, and closed terminals. This is one being read, with the agent's work folded into lines.
+
+![Reading an earlier conversation](screenshots/history.png)
+
 ### Tabs with subagents
 
 Each tab is a card. Its subagents are listed inside with status and time, and the top bar counts them. Their context and cost show there in purple once they report it.
@@ -64,6 +70,10 @@ What Workdeck needs, what you have, and the command for the rest. Nothing is ins
 
 ![Setup check](screenshots/setup-check.png)
 
+Further down, parts you don't use can be turned off.
+
+![Parts of Workdeck with their switches](screenshots/parts.png)
+
 ### Kubernetes
 
 Browse a cluster, and select several resources to scale or delete.
@@ -73,7 +83,7 @@ Browse a cluster, and select several resources to scale or delete.
 ## Spaces
 
 - **Click a space** to see its page: a question that waits for you, and its tabs as cards. Click a card, or use the arrow keys and Enter, to open its terminal. Esc goes back.
-- **Closed tabs** are on that page too, under the open ones: agents and terminals, by day, with a search. **Read** shows the text a tab had, **Continue** opens an agent's conversation again, and **Open again** starts a new terminal in the same folder without running the old command. Right-click a row to copy its text or remove it.
+- **History** is on that page too, under the open tabs: the Claude Code, OpenCode and Kilo Code conversations of the space's folder and the folders in it, also ones started outside Herdr, and its closed terminals. Filter by agent, or search. **Read** shows a conversation or the text a terminal had, **Continue** opens a conversation in a new tab, **Go to tab** shows one that is open already, and **Open again** starts a new terminal in the same folder without running the old command. Right-click a row to copy its text or hide it from the list. A space on your home folder lists only that folder itself.
 - **Filter the list** with *All*, *Needs you* and *Running*.
 - **Open in separate window**, on the page or in the right-click menu, gives a space a window of its own. Closing that window, or **Move back**, returns it. Nothing running stops.
 - In a separate window, `ctrl-cmd-s` or a click on the space's name brings the main window forward. Point at the top bar for its buttons.
@@ -194,7 +204,8 @@ Mods run with your permissions. These reach outside their own folder:
 - **Drawings**: downloads Excalidraw's packages from npm when you press Download, and checks each against a fixed checksum. A small server on this computer only, with a key in its address, reads and saves `.excalidraw` files in the project. Sending a drawing to an agent uses the clipboard. `connect.mjs` changes your agents' settings, only when you run it, and keeps copies.
 - **Setup check**: asks each program for its version, and `gh` whether you are signed in, after each start. You can turn the start check off on its page. An install command runs only when you click it, in a terminal tab.
 - **Helper**: one small Node.js program reads context, cost, subagents, questions and session names for the bars and lists. It listens only on this computer (`127.0.0.1`), needs a key that only your user can read, and ends after 3 minutes without questions. Without it, the mods start a program for each look.
-- **Closed tabs**: Workdeck remembers the name, folder, time and conversation id of the last 40 closed agents and terminals of each space. It doesn't save their text. That comes from Herdr, which seems to keep it for about a day.
+- **History**: read only, from `~/.claude/projects` and the OpenCode and Kilo Code databases in `~/.local/share`. The list needs titles, folders, times, models and costs; a conversation's text is read when you open or copy it. Of a very long one only the newest part is shown. Nothing is copied or sent, and hiding a row doesn't delete the conversation.
+- **Closed terminals**: Workdeck remembers the name, folder and time (and for agents the conversation id) of the last 40 closed ones of each space. It doesn't save their text. That comes from Herdr, which seems to keep it for about a day.
 - **FigCraft and Drawings** each run a server on this computer while a page is open. It ends about 10 minutes after the last page is closed.
 - **YT Music**: a small background script controls the YouTube Music tab in Chrome.
 

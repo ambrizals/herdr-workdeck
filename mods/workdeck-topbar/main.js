@@ -584,7 +584,7 @@ export default class TopBar extends View {
     return h_flex().id("tabs-root").size_full().min_w(0).px(14).pl(Math.max(14, pad)).gap(9).items_center().bg(t.chrome).border_b(1).border_color(t.border)
       .on_size_change(({ width }) => { this.barWidth = this.width = width; })
       .child(act("back", `‹  ${space?.name ?? "Back"}`)).child(icon.flex_none()).child(div().min_w(0).truncate().text_size(12.8).font_medium().text_color(t.foreground).child(read.title))
-      .child(div().flex_none().px(9).h(20).flex().items_center().rounded(10).bg(t.working.slice(0, 7) + "1f").text_size(11.5).text_color(t.working).child(m === null ? "Closed" : m < 1 ? "Closed just now" : m < 60 ? `Closed ${m}m ago` : m < 1440 ? `Closed ${Math.floor(m / 60)}h ago` : `Closed ${Math.floor(m / 1440)}d ago`))
+      .child(div().flex_none().px(9).h(20).flex().items_center().rounded(10).bg(t.working.slice(0, 7) + "1f").text_size(11.5).text_color(t.working).child(`${read.agent ? "Last used" : "Closed"}${m === null ? (read.agent ? " earlier" : "") : m < 1 ? " just now" : m < 60 ? ` ${m}m ago` : m < 1440 ? ` ${Math.floor(m / 60)}h ago` : ` ${Math.floor(m / 1440)}d ago`}`))
       .child(div().flex_1()).child(act("find", "Find")).child(act("copy", "Copy all")).child(act("again", read.action, true));
   }
 

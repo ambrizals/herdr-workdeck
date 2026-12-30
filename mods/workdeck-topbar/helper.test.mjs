@@ -3,12 +3,13 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileOf, lanes, namesOf, stamp } from "./helper.mjs";
+import { fileOf, folderOf, lanes, namesOf, stamp } from "./helper.mjs";
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 test("only terminal names pass", () => {
   assert.deepEqual(namesOf(["t1", "t1", "../x", "a b", "--state", 3, null, "t2;rm"]), ["t1"]);
   assert.deepEqual(namesOf("t1"), []);
   assert.equal(fileOf("/etc/passwd"), null);
+  assert.deepEqual([folderOf("/w/app"), folderOf("app"), folderOf(3)], ["/w/app", undefined, undefined]);
   assert.equal(fileOf("agents", "/d"), "/d/workdeck-agents/context.json");
 });
 test("one at a time for a file, and the same question once", async () => {

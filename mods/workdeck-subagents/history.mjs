@@ -29,7 +29,7 @@ export function step(p) {
   return { kind: 'tool', name: p.name ?? p.tool ?? 'tool', about: about(s.input), status: s.status ?? 'pending',
     input: cut(str(s.input), 6000), output: cut(errorText(s.error) || out, 6000) };
 }
-export function readHistory(db, id) {
+export function readHistory(db, id, most = STEPS) {
   const has = new Set(db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map((r) => r.name));
   const steps = [];
   const add = (key, s) => { if (s) steps.push({ key, ...s }); };
@@ -56,7 +56,7 @@ export function readHistory(db, id) {
     own.forEach((p, i) => add(`${r.id}:${i}`, step(p)));
     if (m.error) add(`${r.id}:error`, { kind: 'error', text: errorText(m.error) || 'Stopped with an error' });
   }
-  return { left: Math.max(0, steps.length - STEPS), steps: steps.slice(-STEPS) };
+  return { left: Math.max(0, steps.length - most), steps: steps.slice(-most) };
 }
 export function readList(db, id) {
   const { table, sql } = sessionSql(db, id) ?? {};
@@ -64,12 +64,12 @@ export function readList(db, id) {
 }
 
 // ---- Claude Code
-export function claudeHistory(text) {
+export function claudeHistory(text, most = STEPS, main = false) {
   const steps = [], tools = new Map();
   for (const line of text.split('\n')) {
     if (!line || line.startsWith('{"type":"api-request') || !/"type":"(user|assistant)"/.test(line)) continue;
     let r; try { r = JSON.parse(line); } catch { continue; }
-    if (r.type !== 'user' && r.type !== 'assistant') continue;
+    if ((r.type !== 'user' && r.type !== 'assistant') || (main && r.isSidechain) || r.isCompactSummary) continue;
     const c = r.message?.content, own = typeof c === 'string' ? [{ type: 'text', text: c }] : Array.isArray(c) ? c : [];
     own.forEach((p, i) => {
       const key = `${r.uuid}:${i}`;
@@ -86,7 +86,7 @@ export function claudeHistory(text) {
       }
     });
   }
-  return { left: Math.max(0, steps.length - STEPS), steps: steps.slice(-STEPS) };
+  return { left: Math.max(0, steps.length - most), steps: steps.slice(-most) };
 }
 function claude(what, id) {
   const [session, sub, more] = id.split('/');

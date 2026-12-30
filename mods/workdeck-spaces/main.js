@@ -391,6 +391,8 @@ export default class Spaces extends View {
         });
         const here = new Set(panes().map((p) => p.terminal));
         if (got) this.sessions = Object.fromEntries(Object.entries({ ...this.sessions, ...got }).filter(([x]) => here.has(x)));
+        // For the page of a space: which conversations are open, and where.
+        if (got && JSON.stringify(shared("space.sessions") ?? {}) !== JSON.stringify(this.sessions)) setShared("space.sessions", this.sessions);
       } catch { /* the last answer stays */ } finally { this.finding = false; }
     });
   }
