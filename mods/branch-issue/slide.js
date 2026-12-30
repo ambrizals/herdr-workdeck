@@ -3,10 +3,11 @@
 // draws both: all mods share one script world, where each leaves how to draw it. A copy of this file is in
 // every panel's mod (a mod can't import from another). Opening and closing the panel: workdeck-panel-ghost.
 import { div } from "gpui-kit";
-import { layout, props, shared, setShared } from "herdr";
+import { layout, props, shared, setShared, spaces } from "herdr";
 import * as herdrAll from "herdr";
 
 const drawn = globalThis[Symbol.for("my-panel.drawn")] ??= new Map(); // [id]: draws it as it is now
+const SETTLE = 700; // ms after another space came: its own tab is there at once, without a slide
 const TIME = 190, KEY = "my-panel.shown";
 export function find(node, id) {
   if (!node || typeof node !== "object") return null;
@@ -28,9 +29,11 @@ export function sliding(Panel, id) {
     if (props()?.overlay || (typeof herdrAll.checking === "function" && herdrAll.checking())) return el;
     const shown = layout(), root = shown?.root ?? shown, panel = find(root, "panel"), body = find(root, "panel-body");
     if (!body || !panel) return el;
+    const space = spaces().find((x) => x.active)?.id;
+    if (drawn.get("space") !== space) { drawn.set("space", space); drawn.set("spaceAt", Date.now()); }
     const s = (this._slide ??= { x: 0, on: false, busy: false }), last = shared(KEY) ?? null;
     if (!panel.hidden && body.active === id && last !== id && !s.busy) {
-      const from = side((body.children ?? []).map((c) => c.id), last, id), wide = Math.max(panel.min ?? 0, panel.size?.px ?? 400);
+      const from = Date.now() - drawn.get("spaceAt") < SETTLE ? 0 : side((body.children ?? []).map((c) => c.id), last, id), wide = Math.max(panel.min ?? 0, panel.size?.px ?? 400);
       Object.assign(s, { x: from * wide, on: false, busy: true, from: from * wide, old: from ? drawn.get(last) ?? null : null });
       cx.spawn(async (cx) => {
         setShared(KEY, id);

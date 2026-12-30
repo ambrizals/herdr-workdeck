@@ -18,6 +18,7 @@
 // The panel reads only while it is on screen (shows()), and writes only what ops.js lists.
 
 import { sliding } from "./slide.js";
+import { keep, bringBack } from "./keep.js";
 import { View, div, svg, PathBuilder } from "gpui-kit";
 import { v_flex, h_flex, TextareaState, Textarea, InputState, ScrollHandle, Scrollbar, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
 import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, props, openOverlay, nextCommand, run, shared, setShared, layout, checking, keys, window as app } from "herdr";
@@ -442,13 +443,16 @@ class GitPanel extends View {
     if (this.loading) { this.again = true; return; }
     const { cwd, on } = this.where(), context = this.key();
     if (context !== this.context) {
+      keep(this.kept ??= new Map(), this);
       this.reset();
       this.context = context;
-      this.showDraft(null);
+      const back = bringBack(this.kept, this, context);
+      this.showDraft(back ? JSON.stringify([this.on ?? null, this.root]) : null);
     }
     if (!cwd) { this.error = NO_FOLDER; return; }
     this.loading = true; this.stale = false; this.last = Date.now();
     cx.spawn(async (cx) => {
+      if (this.context === context && this.root) { await cx.sleep(0); cx.notify(); } // what was kept, while it is read again
       try { await this.read(cwd, on, context); }
       catch (e) { if (this.key() === context) this.error = String(e?.message ?? e); }
       this.loading = false; this.cost = Date.now() - this.last;

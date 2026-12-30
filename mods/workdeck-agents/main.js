@@ -1041,6 +1041,7 @@ export default class Agents extends View {
         }
 
         // No row for the workspace itself: the Spaces dropdown above names it.
+        this.motion.scene(shownSpaces.map((ws) => ws.space.id).join());
         for (const ws of shownSpaces) {
           if (ws.tabs.length === 0) {
             rows.push(gapRow(ws.space.id, {}, 8, rows.length));

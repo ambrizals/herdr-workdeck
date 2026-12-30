@@ -14,6 +14,7 @@
 | File | What it does |
 |---|---|
 | `agent-name.js` | What an agent is called in a list: its given name, else the title of its conversation. The same file is in `git-panel`, `branch-pr` and `branch-issue` |
+| `keep.js` | What was read of the last eight repositories, shown at once on coming back while it is read again |
 | `make-branch.js` | The "New branch" row of the branch picker: when it is offered, and what the panel is asked to do |
 | `main.js` | The Git panel: the history of the repository the focused pane is in, as a graph, with its branches, remotes, tags and stashes, and what is not committed yet |
 | `checkout.js` | Find spaces whose live terminals are in a checkout of the chosen local branch |

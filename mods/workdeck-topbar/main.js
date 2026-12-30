@@ -293,7 +293,9 @@ export default class TopBar extends View {
   startCount(cx, key) {
     if (this.counted === key) return;
     this.counted = key;
-    if (key === null) return;
+    // Once for each terminal: it redraws the window some 15 times, too much for every switch.
+    if (key === null || (this.countedOnce ??= new Set()).has(key)) { this.count = null; return; }
+    this.countedOnce.add(key);
     const mine = this.count = { from: Date.now() };
     cx.spawn(async (cx) => {
       while (this.count === mine) {
@@ -461,8 +463,8 @@ export default class TopBar extends View {
     const tab = spaces().find((s) => s.active)?.tabs.find((x) => x.active)?.id, shown = panes().filter((p) => p.tab === tab), web = shown.find((p) => p.mod === "cockpit-browser");
     const design = web && hasDesign({ page: shared("cockpit.web.titles")?.[web.pane], last: shared("cockpit.web.last")?.[web.pane], opened: opened.at, now: Date.now(), isDesign: designOf }), w = herdrAll.window?.();
     const away = design ? barAway({ design, pane: web.pane, shown: shown.map((p) => p.pane), page: shared("space.page"), only: shared("space.windows")?.only, buttons: w?.buttons, sidebarHidden: find(layout(), "sidebar")?.hidden }) : false;
-    if (away === this.away) return;
     this.away = away;
+    // Compared with the layout, not with the last look: workdeck-spaces shows the bar again when Herdr starts.
     if (Boolean(find(layout(), "tabs")?.hidden) !== away) run(away ? "layout.hide" : "layout.show", { id: "tabs" });
   }
   // After a restart of the computer the page is back before its server is.

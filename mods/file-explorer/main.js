@@ -512,7 +512,10 @@ class Files extends View {
     const visiting = next !== this.context?.key;
     if (visiting) {
       if (this.context) {
-        this.saved.set(this.context.key, { folders: this.folders });
+        // With its rows, to show at once on coming back; the rows of the last few only.
+        this.saved.delete(this.context.key);
+        this.saved.set(this.context.key, { folders: this.folders, rows: this.entries.size && !this.error ? { entries: this.entries, git: this.git, nestedGit: this.nestedGit, top: this.top, inIgnored: this.inIgnored } : null });
+        for (const old of [...this.saved.values()].slice(0, -8)) old.rows = null;
         // At most 64 folders can have a watch waiting: the one no longer shown lets go.
         this.context.watch?.pending?.cancel();
       }
@@ -524,6 +527,7 @@ class Files extends View {
       // What undo takes back, and what was selected, are of the folder that was shown.
       this.last = null;
       this.selection = new Set(); this.anchor = null;
+      if (saved?.rows) Object.assign(this, saved.rows, { entries: new Map(saved.rows.entries) });
       this.loading = false; this.again = false;
     }
     const context = this.context;

@@ -14,7 +14,7 @@ export class Motion {
   heights = new Map();
   serial = 0;
   // Around each render. still: show everything at once (herdr-app check).
-  begin(still) { this.still = still; this.drawn = new Set(); this.fresh = []; }
+  begin(still) { this.still = still; this.quiet = false; this.drawn = new Set(); this.fresh = []; }
   end(cx) {
     for (const k of [...this.items.keys()]) if (!this.drawn.has(k)) { this.items.delete(k); this.heights.delete(k); }
     const mine = this.fresh;
@@ -28,7 +28,9 @@ export class Motion {
       cx.notify();
     });
   }
-  start(m) { m.phase = this.still ? REST : START; m.n = ++this.serial; if (!this.still) this.fresh.push(m); return m; }
+  // Another list than the last draw's (another space): it is there at once. Only changes within one list move.
+  scene(id) { if (this.shown !== id) this.quiet = true; this.shown = id; }
+  start(m) { const rest = this.still || this.quiet; m.phase = rest ? REST : START; m.n = ++this.serial; if (!rest) this.fresh.push(m); return m; }
   seen(key) { this.drawn.add(key); return this.items.get(key); }
 
   // One value at a time in a window h high: the next one comes from below and pushes the last one out at the top.

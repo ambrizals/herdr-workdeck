@@ -115,6 +115,9 @@ export default class Spaces extends View {
     if (props()?.list) this.findRecent(cx);
     else {
       this.findOwn(cx);
+      // The top bar hides for a FigCraft tab, and Herdr doesn't load what was hidden when it closed: without this the
+      // bar would never come back after a restart. It hides again by itself when it should.
+      cx.timer.after(300, () => { const at = (n) => (n?.id === "tabs" ? n : (n?.children ?? []).map(at).find(Boolean)); const bar = at(layout()); if (bar?.hidden && bar.content?.mod === "workdeck-topbar") run("layout.show", { id: "tabs" }); });
       cx.timer.every(2000, (cx) => this.only || this.findOwn(cx));
       cx.timer.every(400, () => this.only && this.keepOnly());
       cx.timer.every(3000, () => this.keepRecent());
