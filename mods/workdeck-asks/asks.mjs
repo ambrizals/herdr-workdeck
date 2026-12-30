@@ -7,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { sessionTitle, pickSession, rootOf } from "../workdeck-pane-controls/context.mjs";
+import { claudeSession, sessionTitle, pickSession, rootOf } from "../workdeck-pane-controls/context.mjs";
 
 const DAY = 864e5;
 export const plain = (s, most = 400) => String(s ?? "").replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "").replace(/[\x00-\x1f\x7f-\x9f]+/g, " ").replace(/\*\*|__|`/g, "").replace(/^\s*(#+|[-*>•]|\d+[.)])\s+/, "").replace(/\s+/g, " ").trim().slice(0, most);
@@ -127,7 +127,7 @@ export async function askOf(term, home = os.homedir()) {
   if (!agent) return null;
   let r = null;
   if (agent === "claude") {
-    const id = json(path.join(home, ".claude", "sessions", `${f.pid}.json`))?.sessionId, root = path.join(home, ".claude", "projects");
+    const id = claudeSession(home, f.pid, term.title), root = path.join(home, ".claude", "projects");
     const file = id && fs.readdirSync(root).map((d) => path.join(root, d, `${id}.jsonl`)).find((x) => fs.existsSync(x));
     if (file) r = readClaude(tailOf(file));
   } else {

@@ -134,3 +134,28 @@ test("what fills it: Kilo's parts after a compaction, without cleared results; O
   db.prepare("INSERT INTO session_part VALUES ('s','tool',1,?)").run(JSON.stringify(v2("write")));
   assert.deepEqual(readKinds(db, "session_v2", "s"), { read: 4, write: 4, run: 0 });
 });
+
+test('a Claude Code that only views a background conversation gives that one', async () => {
+  const { claudeSession } = await import('./context.mjs');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'ctx-view-')), dir = path.join(home, '.claude', 'sessions');
+  fs.mkdirSync(dir, { recursive: true });
+  const put = (pid, x) => fs.writeFileSync(path.join(dir, `${pid}.json`), JSON.stringify({ pid, ...x }));
+  const me = process.pid, up = process.ppid;
+  put(1000001, { sessionId: 'plain', kind: 'interactive' });
+  put(1000002, { sessionId: 'viewer', kind: 'interactive', parkedJobId: 'gone' });
+  put(me, { sessionId: 'login', kind: 'bg', jobId: 'a', name: 'Fix the login' });
+  put(up, { sessionId: 'report', kind: 'bg', jobId: 'b', name: 'Report' });
+  put(1000003, { sessionId: 'dead', kind: 'bg', jobId: 'c', name: 'Old one' });
+  try {
+    assert.equal(claudeSession(home, 1000001, 'Fix the login'), 'plain');
+    assert.equal(claudeSession(home, 1000002, '✳ Fix the login'), 'login');
+    assert.equal(claudeSession(home, 1000002, 'Report'), 'report');
+    assert.equal(claudeSession(home, 1000002, 'Old one'), 'viewer');
+    put(1000002, { sessionId: 'viewer', kind: 'interactive', parkedJobId: 'b' });
+    assert.equal(claudeSession(home, 1000002, 'claude'), 'report');
+    put(up, { sessionId: 'report', kind: 'bg', jobId: 'b', name: 'Fix the login' });
+    put(1000002, { sessionId: 'viewer', kind: 'interactive', parkedJobId: 'gone' });
+    assert.equal(claudeSession(home, 1000002, 'Fix the login'), 'viewer');
+    assert.equal(claudeSession(home, 999999, 'x'), null);
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+});

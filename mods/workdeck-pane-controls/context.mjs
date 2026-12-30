@@ -119,6 +119,19 @@ export function readClaude(file, old, price) {
   } finally { fs.closeSync(fd); }
   return st;
 }
+// The conversation a Claude Code process shows. One opened with /resume or from the list of agents may only be a
+// viewer: the conversation runs in a background process, the viewer's own is empty, and its file has a parkedJobId.
+// The window's title is then the name of the one it shows. Two with that name: neither is certain.
+export function claudeSession(home, pid, title) {
+  const dir = path.join(home, '.claude', 'sessions'), own = json(path.join(dir, `${pid}.json`));
+  if (!own?.parkedJobId) return own?.sessionId ?? null;
+  const name = String(title ?? '').replace(/^[^\p{L}\p{N}\p{Ps}\p{Pi}]+/u, '').trim();
+  let files = []; try { files = fs.readdirSync(dir).filter((f) => /^\d+\.json$/.test(f)); } catch { /* none */ }
+  const alive = (p) => { try { process.kill(p, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+  const jobs = files.map((f) => json(path.join(dir, f))).filter((x) => x?.kind === 'bg' && x.sessionId && alive(x.pid));
+  const named = name ? jobs.filter((x) => x.name === name) : [];
+  return (named.length === 1 ? named[0] : jobs.find((x) => x.jobId === own.parkedJobId))?.sessionId ?? own.sessionId ?? null;
+}
 function claudeFile(home, id) {
   const root = path.join(home, '.claude', 'projects');
   for (const d of fs.readdirSync(root)) {
@@ -313,7 +326,7 @@ export async function contextOf(term, home, state) {
     .map((x) => (x.startsWith('claude') ? 'claude' : x.startsWith('opencode') ? 'opencode' : x.startsWith('kilo') ? 'kilo' : null)).find(Boolean);
   if (!agent) return null;
   if (agent === 'claude') {
-    const id = json(path.join(home, '.claude', 'sessions', `${f.pid}.json`))?.sessionId;
+    const id = claudeSession(home, f.pid, term.title);
     const file = id && claudeFile(home, id);
     if (!file) return { agent, used: 0, max: null, model: null };
     const st = state.claude[id] = readClaude(file, state.claude[id], claudePrice(home, state));
