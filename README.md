@@ -8,7 +8,7 @@ A [Herdr](https://herdr.dev) layout for running several coding agents (Claude Co
 
 ## Screenshots
 
-All with made-up data. The ones below "A space in its own window" were taken before the sidebar changed.
+All with made-up data.
 
 ### A space in its own window
 
@@ -18,7 +18,7 @@ Right-click a space and choose **Open in separate window**. It shows only that s
 
 ### Tabs with subagents
 
-Each tab is a card. Its subagents are listed inside with status and time, and their context and cost show in purple in the top bar.
+Each tab is a card. Its subagents are listed inside with status and time, and the top bar counts them. Their context and cost show there in purple once they report it.
 
 ![Tabs with subagents](screenshots/subagents.png)
 
