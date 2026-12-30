@@ -1,6 +1,7 @@
 import { div } from "gpui-kit";
 import { v_flex } from "gpui-base";
 import { theme } from "herdr";
+import { Needs } from "../setup.js";
 import { Busy, GroupHeader, Icon, IconButton, Message, PanelHeader, Row } from "../views/ui.js";
 
 function issueSection(list, id, label, issues, repository, empty) {
@@ -19,6 +20,13 @@ function issueSection(list, id, label, issues, repository, empty) {
   }));
 }
 
+/** What is wrong with gh, by the messages of reads.js; null when it is something else. */
+export function ghNeeds(error) {
+  if (/^Install GitHub CLI/.test(error ?? "")) return { title: "Issues need the GitHub CLI", text: "It wasn't found on this computer. Install it, then sign in." };
+  if (/^GitHub CLI is not authenticated/.test(error ?? "")) return { title: "Sign in to GitHub to see issues", text: "GitHub CLI is installed, but nobody is signed in.", command: "gh auth login" };
+  return null;
+}
+
 export function renderGitHubPanel(root, { data, error, loading }, settingsProblems, refresh) {
   root.child(PanelHeader()
     .child(div().flex_1().min_w(0).truncate().child("GitHub Issues"))
@@ -32,6 +40,8 @@ export function renderGitHubPanel(root, { data, error, loading }, settingsProble
     })));
   if (settingsProblems.length)
     root.child(Message(`mod.json settings: ${settingsProblems.join("; ")}`, true));
+  const needs = ghNeeds(error);
+  if (needs) return root.child(Needs({ id: "gh", tile: "IS", color: "#2f8f5b", page: "https://cli.github.com", retry: refresh, ...needs }));
   if (loading && !data) return root.child(Busy("Loading GitHub issues…"));
   const list = v_flex().id("github-issue-list").flex_1().min_h(0).overflow_y_scrollbar().p(6);
   if (error) list.child(Message(error, true).id("github-issue-error"));

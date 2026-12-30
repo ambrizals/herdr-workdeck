@@ -17,7 +17,7 @@ import { agents, terminals, panes, focused, spaces, run, theme, shared, setShare
 import * as herdrAll from "herdr";
 import { askOwn, ownRows } from "./own.js";
 import { WORD } from "./own-rows.js";
-import { designOf } from "./design.js";
+import { designOf, drawingOf } from "./design.js";
 import { openBeside } from "./beside.js";
 import { Motion, TIME } from "./motion.js";
 import { PINS, pinsOf, toggled, pinnedFirst } from "./pins.js";
@@ -760,14 +760,14 @@ export default class Agents extends View {
         const ag = (addr && agentByAddr.get(addr)) || agentByPane.get(p.pane) || null;
         const subs = !collapsed && addr ? this.kids(all, addr, panesByAddr, false) : [];
         const web = p.mod === "cockpit-browser" ? shared("cockpit.web.titles")?.[p.pane] ?? {} : null; // a page of the browser
-        const fig = web?.url ? designOf(web) : null; // a design in FigCraft
+        const fig = web?.url ? designOf(web) : null, drawn = web?.url ? drawingOf(web) : null; // a design in FigCraft, a drawing
         const db = p.mod === "workdeck-db-explorer" ? shared("workdeck-db-explorer.top")?.[p.pane] ?? {} : null;
         const kube = p.mod === "kube" ? shared("kube.top")?.[p.pane] ?? {} : null;
         const diff = p.mod === "git-diff" ? shared("git-diff.shown")?.[tab.id]?.path : p.mod === "better-changes" ? shared("better-changes.diff-tabs")?.[space.id]?.selection?.path : null;
         const noFile = p.mod === "file-editor" && !shared("file-editor.shown")?.[tab.id];
-        const rowName = noFile ? "Files" : diff ? `${diff.split("/").pop()} (diff)` : kube ? (kube.logs ? `Logs ${kube.logs}` : kube.cluster || "Kubernetes") : db ? db.table || db.path?.at(-1) || "DB Explorer" : fig ? fig.name : web ? web.title || web.url || "New page" : nameMap.get(p.pane) ?? (p.title || p.program?.name || p.mod || "Pane");
+        const rowName = p.mod === "workdeck-setup-check" ? "Setup check" : noFile ? "Files" : diff ? `${diff.split("/").pop()} (diff)` : kube ? (kube.logs ? `Logs ${kube.logs}` : kube.cluster || "Kubernetes") : db ? db.table || db.path?.at(-1) || "DB Explorer" : fig ? fig.name : drawn ? drawn.name : web ? web.title || web.url || "New page" : nameMap.get(p.pane) ?? (p.title || p.program?.name || p.mod || "Pane");
         const pic = icon(p.program, 15, ag || p.focused ? t.foreground : t.muted)
-          ?? (p.mod ? svg(kube ? "mods/kube/icons/kube.svg" : db ? "mods/workdeck-db-explorer/icons-database.svg" : fig ? "mods/workdeck-agents/design.svg" : web ? "mods/cockpit-browser/icons/globe.svg" : noFile ? "mods/workspace-chrome/folder.svg" : p.mod === "file-editor" ? "mods/workspace-chrome/file-text.svg" : p.mod === "git-diff" || p.mod === "better-changes" ? "mods/workspace-chrome/git-compare.svg" : "mods/workspace-chrome/square.svg").size(14).flex_none().text_color(t.muted) : null);
+          ?? (p.mod ? svg(p.mod === "workdeck-setup-check" ? "mods/workspace-chrome/circle-check.svg" : kube ? "mods/kube/icons/kube.svg" : db ? "mods/workdeck-db-explorer/icons-database.svg" : fig ? "mods/workdeck-agents/design.svg" : drawn ? "mods/workdeck-agents/drawing.svg" : web ? "mods/cockpit-browser/icons/globe.svg" : noFile ? "mods/workspace-chrome/folder.svg" : p.mod === "file-editor" ? "mods/workspace-chrome/file-text.svg" : p.mod === "git-diff" || p.mod === "better-changes" ? "mods/workspace-chrome/git-compare.svg" : "mods/workspace-chrome/square.svg").size(14).flex_none().text_color(t.muted) : null);
         const machine = !space.machine && addr && addr.includes("/") ? addr.split("/")[0] : null;
         const isDragging = (addr && dragNow?.terminal === addr) || dragNow?.pane === p.pane;
         const targetKey = `row-${p.pane}`;

@@ -15,6 +15,8 @@ test("a question asked in plain text counts as needing you", () => {
 test("a page of the browser and an empty tab", () => {
   const c = card(tab, [{ pane: "a", tab: "t", terminal: null, mod: "cockpit-browser" }], { pages: { a: { url: "https://app.notion.com/p/1", title: "Task" } } });
   assert.deepEqual([c.kind, c.title, c.line], ["Browser", "Task", "app.notion.com"]);
+  const d = card(tab, [{ pane: "a", tab: "t", terminal: null, mod: "cockpit-browser" }], { pages: { a: { url: `http://127.0.0.1:5000/${"a".repeat(32)}/draw?file=drawings/flow.excalidraw`, title: "● flow.excalidraw" } } });
+  assert.deepEqual([d.kind, d.title, d.line], ["Drawing", "flow", "Excalidraw"]);
   assert.equal(card(tab, []).pane, null);
 });
 test("the page stays with its space, and goes when another tab is chosen", () => {

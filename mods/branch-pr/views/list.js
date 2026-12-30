@@ -3,11 +3,10 @@ import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { theme } from "herdr";
 import { cardChecks, prStatus, repoUrl, timeAgo, who } from "../github/model.js";
+import { Needs } from "../setup.js";
 import {
   TEXT,
   Busy,
-  Button,
-  CodeBlock,
   HeaderTab,
   Icon,
   IconButton,
@@ -308,55 +307,26 @@ export const listMethods = {
     return root.child(this.footer());
   },
 
+  retryGh(cx) {
+    this.error = null;
+    this.ghLookedAt = Date.now();
+    this.refresh(cx);
+  },
+
   // Nothing works without `gh`, so this replaces everything below the tabs.
   renderGhProblem(root, problem) {
-    const t = theme();
     root.child(this.listHeader());
     root.child(
-      v_flex()
-        .id("pr-gh-problem")
-        .flex_1()
-        .min_h(0)
-        .px(24)
-        .gap(12)
-        .items_center()
-        .justify_center()
-        .child(Icon("github", 24).text_color(t.dim))
-        .child(div().font_medium().child(problem.title))
-        .child(
-          div()
-            .text_size(TEXT.small)
-            .text_color(t.muted)
-            .whitespace_normal()
-            .text_center()
-            .child(problem.detail),
-        )
-        .child(CodeBlock(problem.command))
-        .child(
-          h_flex()
-            .gap(8)
-            .when(problem.kind === "missing", (el) =>
-              el.child(
-                Button({
-                  id: "pr-get-gh",
-                  label: "Get GitHub CLI",
-                  onClick: (cx) => cx.open_url("https://cli.github.com"),
-                }),
-              ),
-            )
-            .child(
-              Button({
-                id: "pr-gh-retry",
-                label: this.busy ? "Checking…" : "Try again",
-                primary: true,
-                disabled: this.busy,
-                onClick: (cx) => {
-                  this.error = null;
-                  this.refresh(cx);
-                },
-              }),
-            ),
-        ),
+      Needs({
+        id: "gh",
+        tile: "PR",
+        color: "#6e56cf",
+        title: problem.title,
+        text: problem.detail,
+        command: problem.command,
+        page: "https://cli.github.com",
+        retry: (cx) => this.retryGh(cx),
+      }),
     );
     return root.child(this.footer());
   },

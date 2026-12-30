@@ -1,0 +1,5 @@
+{
+  "place": "none",
+  "title": "Setup check",
+  "palette": [{ "title": "Setup check", "command": "mod.open", "args": { "name": "workdeck-setup-check" }, "words": "install missing programs doctor health requirements" }]
+}

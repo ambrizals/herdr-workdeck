@@ -4,12 +4,19 @@
 // (https://github.com/tedeling/herdr-postgres, MIT License): the CSV parser,
 // the Postgres catalog queries, the row query with search, and the column widths.
 
+import { effectsOf, lex, statements } from "./lex.js";
+
 export const ROW_LIMIT = 200;
 export const RESULT_LIMIT = 1000;
 export const SHOWN_LIMIT = 500;
 export const CELL_LIMIT = 500;
 export const OUTPUT_LIMIT = 8_000_000;
 export const TIMEOUT_MS = 30_000;
+// Linux takes at most 128 kB in one argument, so longer SQL goes to a container in pieces and into the client
+// through a pipe. All arguments of a command together must stay under 1 MB on macOS.
+const ONE_ARGUMENT = 120_000; // bytes
+const PIECE = 40_000; // characters, at most 3 bytes each
+export const SQL_LIMIT = 900_000;
 export const NULL_MARK = "<<NULL>>";
 const MIN_WIDTH = 70;
 const MAX_WIDTH = 360;
@@ -124,6 +131,30 @@ export function parseContainers(inspectJson) {
 
 const ENV_NAME = /^[A-Z_][A-Z0-9_]*$/;
 
+const utf8Length = (s) => { let n = 0; for (const c of s) { const p = c.codePointAt(0); n += p < 0x80 ? 1 : p < 0x800 ? 2 : p < 0x10000 ? 3 : 4; } return n; };
+
+// SQL that is too long to run gives a clear message instead of a command that never starts.
+export function checkLength(sql) {
+  const s = String(sql ?? "");
+  if (s.includes("\0")) throw new Error("The SQL holds a NUL character. Take it out.");
+  const n = s.length * 3 < SQL_LIMIT ? 0 : utf8Length(s);
+  if (n > SQL_LIMIT) throw new Error(`This is too much for one command (${Math.round(n / 1000)} kB, the limit is ${SQL_LIMIT / 1000} kB). Do it in smaller parts.`);
+  return s;
+}
+
+// One piece when it fits in one argument; else pieces that never cut a surrogate pair in two.
+function pieces(s) {
+  if (s.length <= PIECE || utf8Length(s) <= ONE_ARGUMENT) return [s];
+  const out = [];
+  for (let i = 0; i < s.length;) {
+    let end = Math.min(s.length, i + PIECE);
+    if (end < s.length && /[\ud800-\udbff]/.test(s[end - 1])) end--;
+    out.push(s.slice(i, end));
+    i = end;
+  }
+  return out;
+}
+
 // The script runs inside the container with `sh -c`. User, database and SQL arrive
 // as positional arguments, so no value is ever parsed by a shell.
 function passwordLine(password, variable) {
@@ -137,7 +168,7 @@ function passwordLine(password, variable) {
   return `${variable}="$4"`;
 }
 
-export function mysqlScript(auth, { readOnly, limitRows }) {
+export function mysqlScript(auth, { readOnly, limitRows, long = false }) {
   const flags = ["-X", "--default-character-set=utf8mb4", "--connect-timeout=5"];
   // Application users are often created for network connections only ('db'@'%' in DDEV): connect
   // over TCP inside the container. Root keeps the local socket, where it is usually allowed.
@@ -152,23 +183,26 @@ export function mysqlScript(auth, { readOnly, limitRows }) {
   return [
     'C=$(command -v mariadb || command -v mysql) || { echo "ERROR: No MySQL client in this container." >&2; exit 127; }',
     passwordLine(auth.password, "P"),
-    `S="$3"`,
+    long ? 'S="$3"; U="$1"; DB="$2"; shift 4; for x in "$@"; do S="$S$x"; done; set -- "$U" "$DB"' : 'S="$3"',
     setup.length ? `S="${setup.join(" ")}
 $S"` : "",
     `if [ -n "$2" ]; then D="-D$2"; else D=""; fi`,
-    `MYSQL_PWD="$P" "$C" ${app ? "--no-defaults " : ""}-u"$1" $D ${flags.join(" ")} -e "$S" | head -c ${OUTPUT_LIMIT}`,
+    long
+      ? `printf '%s' "$S" | MYSQL_PWD="$P" "$C" ${app ? "--no-defaults " : ""}-u"$1" $D ${flags.join(" ")} | head -c ${OUTPUT_LIMIT}`
+      : `MYSQL_PWD="$P" "$C" ${app ? "--no-defaults " : ""}-u"$1" $D ${flags.join(" ")} -e "$S" | head -c ${OUTPUT_LIMIT}`,
   ].filter(Boolean).join("\n");
 }
 
-export function pgScript(auth, { readOnly }) {
+export function pgScript(auth, { readOnly, long = false }) {
   const where = auth.host ? ` -h ${safeHost(auth.host)} -p ${safePort(auth.port, 5432)}` : "";
   const options = readOnly
     ? `-c default_transaction_read_only=on -c statement_timeout=${TIMEOUT_MS}`
     : `-c statement_timeout=${TIMEOUT_MS * 4}`;
   return [
     passwordLine(auth.password, "PGPASSWORD"),
-    `export PGPASSWORD PGOPTIONS='${options}' PGCONNECT_TIMEOUT=5 PGAPPNAME=herdr-db-explorer`,
-    `psql${where} -X -w -q --csv -P null='${NULL_MARK}' -v ON_ERROR_STOP=1 -U "$1" -d "\${2:-$1}" -c "$3" | head -c ${OUTPUT_LIMIT}`,
+    `export PGPASSWORD PGOPTIONS='${options}' PGCONNECT_TIMEOUT=5 PGAPPNAME=herdr-db-explorer PGCLIENTENCODING=UTF8`,
+    long ? 'S="$3"; U="$1"; DB="$2"; shift 4; for x in "$@"; do S="$S$x"; done; set -- "$U" "$DB"' : "",
+    `${long ? `printf '%s' "$S" | ` : ""}psql${where} -X -w -q --csv -P null='${NULL_MARK}' -v ON_ERROR_STOP=1 -U "$1" -d "\${2:-$1}" ${long ? "-f -" : '-c "$3"'} | head -c ${OUTPUT_LIMIT}`,
   ].join("\n");
 }
 
@@ -176,10 +210,14 @@ export function pgScript(auth, { readOnly }) {
 export function dockerArgs(conn, database, sql, { readOnly = true, limitRows = false } = {}) {
   // Reads go through the application's user when there is one; root only when changes are allowed.
   const auth = readOnly && conn.auth.read ? { ...conn.auth, ...conn.auth.read } : conn.auth;
-  const script = conn.engine === "mysql" ? mysqlScript(auth, { readOnly, limitRows }) : pgScript(auth, { readOnly });
+  const parts = pieces(checkLength(sql));
+  const long = parts.length > 1;
+  // From a pipe, psql reads backslash commands anywhere, and \\! would run a program. With -c only at the start.
+  if (conn.engine === "pg" && (/^\s*\\/.test(sql) || (long && lex(sql, "pg").some((t) => t.type === "client")))) throw new Error("psql commands that start with a backslash do not run here. Write SQL.");
+  const script = conn.engine === "mysql" ? mysqlScript(auth, { readOnly, limitRows, long }) : pgScript(auth, { readOnly, long });
   const literal = auth.password?.literal ?? "";
   const env = auth.password?.session ? ["-e", "DBX_PW"] : [];
-  return ["exec", ...env, conn.id, "sh", "-c", script, "sh", auth.user, database ?? "", sql, literal];
+  return ["exec", ...env, conn.id, "sh", "-c", script, "sh", auth.user, database ?? "", long ? parts[0] : sql, literal, ...parts.slice(1)];
 }
 
 // ---------------------------------------------------------------------------
@@ -190,7 +228,7 @@ export function dockerArgs(conn, database, sql, { readOnly = true, limitRows = f
 // runs SQL in one file and writes CSV in the psql form, so the Postgres parser reads it.
 export const SQLITE_EXTENSIONS = [".sqlite", ".sqlite3", ".db", ".db3", ".s3db"];
 const SQLITE_SKIP = ["node_modules", "vendor", "venv", "__pycache__", "target", "dist", "build", "Library", "site-packages"];
-export const SQLITE_PY = `import sys, os, json, csv, time, sqlite3, urllib.parse
+export const SQLITE_PY = `import sys, os, re, zlib, json, csv, time, sqlite3, urllib.parse
 MAGIC = b"SQLite format 3\\x00"
 def is_sqlite(p):
     try:
@@ -222,17 +260,16 @@ def find(roots, depth, ext, skip):
                     p = os.path.join(d, f)
                     if is_sqlite(p): found[p] = repo(p, root)
     print(json.dumps(sorted([p, r] for p, r in found.items())))
+PARTS = re.compile(r"""'[^']*'|"[^"]*"|\`[^\`]*\`|\\[[^\\]]*\\]|--[^\\n]*|/\\*.*?\\*/|;""", re.S)
 def split(sql):
-    out, buf = [], ""
-    for part in sql.split(";"):
-        buf += part
-        if sqlite3.complete_statement(buf + ";"):
-            if buf.strip(): out.append(buf)
-            buf = ""
-        else:
-            buf += ";"
-    if buf.strip(): out.append(buf)
-    return out
+    out, start = [], 0
+    for m in PARTS.finditer(sql):
+        # A semicolon outside quotes. Inside the body of a trigger the statement is not complete yet.
+        if m.group() == ";" and sqlite3.complete_statement(sql[start:m.end()]):
+            out.append(sql[start:m.end()])
+            start = m.end()
+    out.append(sql[start:])
+    return [s for s in out if s.strip(" \\t\\r\\n;")]
 def cell(v, null):
     if v is None: return null
     if isinstance(v, bytes): return "[%d bytes]" % len(v)
@@ -240,6 +277,9 @@ def cell(v, null):
 def query(path, sql, read_only, limit, timeout_ms, null, out_limit):
     uri = "file:" + urllib.parse.quote(os.path.abspath(path)) + ("?mode=ro" if read_only else "?mode=rw")
     con = sqlite3.connect(uri, uri=True, timeout=5, isolation_level=None)
+    # edit.js compares long texts by this: the grid holds only their start.
+    con.create_function("dbx_sum", 1, lambda v: None if v is None else zlib.crc32(str(v).encode("utf-8", "replace")))
+    con.text_factory = lambda b: b.decode("utf-8", "replace")
     start = time.monotonic()
     con.set_progress_handler(lambda: 1 if (time.monotonic() - start) * 1000 > timeout_ms else 0, 10000)
     if read_only: con.execute("PRAGMA query_only = ON")
@@ -278,7 +318,7 @@ except Exception as e:
 // The arguments for python3 that run SQL in a SQLite file. The file opens read-only unless changes
 // are allowed. SQL and path are arguments, so no shell reads them.
 export function sqliteArgs(path, sql, { readOnly = true, limitRows = false } = {}) {
-  return ["-c", SQLITE_PY, "query", path, sql, readOnly ? "1" : "0", String(limitRows ? RESULT_LIMIT : 0),
+  return ["-c", SQLITE_PY, "query", path, checkLength(sql), readOnly ? "1" : "0", String(limitRows ? RESULT_LIMIT : 0),
     String(readOnly ? TIMEOUT_MS : TIMEOUT_MS * 4), NULL_MARK, String(OUTPUT_LIMIT)];
 }
 
@@ -523,54 +563,93 @@ export function columnsSql(engine, database, table) {
     const rowid = `p.pk = 1 AND upper(p.type) = 'INTEGER' AND (SELECT count(*) FROM pragma_table_info(${t}) k WHERE k.pk > 0) = 1`;
     return `SELECT p.name, p.type, CASE WHEN p."notnull" OR (${rowid}) THEN 'NO' ELSE 'YES' END AS nullable, p.dflt_value AS dflt,
   CASE WHEN p.pk > 0 THEN 'PRI' ELSE '' END AS key,
-  CASE WHEN ${rowid} THEN 'rowid' WHEN p.hidden = 2 THEN 'generated' WHEN p.hidden = 3 THEN 'generated, stored' ELSE '' END AS extra, '' AS comment
+  CASE WHEN ${rowid} THEN 'rowid' WHEN p.hidden = 2 THEN 'generated' WHEN p.hidden = 3 THEN 'generated, stored' ELSE '' END AS extra, '' AS comment,
+  CASE WHEN p.hidden IN (2, 3) THEN '?' ELSE '' END AS generated
 FROM pragma_table_xinfo(${t}) p WHERE p.hidden <> 1 ORDER BY p.cid`;
   }
   if (engine === "mysql") {
-    return `SELECT column_name AS name, column_type AS type, is_nullable AS nullable, column_default AS dflt,
-  column_key AS \`key\`, extra, column_comment AS comment
+    // The server keeps the default 'x' as x, and an expression with \\' for '. Here it becomes SQL again.
+    const sql = (c) => `REPLACE(${c}, CONCAT(CHAR(92), CHAR(39)), CHAR(39))`;
+    return `SELECT column_name AS name, column_type AS type, is_nullable AS nullable,
+  CASE WHEN column_default IS NULL THEN NULL
+    WHEN VERSION() LIKE '%MariaDB%' THEN NULLIF(column_default, 'NULL')
+    WHEN column_default LIKE 'CURRENT_TIMESTAMP%' AND data_type IN ('timestamp', 'datetime') THEN column_default
+    WHEN extra LIKE '%DEFAULT_GENERATED%' THEN CONCAT('(', ${sql("column_default")}, ')')
+    WHEN data_type IN ('tinyint', 'smallint', 'mediumint', 'int', 'bigint', 'decimal', 'float', 'double', 'bit', 'year') THEN column_default
+    ELSE QUOTE(column_default) END AS dflt,
+  column_key AS \`key\`, extra, column_comment AS comment, ${sql("generation_expression")} AS gen_expr,
+  collation_name AS coll, NULL AS opts
 FROM information_schema.columns
 WHERE table_schema = ${quoteLiteral(database)} AND table_name = ${quoteLiteral(table.name)} ORDER BY ordinal_position`;
   }
   return `select a.attname as name, format_type(a.atttypid, a.atttypmod) as type,
   case when a.attnotnull then 'NO' else 'YES' end as nullable,
-  pg_get_expr(d.adbin, d.adrelid) as dflt,
+  case when coalesce(to_jsonb(a)->>'attgenerated', '') = '' then pg_get_expr(d.adbin, d.adrelid) end as dflt,
   case when i.indisprimary is not null and a.attnum = any(i.indkey) then 'PRI' else '' end as key,
-  case when a.attidentity <> '' then 'identity' else '' end as extra,
-  col_description(a.attrelid, a.attnum) as comment
-from pg_attribute a
+  case when a.attidentity <> '' then 'identity' when to_jsonb(a)->>'attgenerated' = 's' then 'generated, stored'
+    when coalesce(to_jsonb(a)->>'attgenerated', '') <> '' then 'generated' else '' end as extra,
+  col_description(a.attrelid, a.attnum) as comment,
+  case when coalesce(to_jsonb(a)->>'attgenerated', '') <> '' then pg_get_expr(d.adbin, d.adrelid) end as generated,
+  case when a.attcollation <> t.typcollation then (select quote_ident(cn.nspname) || '.' || quote_ident(co.collname)
+    from pg_collation co join pg_namespace cn on cn.oid = co.collnamespace where co.oid = a.attcollation) end as collation,
+  (select json_agg(e.enumlabel order by e.enumsortorder) from pg_enum e where e.enumtypid = a.atttypid) as options
+from pg_attribute a join pg_type t on t.oid = a.atttypid
 left join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum
 left join pg_index i on i.indrelid = a.attrelid and i.indisprimary
 where a.attrelid = to_regclass(${pgRegclass(table.schema, table.name)}) and a.attnum > 0 and not a.attisdropped
 order by a.attnum`;
 }
 
-export const parseColumns = (engine, text) => parseOutput(engine, text).rows.map(([name, type, nullable, dflt, key, extra, comment]) => ({
+// default is SQL text ('pending', 10, now()); generated the expression of a generated column; options the values of an enum.
+export const parseColumns = (engine, text) => parseOutput(engine, text).rows.map(([name, type, nullable, dflt, key, extra, comment, generated, collation, options]) => ({
   name, type, nullable: nullable === "YES", default: dflt, key: key || "", extra: extra || "", comment: comment || "",
+  generated: generated || "", collation: collation || "", options: options ? JSON.parse(options) : engine === "mysql" ? enumOptions(type) : null,
 }));
+
+// enum('a','b') → [a, b]
+export function enumOptions(type) {
+  if (!/^enum\(/i.test(type ?? "")) return null;
+  return [...type.slice(5, -1).matchAll(/'((?:[^']|'')*)'/g)].map((m) => m[1].replace(/''/g, "'"));
+}
 
 export function indexesSql(engine, database, table) {
   if (engine === "sqlite") {
     return `SELECT il.name, CASE WHEN il."unique" THEN 'unique' ELSE '' END AS kind,
-  (SELECT group_concat(n, ', ') FROM (SELECT coalesce(ii.name, '(expression)') AS n FROM pragma_index_info(il.name) ii ORDER BY ii.seqno)) AS columns
+  (SELECT group_concat(n, ', ') FROM (SELECT coalesce(ii.name, '(expression)') AS n FROM pragma_index_info(il.name) ii ORDER BY ii.seqno)) AS columns,
+  il.origin = 'pk' AS is_primary, il.partial AS is_partial,
+  (SELECT json_group_array(n) FROM (SELECT ii.name AS n FROM pragma_index_info(il.name) ii ORDER BY ii.seqno)) AS names, il.origin <> 'c' AS is_constraint
 FROM pragma_index_list(${pgLiteral(table.name)}) il ORDER BY il.origin = 'pk' DESC, il.name`;
   }
   if (engine === "mysql") {
     return `SELECT index_name AS name, IF(non_unique = 0, 'unique', '') AS kind,
-  GROUP_CONCAT(column_name ORDER BY seq_in_index SEPARATOR ', ') AS columns
+  GROUP_CONCAT(COALESCE(column_name, '(expression)') ORDER BY seq_in_index SEPARATOR ', ') AS columns,
+  index_name = 'PRIMARY' AS is_primary, 0 AS is_partial,
+  GROUP_CONCAT(COALESCE(HEX(column_name), '-') ORDER BY seq_in_index SEPARATOR ',') AS names, 0 AS is_constraint
 FROM information_schema.statistics
 WHERE table_schema = ${quoteLiteral(database)} AND table_name = ${quoteLiteral(table.name)}
 GROUP BY index_name, non_unique ORDER BY index_name = 'PRIMARY' DESC, index_name`;
   }
   return `select ic.relname as name, case when x.indisunique then 'unique' else '' end as kind,
-  pg_get_indexdef(x.indexrelid) as columns
+  pg_get_indexdef(x.indexrelid) as columns, x.indisprimary as is_primary,
+  (x.indpred is not null or not x.indisvalid or not x.indimmediate) as is_partial,
+  (select json_agg(a.attname order by k.n) from unnest(x.indkey) with ordinality k(col, n)
+    left join pg_attribute a on a.attrelid = x.indrelid and a.attnum = k.col and k.col > 0
+    where k.n <= coalesce((to_jsonb(x)->>'indnkeyatts')::int, x.indnatts)) as names,
+  exists (select 1 from pg_constraint c where c.conindid = x.indexrelid and c.contype in ('p', 'u', 'x')) as is_constraint
 from pg_index x join pg_class ic on ic.oid = x.indexrelid
 where x.indrelid = to_regclass(${pgRegclass(table.schema, table.name)})
 order by x.indisprimary desc, ic.relname`;
 }
 
-export const parseIndexes = (engine, text) => parseOutput(engine, text).rows.map(([name, kind, columns]) => ({
+const isTrue = (v) => v === "1" || v === "t" || v === "true";
+const hexText = (hex) => { try { return decodeURIComponent(hex.replace(/../g, "%$&")); } catch { return null; } };
+
+// names: the indexed columns, null for an expression. partial: it doesn't cover every row (or isn't checked at once), so it
+// can't tell rows apart. constraint: it belongs to a PRIMARY KEY or UNIQUE constraint and is dropped with that.
+export const parseIndexes = (engine, text) => parseOutput(engine, text).rows.map(([name, kind, columns, primary, partial, names, constraint]) => ({
   name, kind, columns: engine === "pg" ? columns.replace(/^.*? USING \w+ /, "") : columns,
+  primary: isTrue(primary), partial: isTrue(partial), constraint: isTrue(constraint),
+  names: !names ? null : engine === "mysql" ? names.split(",").map((h) => (h === "-" ? null : hexText(h))) : JSON.parse(names),
 }));
 
 // Foreign keys of one table, or of the whole database (table = null), one row per column pair.
@@ -579,21 +658,26 @@ export function foreignKeysSql(engine, database, table) {
     // SQLite keys have no names. A key without a target column points to the primary key.
     const where = table ? ` AND m.name = ${pgLiteral(table.name)}` : "";
     return `SELECT '' AS name, m.name AS from_table, f."from" AS from_column, f."table" AS to_table,
-  coalesce(f."to", (SELECT p.name FROM pragma_table_info(f."table") p WHERE p.pk = f.seq + 1)) AS to_column, '' AS from_schema, '' AS to_schema
+  coalesce(f."to", (SELECT p.name FROM pragma_table_info(f."table") p WHERE p.pk = f.seq + 1)) AS to_column, '' AS from_schema, '' AS to_schema,
+  lower(f.on_delete) AS on_delete, lower(f.on_update) AS on_update
 FROM sqlite_master m JOIN pragma_foreign_key_list(m.name) f
 WHERE m.type = 'table'${where} ORDER BY m.name, f.id, f.seq`;
   }
   if (engine === "mysql") {
-    const where = table ? ` AND table_name = ${quoteLiteral(table.name)}` : "";
-    return `SELECT constraint_name AS name, table_name AS from_table, column_name AS from_column,
-  referenced_table_name AS to_table, referenced_column_name AS to_column, '' AS from_schema, '' AS to_schema
-FROM information_schema.key_column_usage
-WHERE table_schema = ${quoteLiteral(database)} AND referenced_table_name IS NOT NULL${where}
-ORDER BY table_name, constraint_name, ordinal_position`;
+    const where = table ? ` AND k.table_name = ${quoteLiteral(table.name)}` : "";
+    return `SELECT k.constraint_name AS name, k.table_name AS from_table, k.column_name AS from_column,
+  k.referenced_table_name AS to_table, k.referenced_column_name AS to_column, '' AS from_schema, '' AS to_schema,
+  LOWER(r.delete_rule) AS on_delete, LOWER(r.update_rule) AS on_update
+FROM information_schema.key_column_usage k LEFT JOIN information_schema.referential_constraints r
+  ON r.constraint_schema = k.constraint_schema AND r.constraint_name = k.constraint_name AND r.table_name = k.table_name
+WHERE k.table_schema = ${quoteLiteral(database)} AND k.referenced_table_name IS NOT NULL${where}
+ORDER BY k.table_name, k.constraint_name, k.ordinal_position`;
   }
   const where = table ? ` and c.conrelid = to_regclass(${pgRegclass(table.schema, table.name)})` : "";
   return `select c.conname as name, rf.relname as from_table, af.attname as from_column,
-  rt.relname as to_table, at.attname as to_column, nf.nspname as from_schema, nt.nspname as to_schema
+  rt.relname as to_table, at.attname as to_column, nf.nspname as from_schema, nt.nspname as to_schema,
+  case c.confdeltype when 'a' then 'no action' when 'r' then 'restrict' when 'c' then 'cascade' when 'n' then 'set null' else 'set default' end as on_delete,
+  case c.confupdtype when 'a' then 'no action' when 'r' then 'restrict' when 'c' then 'cascade' when 'n' then 'set null' else 'set default' end as on_update
 from pg_constraint c
 cross join lateral unnest(c.conkey, c.confkey) with ordinality as k(col, refcol, n)
 join pg_class rf on rf.oid = c.conrelid join pg_namespace nf on nf.oid = rf.relnamespace
@@ -604,8 +688,8 @@ where c.contype = 'f' and not rf.relispartition and not rt.relispartition${where
 order by 2, 1, k.n`;
 }
 
-export const parseForeignKeys = (engine, text) => parseOutput(engine, text).rows.map(([name, fromTable, fromColumn, toTable, toColumn, fromSchema, toSchema]) => ({
-  name, fromTable, fromColumn, toTable, toColumn, fromSchema: fromSchema || "", toSchema: toSchema || "",
+export const parseForeignKeys = (engine, text) => parseOutput(engine, text).rows.map(([name, fromTable, fromColumn, toTable, toColumn, fromSchema, toSchema, onDelete, onUpdate]) => ({
+  name, fromTable, fromColumn, toTable, toColumn, fromSchema: fromSchema || "", toSchema: toSchema || "", onDelete: onDelete || "", onUpdate: onUpdate || "",
 }));
 
 export function rowsSql(engine, table, columns, search) {
@@ -652,8 +736,13 @@ export function countSql(engine, table) {
 // ---------------------------------------------------------------------------
 // Statements
 
-// Splits SQL into statements. Quotes, comments and Postgres dollar quotes may hold semicolons.
-export function splitStatements(sql) {
+// Splits SQL into statements. Quotes, comments and Postgres dollar quotes may hold semicolons. With an engine it
+// follows that engine's quotes and comments, and keeps the body of a trigger or routine whole.
+export function splitStatements(sql, engine) {
+  if (engine) {
+    const src = String(sql ?? "");
+    return statements(lex(src, engine)).map((st) => st.map((t, i) => (i && t.start > st[i - 1].end ? (src.slice(st[i - 1].end, t.start).match(/^\s*$/) ? src.slice(st[i - 1].end, t.start) : " ") : "") + t.text).join(""));
+  }
   const out = [];
   let cur = "";
   let i = 0;
@@ -704,17 +793,32 @@ export function splitStatements(sql) {
   return out;
 }
 
-const READ_WORDS = new Set(["select", "show", "describe", "desc", "explain", "with", "values", "table", "help", "pragma"]);
-
 export const firstWord = (statement) => (String(statement).match(/^[\s(]*([A-Za-z]+)/)?.[1] ?? "").toLowerCase();
 
 // Is every statement a read? The server enforces read-only mode too; this check only
 // gives a clear message before the query goes out.
-export const isReadOnly = (sql) => splitStatements(sql).every((st) => READ_WORDS.has(firstWord(st)));
+export const isReadOnly = (sql, engine) => !effectsOf(sql, engine).writes;
+
+// The mysql program cuts its input at every semicolon. A trigger or routine with a body needs another end mark.
+export function runnable(engine, statement) {
+  if (engine !== "mysql" || !lex(statement, "mysql").some((t) => t.type === "end" && t.text === ";" && t.end < statement.trimEnd().length)) return statement;
+  if (statements(lex(statement, "mysql")).length !== 1) return statement;
+  let mark = "$$";
+  while (statement.includes(mark)) mark += "$";
+  return `DELIMITER ${mark}\n${statement.replace(/;\s*$/, "")}\n${mark}\nDELIMITER ;\n`;
+}
 
 // The statement under the cursor (UTF-16 offset), or the whole text when there is one statement.
-export function statementAt(sql, offset) {
+export function statementAt(sql, offset, engine) {
   const s = String(sql ?? "");
+  if (engine) {
+    // From the end of the statement before to its own end, so comments and the body of a trigger stay with it.
+    const list = statements(lex(s, engine)).map((st) => st.at(-1).end);
+    if (list.length <= 1) return s.trim();
+    const n = list.findIndex((end) => offset <= end + 1);
+    const k = n < 0 ? list.length - 1 : n;
+    return s.slice(k ? list[k - 1] : 0, list[k]).replace(/^\s*;/, "").trim();
+  }
   const parts = [];
   let start = 0;
   // Reuse the splitter on growing prefixes would be slow; scan semicolons outside quotes instead.

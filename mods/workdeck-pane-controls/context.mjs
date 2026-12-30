@@ -7,6 +7,7 @@
 //   Claude Code  the process id gives the session (~/.claude/sessions/<pid>.json), its transcript
 //                the last reply's tokens. Claude compacts before the model's own limit, so `max` is
 //                where it last did that by itself with this model (`compacts`), once that is known.
+//                Its subagents have logs beside it (claude-subs.mjs).
 //   OpenCode, Kilo Code  the window title names the session; its database has the tokens, its
 //                model list (~/.cache/<agent>/models.json) the limit. Their subagents are child
 //                sessions in the same database: `subs` { total, running, list }.
@@ -15,6 +16,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { folderOf, readClaudeSubs } from './claude-subs.mjs';
 
 const json = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
 const n = (v) => (Number.isFinite(v) && v > 0 ? v : 0);
@@ -316,15 +318,18 @@ export async function contextOf(term, home, state) {
     if (!file) return { agent, used: 0, max: null, model: null };
     const st = state.claude[id] = readClaude(file, state.claude[id], claudePrice(home, state));
     st.seen = Date.now();
-    if (!st.model) return { agent, used: 0, max: null, model: null };
+    const max = (model) => limitOf(home, state, 'opencode', 'anthropic', model) ?? limitOf(home, state, 'kilo', 'anthropic', model);
+    const found = readClaudeSubs(folderOf(file), id, st.subs ??= {}, claudePrice(home, state));
+    const subs = found && { subs: { session: id, ...found, list: found.list.map(({ model, at, ...x }) => ({ ...x, max: max(model) })) } };
+    if (!st.model) return { agent, used: 0, max: null, model: null, ...subs };
     if (st.compacts[st.model]) state.compacts[st.model] = st.compacts[st.model];
     else if (state.compacts[st.model] === undefined) state.compacts[st.model] = learn(home, state, st.model);
-    const limit = limitOf(home, state, 'opencode', 'anthropic', st.model) ?? limitOf(home, state, 'kilo', 'anthropic', st.model);
+    const limit = max(st.model);
     const c = state.compacts[st.model];
     const compacts = c && st.used <= c * 1.05 ? c : null;
     return { agent, used: st.used ?? 0, kinds: kindsOfUse(st.chars, st.used), max: compacts ?? limit, limit, compacts, model: st.model,
       // Without a price for a model the sum would be too low: then only Claude Code's own total counts.
-      cost: st.unpriced ? st.told : (st.told ?? 0) + st.since, estimated: st.told === null || st.since > 0 };
+      cost: st.unpriced ? st.told : (st.told ?? 0) + st.since, estimated: st.told === null || st.since > 0, ...subs };
   }
   const title = sessionTitle(term.title);
   const noted = agent === 'kilo' ? json(path.join(home, '.cache', 'herdr-kilo', `${f.pid}.json`))?.session ?? null : null;

@@ -4,7 +4,7 @@ import fs from "node:fs";
 const KEEP = ["layout", "space.colors", "sidebar.width", "sidebar.collapsed", "frame.welcomed", "mod-icons", "my-tabs.pinned", "better-tabs.names", "new-menu.agents", "agents.sort", "agent-usage.limits", "agent-usage.pollSources"];
 export function seed(shared, settings, space) {
   return {
-    shared: { ...Object.fromEntries(KEEP.filter((k) => k in shared).map((k) => [k, shared[k]])), "space.windows": { only: space, ids: [] }, "web.opens": { figcraft: "own", browser: "own" } },
+    shared: { ...Object.fromEntries(KEEP.filter((k) => k in shared).map((k) => [k, shared[k]])), "space.windows": { only: space, ids: [] }, "web.opens": { figcraft: "own", browser: "own", drawing: "own" } },
     settings: { ...settings, sounds: { ...(settings.sounds ?? {}), enabled: false } },
     view: { active: space, spaces: {}, tabs: {}, recent: [], attention: {} },
     only: { space },

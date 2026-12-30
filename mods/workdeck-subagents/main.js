@@ -1,4 +1,4 @@
-// The history of an OpenCode or Kilo Code session's own subagents: the list at the left, what the
+// The history of an OpenCode, Kilo Code or Claude Code session's own subagents: the list at the left, what the
 // chosen one was asked, thought, ran and said at the right. Opened from the subagents badge of
 // workdeck-pane-controls or the list of workdeck-agents with props { agent, session, pick? }. Only reads (history.mjs).
 import { View, div, svg } from "gpui-kit";
@@ -103,7 +103,7 @@ export default class Subagents extends View {
     return v_flex().size_full().bg(t.background).text_color(t.foreground).track_focus(this.keys)
       .child(h_flex().flex_none().h(44).pl(16).pr(10).gap(8).items_center().border_b(1).border_color(t.border)
         .child(div().text_size(14).font_semibold().child("Subagents"))
-        .child(div().flex_1().text_size(12.5).text_color(t.dim).child(this.list ? `${this.list.total} in this ${props()?.agent === "kilo" ? "Kilo Code" : "OpenCode"} session` : ""))
+        .child(div().flex_1().text_size(12.5).text_color(t.dim).child(this.list ? `${this.list.total} in this ${{ kilo: "Kilo Code", claude: "Claude Code" }[props()?.agent] ?? "OpenCode"} session` : ""))
         .child(div().id("subs-close").p(6).rounded(5).hover((x) => x.bg(t.hover)).tooltip("Close").on_click(() => closeOverlay(props().overlay))
           .child(svg("mods/workdeck-pane-controls/close.svg").size(14).text_color(t.foreground))))
       .child(h_flex().flex_1().min_h(0).w_full().items_start()

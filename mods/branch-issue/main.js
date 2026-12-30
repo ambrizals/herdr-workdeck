@@ -30,7 +30,8 @@ import { worktreeViewMethods } from "./views/worktrees.js";
 import { keyProblem, panelShown } from "./linear/model.js";
 import { Busy, Panel } from "./views/ui.js";
 import { readGitHubIssues } from "./github/reads.js";
-import { renderGitHubPanel } from "./github/panel.js";
+import { ghNeeds, renderGitHubPanel } from "./github/panel.js";
+import { becameReady } from "./setup.js";
 
 const CONTEXT_POLL_MS = 1000;
 const REFRESH_INTERVAL_MS = 60000;
@@ -194,7 +195,9 @@ class LinearIssues extends View {
       if (this.settings.provider === "github") {
         const due = sp?.folder && this.github && !this.github.loading &&
           Date.now() - this.github.refreshed > interval && panelShown(layout(), "branch-issue");
-        if (key !== this.github?.key || due) this.refreshGitHub(cx, sp);
+        // The setup check says gh works now.
+        const fixed = this.github && !this.github.loading && ghNeeds(this.github.error) && becameReady("gh", this.github.refreshed);
+        if (key !== this.github?.key || due || fixed) this.refreshGitHub(cx, sp);
         return;
       }
       // A read that never answers mustn't leave the tabs locked; the helper itself

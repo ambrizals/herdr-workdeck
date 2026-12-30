@@ -1,6 +1,6 @@
 // Saved connections: Postgres servers a person added by hand. No app imports, so `node --test` runs it.
 // connections.json holds everything but the password; that is in the macOS Keychain.
-import { looksLikeProduction, safeHost, safePort, TIMEOUT_MS, OUTPUT_LIMIT, NULL_MARK } from "./logic.js";
+import { checkLength, looksLikeProduction, safeHost, safePort, TIMEOUT_MS, OUTPUT_LIMIT, NULL_MARK } from "./logic.js";
 
 export const KEYCHAIN_SERVICE = "herdr-my-db-explorer";
 const ID = /^[a-z0-9]{6,20}$/;
@@ -76,7 +76,7 @@ export function psqlArgs(entry, database, sql, secret, { readOnly = true } = {})
   const options = readOnly ? `-c default_transaction_read_only=on -c statement_timeout=${TIMEOUT_MS}` : `-c statement_timeout=${TIMEOUT_MS * 4}`;
   const [kind, ref] = secret?.file ? ["file", secret.file] : secret?.keychain ? ["keychain", secret.keychain] : ["none", ""];
   return ["-c", PSQL_SCRIPT, "sh", entry.host, String(entry.port), entry.user, database || entry.database || "postgres",
-    entry.ssl ? "require" : "prefer", options, kind, ref, sql];
+    entry.ssl ? "require" : "prefer", options, kind, ref, checkLength(sql)];
 }
 
 export function explain(message) {

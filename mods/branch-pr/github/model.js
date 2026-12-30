@@ -33,15 +33,14 @@ export function ghProblem(message) {
   if (/GitHub CLI \(gh\) is not installed/.test(message ?? ""))
     return {
       kind: "missing",
-      title: "GitHub CLI isn't installed",
-      detail: "This panel reads and writes through gh. Install it, log in, then try again.",
-      command: "gh auth login",
+      title: "Pull requests need the GitHub CLI",
+      detail: "It wasn't found on this computer. Install it, then sign in.",
     };
   if (/GitHub CLI is not logged in/.test(message ?? ""))
     return {
       kind: "logged-out",
-      title: "GitHub CLI isn't logged in",
-      detail: "This panel uses your gh login. Run this in a terminal, then try again.",
+      title: "Sign in to GitHub to see pull requests",
+      detail: "GitHub CLI is installed, but nobody is signed in.",
       command: "gh auth login",
     };
   return null;

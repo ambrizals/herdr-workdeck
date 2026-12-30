@@ -4,3 +4,9 @@ export function designOf(page) {
   const file = /[?&]file=([^&]*)/.exec(page.url)?.[1];
   return { name: file ? decodeURIComponent(file.replace(/\+/g, " ")).split("/").pop().replace(/\.figcraft$/i, "") : "Designs" };
 }
+/** The same for a drawing (mods/workdeck-draw). */
+export function drawingOf(page) {
+  if (!/^http:\/\/127\.0\.0\.1:\d+\/[0-9a-f]{32}\/draw\?/.test(page?.url ?? "")) return null;
+  const file = /[?&]file=([^&]*)/.exec(page.url)?.[1];
+  return { name: file ? decodeURIComponent(file.replace(/\+/g, " ")).split("/").pop().replace(/\.excalidraw$/i, "") : "Drawings" };
+}

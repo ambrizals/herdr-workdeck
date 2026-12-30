@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Drawings</title><link rel="icon" href="data:,">
+<style>
+:root { color-scheme: light dark; --bg: light-dark(#fff, #121212); --card: light-dark(#fff, #232329); --line: light-dark(#0002, #fff2); --ink: light-dark(#1b1b1d, #ececee); --dim: light-dark(#66666c, #9a9aa2); --go: #6965db }
+* { box-sizing: border-box } html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: 13px/1.45 -apple-system, system-ui, sans-serif; overflow: hidden }
+#draw { position: fixed; inset: 0 } [hidden] { display: none !important }
+.say { max-width: 420px; margin: 0 auto; padding: 24vh 24px 0; text-align: center; max-height: 100vh; overflow: auto } .say h1 { font-size: 15px; margin: 0 0 6px; font-weight: 600 } .say p { margin: 0 0 16px; color: var(--dim) }
+.say ul { list-style: none; padding: 0; margin: 0 0 18px; text-align: left } .say li button { width: 100%; text-align: left; border-color: transparent; background: none; border-radius: 8px } .say li button:hover { background: var(--line) } .say li span { color: var(--dim); font-size: 12px }
+.track { height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; margin: 0 0 16px } .track i { display: block; height: 100%; background: var(--go); transition: width .3s }
+button.ours { font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 6px 13px; cursor: pointer } button.ours.go { background: var(--go); border-color: transparent; color: #fff } button.ours:focus-visible { outline: 2px solid var(--go); outline-offset: 2px }
+#note { position: fixed; left: 50%; bottom: 64px; transform: translateX(-50%); background: #000d; color: #fff; padding: 7px 14px; border-radius: 8px; pointer-events: none; transition: opacity .2s; opacity: 0; z-index: 50; max-width: 80vw }
+dialog { border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--ink); padding: 18px 20px; max-width: 420px } dialog::backdrop { background: #0006 } dialog h2 { margin: 0 0 6px; font-size: 14px } dialog p { margin: 0 0 16px; color: var(--dim) } .row { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap }
+/* Excalidraw's own ways to its libraries site, its help pages and the web: not here. */
+.default-sidebar-trigger, .sidebar-trigger, .library-button, .library-menu-browse-button, .HelpDialog__header, [data-testid="toolbar-embeddable"], [data-testid="toolbar-mermaid"], [data-testid="toolbar-magicframe"] { display: none !important }
+</style></head>
+<body><div id="draw"></div><main id="say" class="say" hidden></main><div id="note" role="status"></div>
+<dialog id="clash"><h2>You and an agent changed the same shapes</h2><p id="what"></p>
+<div class="row"><button class="ours" data-do="theirs">Use theirs</button><button class="ours" data-do="both">Keep both</button><button class="ours go" data-do="mine">Keep mine</button></div></dialog>
+<script type="module" src="page.js"></script></body></html>

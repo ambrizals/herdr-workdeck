@@ -42,7 +42,7 @@ Commit graph, changes and commit box. A change opens as a diff.
 
 ### Database
 
-Tables, structure and SQL for SQLite, Postgres and MySQL.
+Browse and edit SQLite, Postgres and MySQL. Edited cells are yellow and new rows green, and nothing is written until you press Save.
 
 ![Database](screenshots/database.png)
 
@@ -51,6 +51,18 @@ Tables, structure and SQL for SQLite, Postgres and MySQL.
 How the tables are connected.
 
 ![Database diagram](screenshots/diagram.png)
+
+### Drawings
+
+Excalidraw drawings, kept as files in your project. You draw, or an agent does. This is the page itself; in Herdr its name and buttons are in the top bar.
+
+![An order flow drawn in Excalidraw](screenshots/drawing.png)
+
+### Setup check
+
+What Workdeck needs, what you have, and the command for the rest. Nothing is installed without your click.
+
+![Setup check](screenshots/setup-check.png)
 
 ### Kubernetes
 
@@ -88,6 +100,10 @@ Several borrowed mods here are changed (see [NOTICE](NOTICE)). If you already ha
 
 Then merge what you want of `keys.json` into your own, and `programs.json` if you use Kilo.
 
+### Check what is missing
+
+Click **Setup check** at the bottom of the sidebar. It looks for the programs below, says what each one is for, and shows the command to install it.
+
 ### Optional parts
 
 | For | You need |
@@ -97,7 +113,9 @@ Then merge what you want of `keys.json` into your own, and `programs.json` if yo
 | PRs | the helper: `cd helper/branch-pr && go build -o "$H/mods/branch-pr/bin/herdr-pr" .` |
 | Issues from Linear instead of GitHub | the same in `helper/branch-issue`, to `mods/branch-issue/bin/herdr-linear`, and `"provider": "linear"` in its settings |
 | Kilo's status and subagents | copy `extras/kilo/herdr-status.js` to `~/.config/kilo/plugin/` and restart Kilo |
-| Kubernetes, DB Explorer | `kubectl`; `psql`, `mysql` or `sqlite3` |
+| Kubernetes | `kubectl` |
+| DB Explorer | Docker for databases in containers, `psql` for saved Postgres connections, Python 3 for SQLite files |
+| Drawings (Excalidraw) | `node` 22.13 or later. Pick Drawing in the + menu to download it (about 32 MB), then [connect your agents](#draw-with-excalidraw-and-your-agents) |
 | YouTube Music | macOS and Google Chrome, with *Allow JavaScript from Apple Events* on |
 | FigCraft (interface designs) | `node` 18 or later. Pick FigCraft in the + menu to download it, then connect your agents: see [its guide](mods/workdeck-figcraft/README.md). It opens in your normal browser |
 | Browser in the + menu | the [Cockpit](https://github.com/quaresc/cockpit) browser mod, not included. The row is hidden without it |
@@ -128,6 +146,34 @@ Draw interface designs in [FigCraft](https://github.com/storytold/figcraft), or 
 
 The agent tools are set up for macOS only so far. FigCraft opens in your normal browser. Saving, conflicts, earlier versions and exports are explained in [the full guide](mods/workdeck-figcraft/README.md).
 
+## Draw with Excalidraw and your agents
+
+Draw flows and sketches in [Excalidraw](https://github.com/excalidraw/excalidraw), or let OpenCode, Kilo or Claude Code draw them. Drawings are `.excalidraw` files in your project, and an open drawing updates when an agent changes it.
+
+1. **Download it.** Pick **Drawing** in the **+** menu, or press `cmd-shift-e`, and press **Download**.
+2. **Connect your agents.** This gives the ones you have four tools (list, read, create, change) and a short guide. It backs up each settings file it changes. Add `--undo` to take it out again, or name only some, such as `opencode kilo`.
+
+   ```sh
+   node "${HERDR_APP_HOME:-$HOME/.config/herdr-app}/mods/workdeck-draw/connect.mjs"
+   ```
+
+3. **Start a new agent session** and ask:
+
+   > Draw the checkout flow as drawings/checkout.excalidraw: cart, payment, a "Paid?" decision, then shipping or a reminder.
+
+   > Read drawings/checkout.excalidraw and add a refund step after shipping.
+
+In the drawings list, **From the database diagram** turns the tables open in DB Explorer into a drawing. Drawings open in a Herdr tab when you have the Cockpit browser, otherwise in your normal browser. More in [the full guide](mods/workdeck-draw/README.md).
+
+## Edit databases
+
+- **Rows:** double-click a cell to change it. Add, duplicate and delete rows, then **Save**. All of it is saved, or nothing. If someone else changed a row meanwhile, you see both values.
+- **Tables:** add, rename, change and remove columns, indexes and links. You see the SQL first, and a warning when data would be lost.
+- **Local, Staging or Production:** set this for each connection under **Info**. The first label is only guessed from the name. Production opens read-only, asks for the database's name before editing, turns editing off after 15 minutes, and blocks drop and empty.
+- **Import and export:** CSV, JSON and SQL. A large import is saved in parts.
+
+The protection guards against mistakes. It isn't a security boundary: for that, sign in with a database user that can only read. Tables without a primary key or a suitable unique index stay read-only. Tested with Postgres 16, MySQL 8.4 and SQLite.
+
 ## What it reads and runs
 
 Mods run with your permissions. These reach outside their own folder:
@@ -137,8 +183,11 @@ Mods run with your permissions. These reach outside their own folder:
 - **Balance**: runs `kilo profile` and asks `claude` for your plan's limits. Each program uses its own sign-in, and no key is read.
 - **Agent Usage**: reads the agents' local usage records, and Codex's sign-in file to tell accounts apart.
 - **Git, PRs, Issues**: run `git` and `gh`. They commit, push, comment or merge only when you click.
-- **Kubernetes and DB Explorer**: run your own client programs against the servers you choose. They can delete things, after a confirmation. A Kubernetes secret's value is read only when you click Reveal or Copy.
+- **Kubernetes**: runs `kubectl` against the clusters you choose. It can delete things, after a confirmation. A Kubernetes secret's value is read only when you click Reveal or Copy.
 - **FigCraft**: downloads FigCraft's web version and command-line tool from its GitHub releases when you press Download, and checks them against fixed checksums. A small server on this computer only, with a key in its address, reads and saves `.figcraft` files. `connect.mjs` changes your agents' settings, only when you run it, and keeps copies.
+- **DB Explorer**: runs `docker exec`, `psql` or Python against the databases you choose. It writes only while editing is on, which it is from the start for a database labelled Local.
+- **Drawings**: downloads Excalidraw's packages from npm when you press Download, and checks each against a fixed checksum. A small server on this computer only, with a key in its address, reads and saves `.excalidraw` files in the project. Sending a drawing to an agent uses the clipboard. `connect.mjs` changes your agents' settings, only when you run it, and keeps copies.
+- **Setup check**: asks each program for its version, and `gh` whether you are signed in, after each start. You can turn the start check off on its page. An install command runs only when you click it, in a terminal tab.
 - **YT Music**: a small background script controls the YouTube Music tab in Chrome.
 
 ## Changing it

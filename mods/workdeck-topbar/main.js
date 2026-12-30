@@ -8,6 +8,7 @@ import * as herdrAll from "herdr";
 import { cancelModDrag, clearJsDrag, trackDragMove, finishJsDrag, recentlyDragged } from "./drag.js";
 import { pieces } from "./meter.js";
 import { view as show, leave } from "./view.js";
+import { dbBar } from "./db-bar.js";
 const BAR = 42; // this bar's height in the layout
 const SIDE_TIME = 190; // as in slide.js
 import { fit as fitTabs, MORE } from "./side-tabs.js";
@@ -61,6 +62,8 @@ const FADE = { duration: 100, easing: "ease-out" }, GROW = { duration: 250, easi
 const KIND_COLORS = { read: "#5b9dff", write: "#3ecf8e", run: "#f0883e" };
 
 import { openFile, openDiff } from "./file-tab.js";
+import { checkBar } from "./check-bar.js"; // the setup check
+import { drawingOf, drawBar, drawCommand, watchDiagram } from "./draw-tab.js";
 import { designOf, openOutside, openDesigns, press, wake, promptFor } from "./design-tab.js";
 
 // An agent's title without the agent's own name, as in the sidebar (workdeck-agents/groups.js).
@@ -100,6 +103,7 @@ export default class TopBar extends View {
       if (had && had !== INBOX) run("layout.select", { stack: "panel-body", child: had }); else run("layout.hide", { id: "panel" });
     };
     cx.timer.every(1500, (cx) => this.asks.look(cx, back));
+    watchDiagram(cx);
     // OpenCode's and Kilo's windows filled to the border (fill.mjs): told when one stops working, and undone once it has gone.
     this.fill = { had: new Set(), key: "", at: 0, busy: false };
     cx.timer.every(1000, (cx) => {
@@ -126,6 +130,7 @@ export default class TopBar extends View {
         if (asked?.startsWith("over:")) { setShared("cockpit.web.hold", Date.now() + 900); run(asked.slice(5)); continue; }
         if (asked === "side" && shared("space.page")) continue; // no panel beside a space's page
         if (asked === "side") { this.toggleSide(cx); continue; } // ⌃⌘G
+        if (drawCommand(asked, cx)) continue;
         if (asked === "designs" || asked?.startsWith("designs:")) openDesigns(asked === "designs" ? null : decodeURIComponent(asked.slice(8))).catch((e) => herdrAll.notify({ title: "Couldn't open FigCraft", body: String(e?.message ?? e), level: "error" }));
         else if (asked === "outside") openOutside("https://www.google.com").catch((e) => herdrAll.notify({ title: "Couldn't open your browser", body: String(e?.message ?? e), level: "error" }));
         else if (asked === "address") { this.address?.focus(); cx.notify(); }
@@ -457,34 +462,6 @@ export default class TopBar extends View {
         .child(this.button(t, "design-reload", "mods/cockpit-browser/icons/refresh-cw.svg", "Load again from the file", ask("reload"))));
   }
 
-  // ---- A DB Explorer tab: where you are, its views and its buttons (mods/workdeck-db-explorer).
-  dbBar(t, p, d) {
-    const ink = t.foreground.slice(0, 7), own = "mods/workdeck-db-explorer/";
-    const ask = (what) => () => run(`workdeck-db-explorer.top:${p.pane}:${what}`);
-    const still = (el) => el.on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); cancelModDrag(herdrAll, cx); });
-    const views = [["data", "Data", Boolean(d.table)], ["structure", "Structure", Boolean(d.table)], ["sql", "SQL", true], ["diagram", "Diagram", true]];
-    const wide = this.room() > 620;
-    const refresh = svg(own + "refresh.svg").size(14);
-    return h_flex().id("db-bar").flex_1().min_w(0).h_full().gap(8).items_center()
-      .child(svg(own + "icons-database.svg").size(14).flex_none().text_color(t.foreground))
-      .child(h_flex().id("db-where").min_w(40).gap(6).items_center().overflow_hidden().tooltip([...d.path, d.table].filter(Boolean).join("  ›  ") || "DB Explorer")
-        .when(Boolean(d.table) && wide, (el) => el.child(div().min_w(0).truncate().text_size(12).text_color(t.dim).child(`${d.path.join("  ›  ")}  ›`)))
-        .child(div().min_w(0).truncate().text_size(12.8).font_medium().text_color(t.foreground).child(d.table ?? (d.path.join("  ›  ") || "DB Explorer")))
-        .when(!d.tab && Boolean(d.running), (el) => el.child(div().flex_none().text_size(11.5).text_color(t.dim).child(d.running))))
-      .when(Boolean(d.tab), (el) => el.child(h_flex().flex_none().h(26).p(3).gap(2).items_center().rounded(13).bg(ink + "14").border(1).border_color(ink + "1f")
-        .children(views.map(([id, label, on]) => still(div().id(`db-view-${id}`)).h_full().px(9).flex().items_center().rounded(10).text_size(11.5)
-          .text_color(!on ? t.dim : d.tab === id ? t.foreground : t.muted).when(d.tab === id, (x) => x.bg(ink + "24").font_medium())
-          .when(!on, (x) => x.opacity(0.6).tooltip("Pick a table first"))
-          .when(on, (x) => x.cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); if (!recentlyDragged()) ask(id)(); }))
-          .child(label)))))
-      .when(Boolean(d.facts) && this.room() > 760, (el) => el.child(div().flex_none().text_size(11.5).text_color(t.dim).child(d.facts)))
-      .child(div().flex_1())
-      .child(h_flex().flex_none().gap(2).items_center()
-        .child(this.button(t, "db-sys", div().text_size(10.5).text_color(d.sys ? t.foreground : t.dim).child("sys"), d.sys ? "Hide system databases" : "Show system databases", ask("sys")))
-        .child(this.button(t, "db-add", "mods/workspace-chrome/plus.svg", "Add connection", ask("add")))
-        .child(this.button(t, "db-refresh", d.busy ? refresh.spin(900) : refresh, "Load again", ask("refresh"))));
-  }
-
   // ---- A Kubernetes tab: the cluster, what is listed, its search and refresh (mods/kube/topbar.js).
   kubeBar(t, p, d) {
     const ink = t.foreground.slice(0, 7), icons = "mods/kube/icons/";
@@ -552,7 +529,7 @@ export default class TopBar extends View {
   title(t, p) {
     const label = p.terminal ? terminals().find((k) => k.address === p.terminal)?.labels?.["pane-name"] : null;
     const given = herdrAll.agents?.()?.find((a) => (p.terminal && a.address === p.terminal) || a.pane === p.pane)?.pane_name;
-    const name = label || diffName(p) || p.name || given || agentTitle(p) || p.program?.name || (p.mod === "kube" ? "Kubernetes" : p.mod) || "Terminal";
+    const name = label || diffName(p) || (p.mod === "kube" && (!p.name || p.name === "kube") ? "Kubernetes" : p.name) || given || agentTitle(p) || p.program?.name || (p.mod === "kube" ? "Kubernetes" : p.mod) || "Terminal";
     const known = Boolean(context.by[p.terminal]) || loading(p), named = Boolean(label || p.name || given || p.title);
     const target = { pane: p.pane, terminal: p.terminal };
     const icon = p.program?.icon;
@@ -685,17 +662,18 @@ export default class TopBar extends View {
     const canMove = this.has.menu && p && (Boolean(p.terminal) || (herdrAll.commands?.() ?? []).some((c) => c.name === "pane.move" && (c.args ?? []).some((a) => a.name === "space")));
     const only = shared("space.windows")?.only;
     if (shared("space.page") && !only) return this.pageBar(t, lightsPadding);
-    const tools = p && (view || ["cockpit-browser", "workdeck-db-explorer", "kube"].includes(p.mod) || this.fileOf(p)); // these need their bar
+    const tools = p && (view || ["cockpit-browser", "workdeck-db-explorer", "kube", "workdeck-setup-check"].includes(p.mod) || this.fileOf(p)); // these need their bar
     if (only && !sideOpen && !this.sideBusy && !this.over && !tools) return this.quiet(t, p, space, lightsPadding);
-    return h_flex().id("tabs-root").when(Boolean(only), (el) => el.on_hover((on, cx) => { if (!on) { this.over = false; cx.notify(); } })).on_size_change(({ width }) => { this.barWidth = width; }).size_full().min_w(0).px(12).pl(Math.max(14, lightsPadding)).gap(3).items_center().text_size(12)
+    return h_flex().id("tabs-root").when(Boolean(only), (el) => el.on_hover((on, cx) => { if (!on) { this.over = false; cx.notify(); } })).on_size_change(({ width }) => { this.barWidth = width; globalThis[Symbol.for("workdeck-topbar.width")] = width; }).size_full().min_w(0).px(12).pl(Math.max(14, lightsPadding)).gap(3).items_center().text_size(12)
       .bg(t.chrome).border_b(1).border_color(t.border)
       .on_mouse_down_out(() => clearJsDrag(herdrAll))
       .on_mouse_move((e) => trackDragMove(herdrAll, e, now))
       .on_mouse_up("left", (e, cx) => { if (finishJsDrag(herdrAll, cx, null, Date.now(), e?.position)) cx.notify(); })
       .child(h_flex().id("top-info").flex_1().min_w(0).h_full().gap(12).items_center().overflow_hidden()
         .on_size_change(({ width }, cx) => { if (width !== this.width) { this.width = width; cx.notify(); } })
-        .children(!p ? this.waiting(t) : this.fileOf(p) ? [this.fileBar(t, p, this.fileOf(p))] : p.mod === "cockpit-browser" ? [designOf(shared("cockpit.web.front")) ? this.designBar(t) : this.browserBar(t)]
-          : p.mod === "workdeck-db-explorer" && shared("workdeck-db-explorer.top")?.[p.pane] ? [this.dbBar(t, p, shared("workdeck-db-explorer.top")[p.pane])]
+        .children(!p ? this.waiting(t) : this.fileOf(p) ? [this.fileBar(t, p, this.fileOf(p))] : p.mod === "cockpit-browser" ? [drawingOf(shared("cockpit.web.front")) ? drawBar(this, t, shared("cockpit.web.front"), drawingOf(shared("cockpit.web.front"))) : designOf(shared("cockpit.web.front")) ? this.designBar(t) : this.browserBar(t)]
+          : p.mod === "workdeck-db-explorer" && shared("workdeck-db-explorer.top")?.[p.pane] ? [dbBar(this, t, p, shared("workdeck-db-explorer.top")[p.pane])]
+          : p.mod === "workdeck-setup-check" ? [checkBar(this, t)]
           : p.mod === "kube" && shared("kube.top")?.[p.pane] ? [this.kubeBar(t, p, shared("kube.top")[p.pane])] : view ? [this.back(t, view), this.subagents(t, p, view)].filter(Boolean) : [this.title(t, p), this.usage(t, p), this.subagents(t, p)].filter(Boolean)))
       .when(Boolean(p), (el) => el
         .when(Boolean(canMove), (el) => el.child(this.button(t, "top-move", own("move-space"), "Move to another workspace", () =>

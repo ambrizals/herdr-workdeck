@@ -1,166 +1,45 @@
 // DB Explorer: browse and query the MySQL, MariaDB and Postgres databases in your Docker containers.
 // The sidebar layout and the table grid follow herdr-postgres by Thies Edeling (MIT).
-import { View, div, svg } from "gpui-kit";
-import { v_flex, h_flex, InputState, Input, EditorState, Editor, Scrollbar, v_virtual_list } from "gpui-base";
+import { View, div } from "gpui-kit";
+import { v_flex, h_flex, InputState, EditorState, Editor } from "gpui-base";
 import { appHome, checking, exec, home, layout, nextCommand, notify, panes, props, readTextFile, run, setShared, settings, shared, spaces, theme, writeTextFile } from "herdr";
 import * as L from "./logic.js";
 import * as K from "./saved.js";
+import { allowedFile, changeSaved, connectionsFile, docker, dockerWith, gate, keyringClear, keyringStore, messageOf, python, readSignins, readSql, runSaved, secretFile, sqliteFilesFile, writeSignins } from "./connect.js";
 import { Diagram } from "./diagram-view.js";
+import { catalogSql, parseCatalog } from "./catalog.js";
+import { effectsOf } from "./env.js";
+import { drawGrid, emptyGrid, makeGrid } from "./grid.js";
+import { Guard } from "./guard.js";
+import { Info } from "./info-view.js";
+import { Menus } from "./menus.js";
+import { ObjectView } from "./object-view.js";
+import { Rows } from "./rows-view.js";
+import { kindIcon, Sidebar } from "./sidebar.js";
+import { Structure } from "./structure-view.js";
+import { Transfer } from "./transfer-view.js";
+import { hasRows } from "./tree.js";
+import { button, inputBox, menu, mono, tag, toggle } from "./ui.js";
 import { installVersion, openLink, skipVersion, stopChecking } from "./update.js";
 
-const ROW_H = 26;
-const GRID_ROW_H = 24;
-const GRID_HEAD_H = 26;
-const NUM_W = 48; // the row number column of the grid
-const BAR_W = 12; // a grid scroll bar
-const SIDEBAR_W = 300;
-const INSPECTOR_W = 340;
-const STARTER_SQL = "-- Ctrl+Enter runs the statement under the cursor.\n-- Read-only until you switch on \"Allow changes\".\n";
+const STARTER_SQL = "-- Ctrl+Enter runs the statement under the cursor.\n-- Changes run only while editing is on.\n";
 
 const TOP = "workdeck-db-explorer.top"; // {pane: what the top bar (workdeck-topbar) draws for it}
-const messageOf = (e) => String(e?.message ?? e);
 const store = {
   get(key, fallback) { try { const v = localStorage.getItem(key); return v === null ? fallback : JSON.parse(v); } catch { return fallback; } },
   set(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* storage is a convenience */ } },
 };
 
-async function docker(args, timeout = 60000) {
-  if (checking()) throw new Error("The app is checking this mod. It runs no command.");
-  const r = await exec("docker", args, { timeout }).catch((e) => { throw new Error(`Could not run docker: ${messageOf(e)}`); });
-  return r;
-}
-
-// docker, with a typed password. The password lives only in this tab's memory. For each command it is
-// written to a new file in a private folder (mode 700), and the shell reads the file and deletes it at
-// once, before docker starts; `docker exec -e DBX_PW` passes it on. So no password file stays on disk,
-// and the password never appears in a command line.
-async function dockerWith(secret, args, timeout = 60000) {
-  if (!secret) return docker(args, timeout);
-  if (checking()) throw new Error("The app is checking this mod. It runs no command.");
-  if (secret.password == null && secret.keyring) {
-    secret.password = await keyringLookup(secret.keyring);
-    if (secret.password == null) throw new Error("The keyring has no password for this sign-in, or it stayed locked. Sign in again.");
-  }
-  await exec("sh", ["-c", 'umask 077; mkdir -p "$1" && chmod 700 "$1"', "sh", secret.dir]);
-  const file = `${secret.dir}/${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}`;
-  await writeTextFile(file, secret.password, null);
-  try {
-    return await exec("sh", ["-c", 'DBX_PW="$(cat "$1")"; rm -f "$1"; export DBX_PW; shift; exec docker "$@"', "sh", file, ...args], { timeout });
-  } catch (e) {
-    throw new Error(`Could not run docker: ${messageOf(e)}`);
-  } finally {
-    exec("rm", ["-f", file]).catch(() => {});
-  }
-}
-
-// Safety gates every query passes: a remote Docker connection must be allowed first, and a
-// container that looks like production must be confirmed in this session.
-const gate = { blocked: null };
-const allowedFile = () => `${appHome()}/data/workdeck-db-explorer/allowed-docker.json`;
-
-// Remembered sign-ins: the password goes to the system keyring (libsecret, through secret-tool); the
-// rest (host, port, user, database) goes to a small file that holds no password.
-const KEYRING_SERVICE = "herdr-db-explorer";
-const signinsFile = () => `${appHome()}/data/workdeck-db-explorer/signins.json`;
-const keyringAttrs = (k) => ["service", KEYRING_SERVICE, "container", k.container, "user", k.user];
-
-async function keyringLookup(k) {
-  const r = await exec("secret-tool", ["lookup", ...keyringAttrs(k)], { timeout: 60000 }).catch(() => null);
-  return r && r.code === 0 && r.stdout ? r.stdout : null;
-}
-
-// secret-tool reads the password from standard input: the same private file, read and deleted at once.
-async function keyringStore(k, password, dir) {
-  await exec("sh", ["-c", 'umask 077; mkdir -p "$1" && chmod 700 "$1"', "sh", dir]);
-  const file = `${dir}/${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}`;
-  await writeTextFile(file, password, null);
-  try {
-    const r = await exec("sh", ["-c", 'f="$1"; shift; secret-tool store "$@" < "$f"; s=$?; rm -f "$f"; exit $s', "sh", file,
-      `--label=DB Explorer: ${k.user} on ${k.container}`, ...keyringAttrs(k)], { timeout: 60000 });
-    if (r.code !== 0) throw new Error(r.stderr.trim() || "The keyring did not take the password.");
-  } finally {
-    exec("rm", ["-f", file]).catch(() => {});
-  }
-}
-
-const keyringClear = (k) => exec("secret-tool", ["clear", ...keyringAttrs(k)], { timeout: 30000 }).catch(() => null);
-
-async function readSignins() {
-  try { return JSON.parse((await readTextFile(signinsFile())) || "[]"); } catch { return []; }
-}
-
-async function writeSignins(change) {
-  await exec("mkdir", ["-p", `${appHome()}/data/workdeck-db-explorer`]);
-  const old = await readTextFile(signinsFile()).catch(() => null);
-  let list = [];
-  try { list = JSON.parse(old || "[]"); } catch { list = []; }
-  await writeTextFile(signinsFile(), JSON.stringify(change(list), null, 2), old);
-}
-
-// Saved connections (saved.js): the list is a file without passwords, the passwords are in the Keychain.
-const connectionsFile = () => `${appHome()}/data/workdeck-db-explorer/connections.json`;
-
-async function changeSaved(change) {
-  await exec("mkdir", ["-p", `${appHome()}/data/workdeck-db-explorer`]);
-  const old = await readTextFile(connectionsFile());
-  await writeTextFile(connectionsFile(), JSON.stringify(change(K.parseSaved(old)), null, 2), old);
-  await exec("chmod", ["600", connectionsFile()]).catch(() => {});
-}
-
-// A private file (folder mode 700) that holds a password until the next command has read it.
-async function secretFile(dir, password) {
-  await exec("sh", ["-c", 'umask 077; mkdir -p "$1" && chmod 700 "$1"', "sh", dir]);
-  const file = `${dir}/${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}`;
-  await writeTextFile(file, password, null);
-  return file;
-}
-
-async function runSaved(entry, database, sql, options, typed = null) {
-  if (checking()) throw new Error("The app is checking this mod. It runs no command.");
-  const file = typed ? await secretFile(typed.dir, typed.password) : null;
-  try {
-    const secret = file ? { file } : entry.password ? { keychain: entry.id } : null;
-    const r = await exec("sh", K.psqlArgs(entry, database, sql, secret, options), { timeout: L.TIMEOUT_MS * 4 + 10000 });
-    const err = L.errorText(r.stderr);
-    if (err) throw new Error(K.explain(err));
-    if (r.code !== 0 && !r.stdout) throw new Error(r.stderr.trim() || `psql stopped with code ${r.code}.`);
-    return r.stdout;
-  } finally {
-    if (file) exec("rm", ["-f", file]).catch(() => {});
-  }
-}
-
-// A SQLite file runs on this computer, with Python 3.
-const NO_PYTHON = "SQLite files need Python 3 (python3). Install it, then click Load again.";
-const sqliteFilesFile = () => `${appHome()}/data/workdeck-db-explorer/sqlite-files.json`;
-
-async function python(args, timeout) {
-  const r = await exec("python3", args, { timeout }).catch(() => null);
-  if (!r || r.code === 127) throw new Error(NO_PYTHON);
-  return r;
-}
-
-async function runSql(conn, database, sql, options) {
-  if (conn.engine === "sqlite") {
-    const r = await python(L.sqliteArgs(conn.path, sql, options), L.TIMEOUT_MS * 4 + 10000);
-    const err = L.errorText(r.stderr);
-    if (err) throw new Error(err);
-    if (r.code !== 0) throw new Error(r.stderr.trim() || `python3 stopped with code ${r.code}.`);
-    return r.stdout;
-  }
-  if (!conn.saved && gate.blocked) throw new Error(gate.blocked);
-  if (conn.production && !conn.confirmed) throw new Error("This database looks like production. Confirm it in the sidebar first.");
-  if (conn.saved) return runSaved(conn.saved, database, sql, options);
-  const r = await dockerWith(conn.auth.password?.session ? conn.secret : null, L.dockerArgs(conn, database, sql, options));
-  const err = L.errorText(r.stderr);
-  if (err) throw new Error(err);
-  if (r.code !== 0 && !r.stdout) throw new Error(r.stderr.trim() || `The command stopped with code ${r.code}.`);
-  return r.stdout;
-}
-
-const emptyGrid = () => ({ header: [], rows: [], widths: [], selected: null });
-const makeGrid = (header, rows) => ({ header, rows, widths: L.columnWidths(header, rows), selected: null });
-
+// The views of each kind of object, in the order of the tabs. SQL, Diagram and Info belong to the database and always show.
+const VIEWS = {
+  table: [["data", "Data"], ["structure", "Structure"]],
+  view: [["data", "Data"], ["structure", "Columns"], ["definition", "Definition"]],
+  matview: [["data", "Data"], ["structure", "Columns"], ["definition", "Definition"]],
+  foreign: [["data", "Data"], ["structure", "Columns"], ["definition", "Server"]],
+  virtual: [["data", "Data"], ["structure", "Columns"], ["definition", "Definition"]],
+  type: [["values", "Values"], ["definition", "Definition"]],
+};
+const OTHER_VIEWS = [["definition", "Definition"]];
 export default class DbExplorer extends View {
   init(_props, cx) {
     this.handle = cx.focus_handle();
@@ -172,17 +51,27 @@ export default class DbExplorer extends View {
     this.showSystem = store.get("showSystem", false);
     this.sel = null;
     this.tab = "data";
-    this.data = { grid: emptyGrid(), loading: false, error: null, search: "" };
-    this.struct = { columns: [], indexes: [], fks: [], loading: false, error: null };
-    this.sql = { grid: emptyGrid(), loading: false, error: null, info: "", allowWrites: false };
-    this.loads = { data: 0, struct: 0, sql: 0 };
+    this.sql = { grid: emptyGrid(), loading: false, error: null, info: "" };
+    this.loads = { sql: 0 };
     this.typing = {};
+    this.folds = store.get("folds", {});
+    this.dialog = null; // the open dialog: { render(t, size), enter(cx), primary(cx) }
+    this.menu = null; // the open menu: { at, items, width }
+    this.fields = {}; // the input boxes of dialogs and panels, by name
+    this.guard = new Guard(this);
+    this.sidebar = new Sidebar(this);
+    this.menus = new Menus(this);
+    this.structure = new Structure(this);
+    this.rows = new Rows(this);
+    this.object = new ObjectView(this);
+    this.info = new Info(this);
+    this.transfer = new Transfer(this);
     this.diagram = new Diagram();
-    this.runner = runSql;
+    readTextFile(`${appHome()}/mods/workdeck-draw/mod.json`).then((s) => { this.diagram.canDraw = s !== null; }, () => {});
+    this.runner = readSql;
 
-    this.filterInput = this.input("filter", "Filter tables", { change: (v) => { this.filter = v; } });
+    this.filterInput = this.input("filter", "Filter by name", { change: (v) => { this.filter = v; } });
     this.filter = "";
-    this.searchInput = this.input("search", "Search all rows, press Enter", { submit: (v, cx) => { this.data.search = v.trim(); this.loadRows(cx); } });
     // The sign-in form, for when the automatic sign-in does not work.
     this.signin = null;
     this.connForm = null; // the form for a saved connection
@@ -224,18 +113,50 @@ export default class DbExplorer extends View {
     this.editor.on("blur", (_e, cx) => { this.typing.editor = false; cx.notify(); });
 
     if (!checking()) this.discover(cx);
-    if (!checking()) this.joinTopBar(cx);
+    if (!checking()) {
+      this.joinTopBar(cx);
+      cx.timer.every(5000, (cx) => { if (this.guard.tick()) cx.notify(); });
+    }
     // A changed copy of db-explorer: no update check, because an update would replace the changes.
     this.update = null;
   }
 
-  input(name, placeholder, { change, submit }) {
+  input(name, placeholder, { change, submit, blur }) {
     const state = InputState.new({ placeholder });
     if (change) state.on("change", (_e, cx) => { change(state.value(), cx); cx.notify(); });
     if (submit) state.on("submit", (_e, cx) => submit(state.value(), cx));
     state.on("focus", (_e, cx) => { this.typing[name] = true; cx.notify(); });
-    state.on("blur", (_e, cx) => { this.typing[name] = false; cx.notify(); });
+    state.on("blur", (_e, cx) => { this.typing[name] = false; blur?.(cx); cx.notify(); });
     return state;
+  }
+
+  /** An input box of a dialog or a panel, by name. It is made once and used again. */
+  fieldInput(name, value, { placeholder = "", change = null, submit = null, blur = null } = {}) {
+    let f = this.fields[name];
+    if (!f) {
+      f = this.fields[name] = {};
+      f.state = this.input(name, placeholder, {
+        change: (v, cx) => { if (!f.quiet) f.change?.(v, cx); },
+        submit: (v, cx) => (f.submit ? f.submit(v, cx) : this.dialog?.enter?.(cx)),
+        blur: (cx) => f.blur?.(cx),
+      });
+    }
+    Object.assign(f, { change, submit, blur });
+    if (value !== undefined) { f.quiet = true; f.state.set_value(value ?? ""); f.quiet = false; }
+    return f.state;
+  }
+
+  openDialog(dialog, cx) { this.menu = null; this.dialog = dialog; cx.notify(); }
+  closeDialog(cx) { const d = this.dialog; this.dialog = null; d?.closed?.(cx); this.handle.focus(); cx.notify(); }
+
+  /** Opens a menu at the pointer (event) or at a point of this pane ({ at: {x, y} }). */
+  openMenu(event, items, cx, options = {}) {
+    const zoom = settings().zoom || 1;
+    const from = this.origin ?? { x: 0, y: 0 };
+    const at = event.at ?? { x: (event.position.x - from.x) / zoom, y: (event.position.y - from.y) / zoom };
+    this.menu = { at, items: items.filter((it) => it !== false), ...options };
+    this.lastMenuAt = at; // a menu that opens another one opens it at the same place
+    cx.notify();
   }
 
   // ---------------------------------------------------------------- loading
@@ -255,12 +176,18 @@ export default class DbExplorer extends View {
     return [...saved.sort((a, b) => a.name.localeCompare(b.name)), ...others.filter((c) => !c.saved)];
   }
 
+  sortConns(list) {
+    return [...list].sort((a, b) => (!a.saved) - (!b.saved) || (a.project || "~").localeCompare(b.project || "~")
+      || (a.engine === "sqlite") - (b.engine === "sqlite") || a.id.localeCompare(b.id));
+  }
+
   discover(cx) {
     this.discovering = true;
     cx.spawn(async (cx) => {
       try {
         // Saved connections do not wait for docker.
-        if (!checking()) { this.conns = await this.withSaved(this.conns); cx.notify(); }
+        await this.guard.load();
+        if (!checking()) { this.conns = this.guard.apply(await this.withSaved(this.conns)); cx.notify(); }
         // Where docker talks to. A server, not this computer, needs a yes before any query.
         const target = checking() ? null : await exec("sh", ["-c", L.DOCKER_TARGET_SCRIPT], { timeout: 15000 }).catch(() => null);
         this.target = L.parseDockerTarget(target?.stdout ?? "");
@@ -278,8 +205,8 @@ export default class DbExplorer extends View {
           dockerError = messageOf(e);
         }
         const files = await this.findSqlite(containers).catch((e) => { this.sqliteError = messageOf(e); return []; });
-        this.conns = await this.withSaved([...containers, ...files].sort((a, b) => (a.project || "~").localeCompare(b.project || "~")
-          || (a.engine === "sqlite") - (b.engine === "sqlite") || a.id.localeCompare(b.id)));
+        for (const c of [...containers, ...files]) if (this.conn(c.id)?.confirmed) c.confirmed = true;
+        this.conns = this.sortConns(this.guard.apply(await this.withSaved([...containers, ...files])));
         for (const saved of await readSignins()) {
           const conn = this.conns.find((c) => c.id === saved.container);
           if (!conn) continue;
@@ -400,11 +327,8 @@ export default class DbExplorer extends View {
       for (;;) {
         const [what, pane, act] = String(await nextCommand()).split(":");
         if (what === "claim" && !this.pane && pane && alone() === pane) { this.pane = pane; cx.notify(); }
-        if (what !== "top" || !pane || pane !== this.pane) continue;
-        if (act === "add") this.openConn(null, cx);
-        else if (act === "refresh") this.refresh(cx);
-        else if (act === "sys") { this.showSystem = !this.showSystem; store.set("showSystem", this.showSystem); }
-        else if (this.sel && (act === "sql" || act === "diagram" || (this.sel.table && (act === "data" || act === "structure")))) this.showTab(act, cx);
+        if ((what !== "top" && what !== "do") || !pane || pane !== this.pane) continue;
+        this.act(act, cx);
         cx.notify();
       }
     });
@@ -416,6 +340,40 @@ export default class DbExplorer extends View {
     });
     this.hasBar = JSON.stringify(layout() ?? null).includes('"workdeck-topbar"');
   }
+
+  /** What the top bar and keys.json can ask: `workdeck-db-explorer.do:<pane>:<act>`. */
+  act(act, cx) {
+    const table = this.sel?.table;
+    if (act === "add") this.openConn(null, cx);
+    else if (act === "refresh") this.refresh(cx);
+    else if (act === "sys") this.toggleSystem(cx);
+    else if (!this.sel) return;
+    else if (this.tabsOf().some(([id]) => id === act)) this.showTab(act, cx);
+    else if (act === "editing") { if (this.guard.editing(this.here())) this.guard.stop(this.here(), cx); else this.guard.turnOn(this.here(), this.sel.db, cx); }
+    else if (act === "save") this.save(cx);
+    else if (act === "review") this.pendingView()?.review(cx);
+    else if (act === "discard") this.pendingView()?.discard(cx);
+    else if (act === "undo") this.pendingView()?.undo?.(cx);
+    else if (act === "copy-create") this.object.copyCreate(this.here(), this.sel.db, table, cx);
+    else if (act === "export" && hasRows(table)) this.transfer.askExport(this.sel, cx);
+    else if (act === "import" && table?.kind === "table") this.transfer.importCsv(this.sel, cx);
+    else if (["add-row", "duplicate-row", "delete-rows", "row-panel"].includes(act) && this.tab === "data") this.rows.act(act, cx);
+  }
+
+  /** The view with changes to save: rows, columns, values or information. */
+  pendingView() { return { data: this.rows, structure: this.structure, values: this.object, definition: this.object, info: this.info }[this.tab] ?? null; }
+  save(cx) { this.pendingView()?.save(cx); }
+
+  zoom() { return settings().zoom || 1; }
+  here() { return this.sel ? this.conn(this.sel.connId) : null; }
+
+  tabsOf(sel = this.sel) {
+    if (!sel) return [];
+    const making = this.structure.making;
+    return [...(!sel.table ? [] : sel.table.kind === "type" && sel.table.tag !== "enum" ? OTHER_VIEWS : VIEWS[sel.table.kind] ?? OTHER_VIEWS), ...(making?.conn.id === sel.connId && making.db === sel.db ? [["new", "New table"]] : []), ["sql", "SQL"], ["diagram", "Diagram"], ["info", "Info"]];
+  }
+
+  toggleSystem(cx) { this.showSystem = !this.showSystem; store.set("showSystem", this.showSystem); cx.notify(); }
 
   /** Whether the top bar has the title and tabs, so none are drawn here. */
   inBar() { return Boolean(this.hasBar && (this.pane || !this.late)); }
@@ -429,7 +387,9 @@ export default class DbExplorer extends View {
       path: conn ? [conn.project, conn.name ?? conn.id, conn.engine === "sqlite" ? null : this.sel.db].filter(Boolean) : [],
       table: tb ? L.tableLabel(conn.engine, tb) : null,
       facts: tb ? [tb.partitions ? `${tb.partitions} partitions` : "", tb.estRows != null ? `≈ ${L.formatCount(tb.estRows)} rows` : "", tb.bytes ? L.formatBytes(tb.bytes) : ""].filter(Boolean).join(" · ") : "",
-      tab: conn ? this.tab : null, sys: this.showSystem, busy: Boolean(busy),
+      tab: conn ? this.tab : null, tabs: conn ? this.tabsOf() : [], conn: conn ? conn.name ?? conn.id : "", kind: tb?.kind ?? null,
+      env: conn ? { key: this.guard.env(conn).key, short: this.guard.env(conn).short } : null,
+      editing: conn ? this.guard.editing(conn) : false, left: conn ? this.guard.left(conn) : null, sys: this.showSystem, busy: Boolean(busy),
       running: own.length ? `${own.filter((c) => c.running).length}/${own.length} running` : "",
     };
     const text = JSON.stringify(state);
@@ -447,11 +407,12 @@ export default class DbExplorer extends View {
       const cs = this.open[conn.id];
       if (!cs?.expanded) continue;
       this.loadDatabases(conn, cx);
-      for (const [db, ds] of Object.entries(cs.dbs ?? {})) if (ds.tables) this.loadTables(conn, db, cx);
+      for (const [db, ds] of Object.entries(cs.dbs ?? {})) if (ds.items) this.loadItems(conn, db, cx);
     }
-    if (this.sel?.table) this.openTable(this.sel, cx);
+    if (this.sel?.table) this.reload(cx);
+    if (this.tab === "info") this.info.load(cx);
     this.diagram.invalidate();
-    if (this.tab === "diagram" && this.sel) this.diagram.load(this.conn(this.sel.connId), this.sel.db, runSql, cx);
+    if (this.tab === "diagram" && this.sel) this.diagram.load(this.conn(this.sel.connId), this.sel.db, readSql, cx);
     cx.notify();
   }
 
@@ -510,7 +471,7 @@ export default class DbExplorer extends View {
     cs.error = null;
     cx.spawn(async (cx) => {
       try {
-        const out = await runSql(conn, conn.auth.database, L.databasesSql(conn.engine));
+        const out = await readSql(conn, conn.auth.database, L.databasesSql(conn.engine));
         cs.databases = L.parseOutput(conn.engine, out).rows.map((r) => r[0]);
         const db = props()?.database ?? conn.auth.database;
         if (db && cs.databases.includes(db) && !cs.dbs[db]) this.toggleDb(conn, db, cx);
@@ -535,7 +496,7 @@ export default class DbExplorer extends View {
         conn.state = "running";
         // A database server needs a moment after the container starts.
         for (let i = 0; i < 15; i++) {
-          try { await runSql(conn, conn.auth.database, "SELECT 1"); break; } catch { await cx.sleep(1000); }
+          try { await readSql(conn, conn.auth.database, "SELECT 1"); break; } catch { await cx.sleep(1000); }
         }
         this.loadDatabases(conn, cx);
       } catch (e) {
@@ -552,19 +513,23 @@ export default class DbExplorer extends View {
     this.selectContext(conn, db, null, cx);
     if (ds) { ds.expanded = !ds.expanded; cx.notify(); return; }
     cs.dbs[db] = { expanded: true };
-    this.loadTables(conn, db, cx);
+    this.loadItems(conn, db, cx);
   }
 
-  loadTables(conn, db, cx) {
-    const ds = this.open[conn.id].dbs[db];
+  /** Reads everything in a database, for the list. */
+  loadItems(conn, db, cx, then = null) {
+    const ds = this.open[conn.id].dbs[db] ??= { expanded: true };
     ds.loading = true;
     ds.error = null;
     cx.spawn(async (cx) => {
       try {
-        ds.tables = L.parseTables(conn.engine, await runSql(conn, db, L.tablesSql(conn.engine, db)));
+        ds.items = parseCatalog(conn.engine, await readSql(conn, db, catalogSql(conn.engine, db)));
+        // The open object takes the facts just read.
+        if (this.sel?.connId === conn.id && this.sel.db === db && this.sel.table) this.sel.table = this.find(conn, db, this.sel.table) ?? this.sel.table;
+        then?.(cx);
         const p = props();
         if (p?.table && p.container === conn.id && (p.database ?? conn.auth.database) === db && !this.openedFromProps) {
-          const table = ds.tables.find((x) => x.name === p.table);
+          const table = ds.items.find((x) => hasRows(x) && x.name === p.table);
           if (table) {
             this.openedFromProps = true;
             this.openTable({ connId: conn.id, db, table }, cx);
@@ -585,10 +550,17 @@ export default class DbExplorer extends View {
     });
   }
 
+  items(conn, db) { return this.open[conn?.id]?.dbs?.[db]?.items ?? []; }
+
+  /** An object of the list by name: find(conn, db, {name, schema, kind}). Without a kind: something with rows. */
+  find(conn, db, o) {
+    return this.items(conn, db).find((x) => x.name === o.name && (o.schema == null || (x.schema || "") === (o.schema || ""))
+      && (o.kind ? x.kind === o.kind : hasRows(x)) && (!o.args || x.args === o.args) && (!o.table || x.table === o.table));
+  }
+
   selectContext(conn, db, table, cx) {
-    const changedConn = this.sel?.connId !== conn.id;
+    this.rows.leave(cx);
     this.sel = { connId: conn.id, db, table };
-    if (changedConn) this.sql.allowWrites = false;
     const key = `sql:${conn.id}/${db}`;
     if (key !== this.sqlKey) {
       this.sqlKey = key;
@@ -597,155 +569,133 @@ export default class DbExplorer extends View {
       this.sql.error = null;
       this.sql.info = "";
     }
-    if (!table && this.tab !== "sql" && this.tab !== "diagram") this.tab = "sql";
-    if (this.tab === "diagram") this.diagram.load(conn, db, runSql, cx);
+    if (!this.tabsOf().some(([id]) => id === this.tab)) this.tab = this.tabsOf()[0][0];
+    if (this.tab === "diagram") this.diagram.load(conn, db, readSql, cx);
+    if (this.tab === "info") this.info.load(cx);
     cx.notify();
   }
 
-  openTable({ connId, db, table }, cx, { reveal = true } = {}) {
+  openTable({ connId, db, table }, cx, { reveal = true, tab = null } = {}) {
     const conn = this.conn(connId);
     if (!conn) return;
+    const from = this.tab;
     this.selectContext(conn, db, table, cx);
     // In the diagram, a table picked in the list stays in the diagram, moved to the middle of the canvas.
-    if (this.tab === "diagram" && table.kind === "table") {
+    if (tab) this.tab = tab;
+    else if (from === "diagram" && table.kind === "table") {
       this.diagram.pinMode();
       if (reveal) this.diagram.reveal = L.tableId(conn.engine, table.schema, table.name);
-    } else if (this.tab === "sql" || this.tab === "diagram") this.tab = "data";
-    this.searchInput.set_value("");
-    this.data.search = "";
-    this.loadStructure(cx);
+    } else if (["sql", "diagram"].includes(from)) this.tab = this.tabsOf()[0][0];
+    if (tab === "info") this.info.load(cx);
+    if (tab === "diagram") { this.diagram.reveal = L.tableId(conn.engine, table.schema, table.name); this.diagram.load(conn, db, readSql, cx); }
+    if (hasRows(table)) { this.structure.open(cx); this.rows.open(cx); }
+    if (table.kind !== "table") this.object.open(cx);
+    cx.notify();
   }
 
-  loadStructure(cx) {
-    const { connId, db, table } = this.sel;
-    const conn = this.conn(connId);
-    const load = ++this.loads.struct;
-    Object.assign(this.struct, { loading: true, error: null });
-    this.data.grid = emptyGrid();
-    cx.notify();
-    cx.spawn(async (cx) => {
-      try {
-        const [cols, idx, fks] = await Promise.all([
-          runSql(conn, db, L.columnsSql(conn.engine, db, table)),
-          runSql(conn, db, L.indexesSql(conn.engine, db, table)),
-          runSql(conn, db, L.foreignKeysSql(conn.engine, db, table)),
-        ]);
-        if (load !== this.loads.struct) return;
-        this.struct.columns = L.parseColumns(conn.engine, cols);
-        this.struct.indexes = L.parseIndexes(conn.engine, idx);
-        this.struct.fks = L.parseForeignKeys(conn.engine, fks);
-        this.loadRows(cx);
-      } catch (e) {
-        if (load !== this.loads.struct) return;
-        this.struct.error = messageOf(e);
-        this.struct.columns = [];
-      }
-      this.struct.loading = false;
-      cx.notify();
-    });
+  /** Reads the open object again. Changes that are not saved stay. */
+  reload(cx) {
+    const table = this.sel?.table;
+    if (hasRows(table)) this.structure.load(cx); // and then the rows
+    if (table && table.kind !== "table") this.object.open(cx);
   }
 
-  loadRows(cx) {
-    if (!this.sel?.table) return;
-    const { connId, db, table } = this.sel;
-    const conn = this.conn(connId);
-    const load = ++this.loads.data;
-    Object.assign(this.data, { loading: true, error: null });
-    cx.notify();
-    cx.spawn(async (cx) => {
-      try {
-        const out = await runSql(conn, db, L.rowsSql(conn.engine, table, this.struct.columns, this.data.search));
-        if (load !== this.loads.data) return;
-        const r = L.parseOutput(conn.engine, out);
-        this.data.grid = makeGrid(r.header.length ? r.header : this.struct.columns.map((c) => c.name), r.rows);
-      } catch (e) {
-        if (load !== this.loads.data) return;
-        this.data.error = messageOf(e);
-        this.data.grid = makeGrid(this.struct.columns.map((c) => c.name), []);
-      }
-      this.data.loading = false;
-      cx.notify();
-    });
+  /** After a change to what is in a database: the list and the diagram are read again. */
+  changed(conn, db, cx, then = null) {
+    this.diagram.invalidate(`${conn.id}/${db}`);
+    if (this.open[conn.id]) this.loadItems(conn, db, cx, then); else then?.(cx);
+    if (this.tab === "diagram") this.diagram.load(conn, db, readSql, cx);
   }
+
+  /** The open object is gone: show the database instead. */
+  closeObject(cx) { const { connId, db } = this.sel; this.selectContext(this.conn(connId), db, null, cx); }
 
   runQuery(cx) {
     if (!this.sel || this.sql.loading) return;
     const conn = this.conn(this.sel.connId);
     const text = this.editor.value();
     const range = this.editor.selected_range();
-    const picked = range && range.end > range.start ? text.slice(range.start, range.end).trim() : L.statementAt(text, range?.start ?? text.length);
+    const picked = range && range.end > range.start ? text.slice(range.start, range.end).trim() : L.statementAt(text, range?.start ?? text.length, conn.engine);
     const statement = picked.replace(/;\s*$/, "");
     if (!statement.trim() || !L.splitStatements(statement).length) { this.sql.error = "Write a statement first."; cx.notify(); return; }
-    const reads = L.isReadOnly(statement);
-    if (!reads && !this.sql.allowWrites) {
-      this.sql.error = "This statement can change the database. Switch on \"Allow changes\" to run it.";
-      this.sql.grid = emptyGrid();
-      this.sql.info = "";
-      cx.notify();
+    const db = this.sel.db;
+    const effects = effectsOf(statement, conn.engine);
+    const reads = L.isReadOnly(statement, conn.engine) && !effects.writes;
+    const load = ++this.loads.sql;
+    const started = Date.now();
+    const show = (out) => {
+      const ms = Date.now() - started;
+      const r = L.parseOutput(conn.engine, out);
+      const word = !r.rows.length && r.header.length === 1 && /^[A-Z][A-Z ]*\d*( \d+)*$/.test(r.header[0]);
+      if (word || (!r.header.length && !r.rows.length)) {
+        this.sql.grid = emptyGrid();
+        this.sql.info = `${word ? r.header[0] : reads ? "No rows" : "Done"} · ${ms} ms`;
+      } else {
+        this.sql.grid = makeGrid(r.header, r.rows.slice(0, L.RESULT_LIMIT));
+        const capped = reads && r.rows.length >= L.RESULT_LIMIT ? ` (limit ${L.RESULT_LIMIT})` : "";
+        this.sql.info = `${r.rows.length} row${r.rows.length === 1 ? "" : "s"}${capped} · ${ms} ms`;
+      }
+    };
+    const fail = (e) => { this.sql.error = messageOf(e); this.sql.grid = emptyGrid(); this.sql.info = ""; };
+    if (!reads) {
+      const danger = effects.drops || effects.empties;
+      this.guard.run({
+        conn, db, check: false, action: { type: "sql", sql: statement },
+        scripts: [conn.engine === "mysql" ? L.runnable("mysql", statement) === statement ? `${statement};\nSELECT ROW_COUNT() AS affected_rows` : L.runnable("mysql", statement) : statement],
+        review: {
+          title: "Run this on the database?", confirm: "Run", danger, atomic: conn.engine === "pg",
+          lines: statement.split("\n").map((text) => ({ text, tone: danger ? "drop" : "plain" })),
+          warnings: danger ? [{ tone: "danger", title: effects.drops ? "This removes something from the database" : "This deletes all rows of a table", text: "This can't be undone." }] : [],
+        },
+        started: () => Object.assign(this.sql, { loading: true, error: null, info: "" }),
+        done: (outs, cx) => { this.sql.loading = false; if (load === this.loads.sql) show(outs[0]); this.changed(conn, db, cx); if (this.sel?.table) this.reload(cx); },
+        failed: (o) => { this.sql.loading = false; if (load === this.loads.sql) fail(o.state === "nothing" ? o.text : `${o.title}. ${o.text}`); },
+      }, cx);
       return;
     }
-    let sql = statement;
-    if (!reads && conn.engine === "mysql") sql = `${statement};\nSELECT ROW_COUNT() AS affected_rows`;
-    const load = ++this.loads.sql;
     Object.assign(this.sql, { loading: true, error: null, info: "" });
     cx.notify();
-    const started = Date.now();
     cx.spawn(async (cx) => {
       try {
-        const out = await runSql(conn, this.sel.db, sql, { readOnly: !this.sql.allowWrites, limitRows: reads });
-        if (load !== this.loads.sql) return;
-        const ms = Date.now() - started;
-        const r = L.parseOutput(conn.engine, out);
-        const tag = !r.rows.length && r.header.length === 1 && /^[A-Z][A-Z ]*\d*( \d+)*$/.test(r.header[0]);
-        if (tag || (!r.header.length && !r.rows.length)) {
-          this.sql.grid = emptyGrid();
-          this.sql.info = `${tag ? r.header[0] : reads ? "No rows" : "Done"} · ${ms} ms`;
-        } else {
-          const shown = r.rows.slice(0, L.RESULT_LIMIT);
-          this.sql.grid = makeGrid(r.header, shown);
-          const capped = reads && r.rows.length >= L.RESULT_LIMIT ? ` (limit ${L.RESULT_LIMIT})` : "";
-          this.sql.info = `${r.rows.length} row${r.rows.length === 1 ? "" : "s"}${capped} · ${ms} ms`;
-        }
-        if (!reads) this.refreshTablesQuietly(conn, cx);
+        const out = await readSql(conn, db, statement, { limitRows: true });
+        if (load === this.loads.sql) show(out);
       } catch (e) {
-        if (load !== this.loads.sql) return;
-        this.sql.error = messageOf(e);
-        this.sql.grid = emptyGrid();
+        if (load === this.loads.sql) fail(e);
       }
-      this.sql.loading = false;
+      if (load === this.loads.sql) this.sql.loading = false;
       cx.notify();
     });
   }
 
-  refreshTablesQuietly(conn, cx) {
-    const ds = this.open[conn.id]?.dbs?.[this.sel.db];
-    if (ds?.tables) this.loadTables(conn, this.sel.db, cx);
-    // A statement can add or change tables: the diagram reads them again when it shows next.
-    this.diagram.invalidate(`${conn.id}/${this.sel.db}`);
+  /** Puts SQL at the end of the SQL tab's text, with the cursor in it. */
+  openSql(conn, db, text, cx) {
+    if (this.sel?.connId !== conn.id || this.sel.db !== db) this.selectContext(conn, db, null, cx);
+    const before = this.editor.value().replace(/\s*$/, "");
+    const all = `${before ? `${before}\n\n` : ""}${text.replace(/\s*$/, "")}\n`;
+    this.editor.set_value(all);
+    this.editor.set_selected_range({ start: all.length - 2, end: all.length - 2 });
+    if (this.sqlKey) store.set(this.sqlKey, all);
+    this.showTab("sql", cx);
+    this.editor.focus();
   }
 
   queryTable(cx) {
-    const conn = this.conn(this.sel.connId);
+    const conn = this.here();
     const t = this.sel.table;
-    const name = conn.engine === "mysql" ? L.ident("mysql", t.name) : `${L.ident("pg", t.schema)}.${L.ident("pg", t.name)}`;
-    const text = `${this.editor.value().replace(/\s*$/, "")}\n\nSELECT * FROM ${name} LIMIT 100;\n`;
-    this.editor.set_value(text);
-    this.editor.set_selected_range({ start: text.length - 2, end: text.length - 2 });
-    if (this.sqlKey) store.set(this.sqlKey, text);
-    this.tab = "sql";
-    this.editor.focus();
-    cx.notify();
+    const name = conn.engine === "pg" ? `${L.ident("pg", t.schema)}.${L.ident("pg", t.name)}` : L.ident(conn.engine, t.name);
+    this.openSql(conn, this.sel.db, `SELECT * FROM ${name} LIMIT 100;`, cx);
   }
 
   showTab(id, cx) {
+    if (this.tab === "data" && id !== "data") this.rows.leave(cx);
     this.tab = id;
-    if (id === "diagram" && this.sel) this.diagram.load(this.conn(this.sel.connId), this.sel.db, runSql, cx);
+    if (id === "info") this.info.load(cx);
+    if (id === "diagram" && this.sel) this.diagram.load(this.conn(this.sel.connId), this.sel.db, readSql, cx);
     cx.notify();
   }
 
   openFromDiagram(tb, cx) {
-    const ds = this.open[this.sel.connId]?.dbs?.[this.sel.db];
-    const table = ds?.tables?.find((x) => x.name === tb.name && (x.schema || "") === (tb.schema || "")) ?? { name: tb.name, schema: tb.schema, kind: "table", estRows: null, bytes: null };
+    const table = this.find(this.here(), this.sel.db, { name: tb.name, schema: tb.schema || "" }) ?? { name: tb.name, schema: tb.schema, kind: "table", estRows: null, bytes: null };
     const keep = this.tab;
     this.openTable({ connId: this.sel.connId, db: this.sel.db, table }, cx, { reveal: false });
     if (keep === "diagram") this.tab = "diagram";
@@ -765,13 +715,20 @@ export default class DbExplorer extends View {
   }
 
   onKey(e, cx) {
-    if (this.diagramSpace(e, true, cx)) return;
     const k = e.keystroke;
+    const done = () => { cx.stop_propagation(); cx.notify(); };
+    if (this.menu && e.key === "escape") { this.menu = null; done(); return; }
+    if (this.dialog) {
+      if (e.key === "escape") { this.closeDialog(cx); done(); } else if (k === "cmd-enter" && this.dialog.primary) { this.dialog.primary(cx); done(); }
+      return;
+    }
+    if (this.diagramSpace(e, true, cx)) return;
     if ((k === "ctrl-enter" || k === "cmd-enter") && this.tab === "sql") { this.runQuery(cx); cx.stop_propagation(); return; }
+    if (k === "cmd-s" && this.pendingView()) { this.save(cx); done(); return; }
+    if (this.pendingView()?.key?.(e, cx)) { done(); return; }
     if (e.key === "escape") {
       if (this.tab === "diagram" && (this.diagram.closeMenu(cx) || this.diagram.closeHelp(cx) || this.diagram.clearSelection(cx) || this.diagram.exitAround(cx) || this.diagram.exitFull(cx))) { cx.stop_propagation(); return; }
-      const grid = this.activeGrid();
-      if (grid?.selected !== null && grid?.selected !== undefined) { grid.selected = null; cx.stop_propagation(); cx.notify(); }
+      if (this.tab === "sql" && this.sql.grid.selected !== null) { this.sql.grid.selected = null; done(); }
     }
   }
 
@@ -880,6 +837,7 @@ export default class DbExplorer extends View {
   // The typed passwords leave with the tab: memory is dropped, and the private folder goes (it holds a
   // file only for the moment a command starts).
   async close() {
+    this.rows.close();
     for (const conn of this.conns ?? []) delete conn.secret;
     await exec("rm", ["-rf", this.secretDir]).catch(() => {});
   }
@@ -1062,15 +1020,22 @@ export default class DbExplorer extends View {
       .child(div().text_size(11).text_color(t.dim).max_w(560).child("The password is saved in your macOS Keychain. The other details go to a file on this Mac without it. Sessions stay read-only unless you allow changes."));
   }
 
-  activeGrid() { return this.tab === "data" ? this.data.grid : this.tab === "sql" ? this.sql.grid : null; }
-
-  clickTree(key, cx) {
-    const row = this.listIndex.get(key);
+  clickTree(row, cx) {
     if (!row) return;
-    if (["conn", "db", "table"].includes(row.kind) && this.connForm && !this.connForm.busy) { this.form.password.set_value(""); this.connForm = null; }
-    if (row.kind === "conn") this.toggleConn(row.conn, cx);
-    else if (row.kind === "db") this.toggleDb(row.conn, row.db, cx);
-    else if (row.kind === "table") this.openTable({ connId: row.conn.id, db: row.db, table: row.table }, cx);
+    this.menu = null;
+    if (["conn", "db", "object"].includes(row.kind) && this.connForm && !this.connForm.busy) { this.form.password.set_value(""); this.connForm = null; }
+    if (row.kind === "conn") {
+      this.toggleConn(row.conn, cx);
+      // A SQLite file is its own database.
+      if (row.conn.engine === "sqlite") this.selectContext(row.conn, "main", null, cx);
+    } else if (row.kind === "db") this.toggleDb(row.conn, row.db, cx);
+    else if (row.kind === "schema" || row.kind === "group") {
+      if (!this.filter.trim()) {
+        if (row.expanded === row.start) this.folds[row.key] = !row.expanded; else delete this.folds[row.key];
+        store.set("folds", this.folds);
+        cx.notify();
+      }
+    } else if (row.kind === "object") this.openTable({ connId: row.conn.id, db: row.db, table: row.object }, cx);
     else if (row.kind === "start") this.startContainer(row.conn, cx);
     else if (row.kind === "confirm") this.confirmProduction(row.conn, cx);
     else if (row.kind === "signin") this.openSignin(row.conn, cx);
@@ -1084,139 +1049,7 @@ export default class DbExplorer extends View {
 
   // ---------------------------------------------------------------- view parts
 
-  inputBox(id, state, t, width) {
-    const focused = this.typing[id];
-    const box = div().id(`dbx-${id}`).h(28).px(8).flex().items_center().rounded(6).border_1().border_color(focused ? t.accent : t.border).bg(t.background).cursor_text()
-      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-      .child(Input.new(state).h_full().w_full().text_size(12).text_color(t.foreground));
-    return width ? box.w(width).flex_none() : box.flex_1().min_w(0);
-  }
-
-  iconButton(id, label, tooltip, t, onClick, { active = false, danger = false } = {}) {
-    return div().id(id).h(26).px(10).flex_none().flex().items_center().justify_center().rounded(6).text_size(12)
-      .border_1().border_color(active ? (danger ? t.ansi1 : t.accent) : t.border)
-      .bg(active ? (danger ? t.ansi1 : t.accent) : t.background)
-      .text_color(active ? t.accent_foreground : t.foreground)
-      .cursor_pointer().hover((s) => s.bg(active ? (danger ? t.ansi1 : t.accent) : t.hover))
-      .tooltip(tooltip).on_click((_e, cx) => onClick(cx)).child(label);
-  }
-
-  engineBadge(conn, t) {
-    const label = conn.engine === "pg" ? "pg" : conn.engine === "sqlite" ? "sqlite" : /maria/i.test(conn.image) ? "maria" : "mysql";
-    return div().flex_none().px(5).rounded(3).text_size(9).border_1().border_color(t.border).text_color(t.muted).child(label);
-  }
-
-  treeRow(row, t) {
-    const base = h_flex().id(row.key).w_full().h(ROW_H).flex_none().pr(8).gap(6).items_center().rounded(5).text_size(12);
-    const chevron = (open) => div().w(10).flex_none().text_size(10).text_color(t.dim).child(open ? "▾" : "▸");
-    const sel = this.sel;
-    if (row.kind === "section") {
-      return base.pl(8).pt(8).border_t(1).border_color(t.border).rounded(0)
-        .child(div().flex_none().text_size(10.5).font_semibold().text_color(t.muted).child(row.text.toUpperCase()));
-    }
-    if (row.kind === "project") {
-      const color = row.pinned ? t.accent : t.dim;
-      return base.pl(8).pt(4).tooltip(row.pinned ? "The project you work in" : "")
-        .child(div().flex_none().text_size(10).font_semibold().text_color(color).child(row.project.toUpperCase()))
-        .child(div().flex_1().min_w(0).truncate().text_size(10).text_color(color).child(L.shortFolder(row.folder)))
-        .when(Boolean(row.pinned), (e) => e.child(div().flex_none().px(5).rounded(3).text_size(9).border_1().border_color(t.accent).text_color(t.accent).child("this project")));
-    }
-    if (row.kind === "note" || row.kind === "start" || row.kind === "confirm" || row.kind === "signin" || row.kind === "forget") {
-      const color = row.kind === "start" || row.tone === "accent" ? t.accent : row.kind === "confirm" ? t.ansi1 : row.tone === "error" ? t.ansi1 : t.dim;
-      return base.pl(14 + row.depth * 14).text_size(11).text_color(color).tooltip(row.text)
-        .when(row.kind === "start" || row.kind === "confirm" || row.kind === "signin" || row.kind === "forget", (e) => e.cursor_pointer().hover((s) => s.bg(t.hover)))
-        .child(div().min_w(0).truncate().child(row.text));
-    }
-    if (row.kind === "conn") {
-      const c = row.conn;
-      return base.pl(8).cursor_pointer().hover((s) => s.bg(t.hover))
-        .when(Boolean(row.pinned), (e) => e.pl(6).border_l(2).border_color(t.accent).rounded_l(0))
-        .when(sel?.connId === c.id && !sel?.db, (e) => e.bg(t.selected))
-        .child(chevron(row.expanded))
-        .child(div().w(7).h(7).flex_none().rounded(4).bg(c.running ? t.done : t.dim))
-        .tooltip(c.saved ? `${c.image} · saved connection, read-only until you allow changes${c.production ? " · looks like production" : ""}` : c.engine === "sqlite" ? `${c.image} · SQLite file, read-only until you allow changes`
-          : `${c.image} · reads as ${L.signedInAs(c)}${c.auth.read ? `, changes as ${c.auth.user}` : ""}${c.production ? " · looks like production" : ""}`)
-        .child(div().flex_1().min_w(0).truncate().font_semibold().text_color(c.running ? t.foreground : t.muted).child(c.name ?? c.id))
-        .when(Boolean(c.production), (e) => e.child(div().flex_none().px(5).rounded(3).text_size(9).bg(t.ansi1).text_color(t.accent_foreground).child("prod")))
-        .child(this.engineBadge(c, t));
-    }
-    if (row.kind === "db") {
-      const active = sel?.connId === row.conn.id && sel?.db === row.db && !sel?.table;
-      return base.pl(22).cursor_pointer().hover((s) => s.bg(t.hover)).when(active, (e) => e.bg(t.selected))
-        .child(chevron(row.expanded))
-        .child(div().flex_1().min_w(0).truncate().text_color(row.system ? t.muted : t.foreground).child(row.db))
-        .when(row.count !== null, (e) => e.child(div().flex_none().text_size(10).text_color(t.dim).child(String(row.count))));
-    }
-    const tb = row.table;
-    const active = sel?.connId === row.conn.id && sel?.db === row.db && sel?.table?.name === tb.name && sel?.table?.schema === tb.schema;
-    return base.pl(44).cursor_pointer().hover((s) => s.bg(t.hover)).when(active, (e) => e.bg(t.selected))
-      .child(div().flex_1().min_w(0).truncate().child(L.tableLabel(row.conn.engine, tb)))
-      .when(tb.kind !== "table", (e) => e.child(div().flex_none().text_size(9).text_color(t.dim).child(tb.kind)))
-      .when(Boolean(tb.partitions), (e) => e.child(div().flex_none().text_size(9).text_color(t.dim).tooltip(`${tb.partitions} partitions, shown as one table`).child(`${tb.partitions} parts`)))
-      .when(tb.estRows !== null && tb.kind === "table" && !tb.partitions, (e) => e.child(div().flex_none().text_size(10).text_color(t.dim).child(L.formatCount(tb.estRows))));
-  }
-
-  sidebar(t, spinning) {
-    const rows = L.treeRows(this.conns, this.open, this.filter, this.showSystem, { pinned: this.scope?.project ?? null });
-    // A stopped container gets a row that starts it.
-    const withStart = [];
-    for (const row of rows) {
-      withStart.push(row);
-      if (row.kind === "conn" && row.expanded && row.conn.running && row.conn.engine !== "sqlite" && !(row.conn.production && !row.conn.confirmed)) {
-        const cs = this.open[row.conn.id];
-        const refused = cs?.error && L.isAuthError(cs.error);
-        withStart.push({
-          kind: "signin", key: `g/${row.conn.id}`, depth: 1, conn: row.conn, tone: refused ? "error" : row.conn.auth.manual ? "accent" : "dim",
-          text: row.conn.saved ? (refused ? "Sign-in refused. Click to edit the connection." : `${row.conn.image}. Click to edit.`) : refused ? "Sign-in refused. Click to enter user and password." : row.conn.auth.manual ? `Signed in as ${row.conn.auth.user}${row.conn.remembered ? " (remembered)" : ""}. Click to change.` : "Sign in as another user…",
-        });
-      }
-      if (row.kind === "conn" && row.expanded && row.conn.engine === "sqlite" && this.droppedSqlite?.includes(row.conn.path)) {
-        withStart.push({ kind: "forget", key: `f/${row.conn.id}`, depth: 1, conn: row.conn, text: "Dropped on the sidebar. Click to remove it from the list." });
-      }
-      if (row.kind === "conn" && row.expanded && row.conn.production && !row.conn.confirmed) {
-        withStart.push({ kind: "confirm", key: `p/${row.conn.id}`, depth: 1, text: "Looks like production. Click to connect (read-only).", conn: row.conn });
-        continue;
-      }
-      if (row.kind === "conn" && row.expanded && !row.conn.running) {
-        const cs = this.open[row.conn.id];
-        withStart.push(cs?.loading
-          ? { kind: "note", key: `s/${row.conn.id}`, depth: 1, text: "Starting…" }
-          : { kind: "start", key: `s/${row.conn.id}`, depth: 1, text: `Stopped. Click to start it (docker start).`, conn: row.conn });
-      }
-    }
-    this.listIndex = new Map(withStart.map((r) => [r.key, r]));
-    const icon = svg("mods/workdeck-db-explorer/refresh.svg").size(14).flex_none().text_color(t.muted);
-    return v_flex().w(SIDEBAR_W).flex_none().h_full().min_h(0).bg(t.chrome).border_r(1).border_color(t.border)
-      .on_drop((event, cx) => this.dropSqlite(event.paths, cx))
-      .when(!this.inBar(), (e) => e.child(h_flex().h(42).flex_none().px(12).gap(8).items_center().border_b(1).border_color(t.border)
-        .child(div().font_semibold().child("DB Explorer"))
-        .child(div().text_size(11).text_color(t.dim).tooltip("Containers that run, of all database containers")
-          .child(`${this.conns.filter((c) => c.running && !c.saved && c.engine !== "sqlite").length}/${this.conns.filter((c) => !c.saved && c.engine !== "sqlite").length} running`))
-        .child(div().flex_1())
-        .child(div().id("dbx-system").h(22).px(6).flex().items_center().rounded(5).text_size(10).cursor_pointer()
-          .text_color(this.showSystem ? t.foreground : t.dim).hover((s) => s.bg(t.hover))
-          .tooltip(this.showSystem ? "Hide system databases" : "Show system databases")
-          .on_click((_e, cx) => { this.showSystem = !this.showSystem; store.set("showSystem", this.showSystem); cx.notify(); })
-          .child("sys"))
-        .child(div().id("dbx-add").w(24).h(24).flex_none().flex().items_center().justify_center().rounded(6).cursor_pointer().text_size(16).text_color(t.muted)
-          .hover((s) => s.bg(t.hover)).tooltip("Add connection").on_click((_e, cx) => this.openConn(null, cx)).child("+"))
-        .child(div().id("dbx-refresh").w(24).h(24).flex_none().flex().items_center().justify_center().rounded(6).cursor_pointer()
-          .hover((s) => s.bg(t.hover)).tooltip("Load again").on_click((_e, cx) => this.refresh(cx))
-          .child(spinning ? icon.spin(900) : icon))))
-      .when(Boolean(this.target?.remote), (e) => e.child(this.targetBanner(t)))
-      .when(Boolean(this.update), (e) => e.child(this.updateBanner(t)))
-      .when(Boolean(this.scope?.none) && !this.scope?.hidden, (e) => e.child(this.scopeBanner(t)))
-      .child(h_flex().flex_none().px(8).py(6).border_b(1).border_color(t.border).child(this.inputBox("filter", this.filterInput, t)))
-      .when(Boolean(this.connsError), (e) => e.child(div().flex_none().p(12).text_size(11).text_color(t.ansi1).child(this.connsError)))
-      .when(Boolean(this.savedError), (e) => e.child(div().flex_none().px(12).py(6).text_size(11).text_color(t.ansi1).child(this.savedError)))
-      .when(Boolean(this.sqliteError), (e) => e.child(div().flex_none().px(12).py(6).text_size(11).text_color(t.ansi1).child(this.sqliteError)))
-      .when(!this.connsError && this.discovering && !this.conns.length, (e) => e.child(div().flex_none().p(12).text_size(11).text_color(t.dim).child("Looking for database containers and SQLite files…")))
-      .child(div().flex_1().min_h(0).relative().px(6).py(4)
-        .child(v_virtual_list("dbx-tree", withStart.length, ROW_H, (i) => withStart[i]?.key ?? String(i),
-          (range) => withStart.slice(range.start, range.end).map((row) => this.treeRow(row, t))).size_full()
-          .on_item_click((key, cx) => this.clickTree(key, cx)))
-        .child(Scrollbar.vertical("dbx-tree").absolute().inset_0()));
-  }
+  inputBox(id, state, t, width) { return inputBox(t, id, state, { width, focused: this.typing[id] }); }
 
   // No database container belongs to the project you work in: say so, once, so the full list is no surprise.
   scopeBanner(t) {
@@ -1290,127 +1123,19 @@ export default class DbExplorer extends View {
       .child(h_flex().gap(6).child(tg.allowed ? link("dbx-forget", "Forget", (cx) => this.forgetTarget(cx)) : link("dbx-allow", "Allow this connection", (cx) => this.allowTarget(cx))));
   }
 
-  // The result grid scrolls itself on both axes: a list that scrolls inside a sideways scroll area
-  // takes the sideways wheel for itself. It draws only the rows and columns in view.
   grid(id, grid, t, emptyText) {
-    const mono = settings().font_family ?? "JetBrains Mono";
-    if (!grid.header.length) return v_flex().flex_1().min_h(0).items_center().justify_center().text_color(t.dim).text_size(12).child(emptyText);
-    const zoom = settings().zoom || 1;
-    const rows = grid.rows;
-    const widths = grid.widths;
-    const content = { w: widths.reduce((a, b) => a + b, 0), h: rows.length * GRID_ROW_H };
-    const area = grid.area ?? { w: 800, h: 400 }; // the grid, in script px, from its last layout
-    const wide = content.w > area.w - NUM_W;
-    const view = { w: Math.max(0, area.w - NUM_W), h: Math.max(0, area.h - GRID_HEAD_H - (wide ? BAR_W : 0)) };
-    const tall = content.h > view.h;
-    grid.sx = L.clampScroll(grid.sx ?? 0, content.w, view.w);
-    grid.sy = L.clampScroll(grid.sy ?? 0, content.h, view.h);
-    const rowRange = L.visibleRange(grid.sy, view.h, GRID_ROW_H, rows.length);
-    const colRange = L.visibleRange(grid.sx, view.w, widths, widths.length);
-    let left = 0;
-    for (let i = 0; i < colRange.first; i++) left += widths[i];
-    const cols = [];
-    for (let i = colRange.first; i < colRange.end; i++) cols.push(i);
-    const scrollTo = (sx, sy, cx) => {
-      const x = L.clampScroll(sx, content.w, view.w);
-      const y = L.clampScroll(sy, content.h, view.h);
-      if (x === grid.sx && y === grid.sy) return false;
-      grid.sx = x;
-      grid.sy = y;
-      cx.notify();
-      return true;
-    };
-    // The cells of one line, moved sideways by the scroll; the # column stays.
-    const line = (cells) => div().flex_1().min_w(0).h_full().relative().overflow_hidden()
-      .child(h_flex().absolute().top(0).h_full().left(left - grid.sx).children(cells));
-    const header = h_flex().h(GRID_HEAD_H).flex_none().bg(t.raised).border_b(1).border_color(t.border)
-      .child(div().w(NUM_W).flex_none().h_full().flex().items_center().justify_end().pr(8).text_color(t.dim).child("#"))
-      .child(line(cols.map((i) => div().w(widths[i]).flex_none().h_full().flex().items_center().px(8)
-        .font_semibold().text_color(t.muted).child(div().truncate().child(grid.header[i])))));
-    const body = [];
-    for (let r = rowRange.first; r < rowRange.end; r++) {
-      const row = rows[r];
-      const picked = grid.selected === r;
-      body.push(h_flex().id(`${id}-${r}`).absolute().left(0).right(0).top(r * GRID_ROW_H - grid.sy).h(GRID_ROW_H)
-        .border_b(1).border_color(t.border).cursor_pointer()
-        .bg(picked ? t.selected : r % 2 ? t.surface : t.background).hover((s) => s.bg(picked ? t.selected : t.hover))
-        .on_click((_e, cx) => { if (grid.bar?.moved) return; grid.selected = grid.selected === r ? null : r; cx.notify(); })
-        .child(div().w(NUM_W).flex_none().h_full().flex().items_center().justify_end().pr(8).text_color(t.dim).child(String(r + 1)))
-        .child(line(cols.map((i) => {
-          const text = L.cellText(row[i]);
-          return div().w(widths[i] ?? 100).flex_none().h_full().flex().items_center().px(8)
-            .child(div().truncate().text_color(text === null ? t.dim : t.foreground).child(text ?? "NULL"));
-        }))));
-    }
-    // A scroll bar that always shows when the content does not fit. Drag the thumb, or click the track.
-    const bar = (axis) => {
-      const x = axis === "x";
-      const track = x ? view.w : view.h;
-      const th = L.thumbOf(x ? grid.sx : grid.sy, x ? content.w : content.h, track, track);
-      const dragging = grid.bar?.axis === axis;
-      const thumb = div().id(`${id}-thumb-${axis}`).absolute().rounded(4).bg(dragging ? t.muted : t.dim).hover((s) => s.bg(t.muted))
-        .when(x, (e) => e.left(th.start).w(th.size).top(2).bottom(2))
-        .when(!x, (e) => e.top(th.start).h(th.size).left(2).right(2))
-        .on_mouse_down("left", (e, cx) => {
-          grid.bar = { axis, at: x ? e.position.x / zoom : e.position.y / zoom, from: x ? grid.sx : grid.sy, scale: (x ? content.w - view.w : content.h - view.h) / Math.max(1, track - th.size), moved: false };
-          cx.stop_propagation();
-          cx.notify();
-        });
-      return div().id(`${id}-bar-${axis}`).absolute().bg(t.surface)
-        .when(x, (e) => e.left(NUM_W).right(0).bottom(0).h(BAR_W).border_t(1).border_color(t.border))
-        .when(!x, (e) => e.right(0).top(GRID_HEAD_H).w(BAR_W).bottom(wide ? BAR_W : 0).border_l(1).border_color(t.border))
-        .on_mouse_down("left", (e, cx) => {
-          // A click beside the thumb moves one view.
-          if (!e.local_position) return;
-          const at = (x ? e.local_position.x : e.local_position.y) / zoom;
-          const page = (x ? view.w : view.h) * 0.9;
-          const before = at < th.start;
-          if (x) scrollTo(grid.sx + (before ? -page : page), grid.sy, cx);
-          else scrollTo(grid.sx, grid.sy + (before ? -page : page), cx);
-          cx.stop_propagation();
-        })
-        .child(thumb);
-    };
-    const table = div().id(`${id}-area`).flex_1().min_w(0).h_full().min_h(0).relative().overflow_hidden().font_family(mono).text_size(11)
-      .on_size_change((size, cx) => {
-        const next = { w: size.width / zoom, h: size.height / zoom };
-        if (grid.area && Math.abs(grid.area.w - next.w) < 0.5 && Math.abs(grid.area.h - next.h) < 0.5) return;
-        grid.area = next;
-        cx.notify();
-      })
-      .on_scroll_wheel((e, cx) => {
-        let dx = e.delta?.x ?? 0;
-        let dy = e.delta?.y ?? 0;
-        if (e.modifiers?.shift && !dx) { dx = dy; dy = 0; }
-        scrollTo(grid.sx - dx, grid.sy - dy, cx);
-        cx.stop_propagation();
-      })
-      .on_mouse_move((e, cx) => {
-        const b = grid.bar;
-        if (!b) return;
-        if (e.pressed_button !== "left") { grid.bar = null; cx.notify(); return; }
-        const at = b.axis === "x" ? e.position.x / zoom : e.position.y / zoom;
-        const to = b.from + (at - b.at) * b.scale;
-        b.moved = true;
-        if (b.axis === "x") scrollTo(to, grid.sy, cx);
-        else scrollTo(grid.sx, to, cx);
-      })
-      .on_mouse_up("left", (_e, cx) => { if (grid.bar) { grid.bar = null; cx.notify(); } })
-      .child(v_flex().size_full()
-        .child(header)
-        .child(div().flex_1().min_h(0).relative().overflow_hidden().children(body)))
-      .when(wide, (e) => e.child(bar("x")))
-      .when(tall, (e) => e.child(bar("y")));
-    return h_flex().flex_1().min_h(0).min_w(0).child(table).when(grid.selected !== null && rows[grid.selected], (e) => e.child(this.inspector(grid, t)));
+    const pick = (r, _i, _e, cx) => { grid.selected = grid.selected === r ? null : r; this.handle.focus(); cx.notify(); };
+    return h_flex().flex_1().min_h(0).min_w(0).child(drawGrid(t, id, grid, { empty: emptyText, onCell: pick }))
+      .when(grid.selected !== null && Boolean(grid.rows[grid.selected]), (e) => e.child(this.inspector(grid, t)));
   }
 
   inspector(grid, t) {
     const row = grid.rows[grid.selected];
-    return v_flex().id("dbx-inspector").w(INSPECTOR_W).flex_none().h_full().min_h(0).border_l(1).border_color(t.border).bg(t.surface)
+    return v_flex().id("dbx-inspector").w(320).flex_none().h_full().min_h(0).border_l(1).border_color(t.border).bg(t.surface)
       .child(h_flex().h(32).flex_none().px(10).gap(6).items_center().border_b(1).border_color(t.border)
         .child(div().font_semibold().text_size(12).child(`Row ${grid.selected + 1}`))
         .child(div().flex_1())
-        .child(this.iconButton("dbx-copy-row", "Copy row", "Copy as tab-separated values", t, (cx) => this.copy(row.map((v) => v ?? "NULL").join("\t"), cx)))
+        .child(button(t, "dbx-copy-row", "Copy row", (cx) => this.copy(row.map((v) => v ?? "NULL").join("\t"), cx), { tooltip: "Copy as tab-separated values" }))
         .child(div().id("dbx-close-inspector").w(22).h(22).flex().items_center().justify_center().rounded(5).cursor_pointer()
           .hover((s) => s.bg(t.hover)).tooltip("Close (Esc)").on_click((_e, cx) => { grid.selected = null; cx.notify(); }).child("×")))
       .child(v_flex().id("dbx-inspector-body").flex_1().min_h(0).overflow_y_scrollbar().p(8).gap(6)
@@ -1419,117 +1144,56 @@ export default class DbExplorer extends View {
           return v_flex().id(`dbx-field-${i}`).gap(2).p(6).rounded(5).cursor_pointer().hover((s) => s.bg(t.hover))
             .tooltip("Click to copy").on_click((_e, cx) => this.copy(value, cx))
             .child(div().text_size(10).text_color(t.dim).child(name))
-            .child(div().text_size(12).font_family(settings().font_family ?? "JetBrains Mono")
+            .child(div().text_size(12).font_family(mono())
               .text_color(value === null ? t.dim : t.foreground).child(value === null ? "NULL" : value.length > 2000 ? `${value.slice(0, 2000)}…` : value || " "));
         })));
   }
 
   tabs(t) {
-    const tab = (id, label, enabled) => div().id(`dbx-tab-${id}`).h_full().px(12).flex().items_center().text_size(12)
-      .border_b(2).border_color(this.tab === id ? t.accent : t.chrome)
-      .text_color(!enabled ? t.dim : this.tab === id ? t.foreground : t.muted)
-      .when(this.tab === id, (e) => e.font_semibold())
-      .when(enabled, (e) => e.cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => this.showTab(id, cx)))
-      .when(!enabled, (e) => e.tooltip("Pick a table first"))
-      .child(label);
-    const hasTable = Boolean(this.sel?.table);
     return h_flex().h(34).flex_none().px(6).items_center().bg(t.chrome).border_b(1).border_color(t.border)
-      .child(tab("data", "Data", hasTable))
-      .child(tab("structure", "Structure", hasTable))
-      .child(tab("sql", "SQL", true))
-      .child(tab("diagram", "Diagram", true));
+      .children(this.tabsOf().map(([id, label]) => div().id(`dbx-tab-${id}`).h_full().px(12).flex().items_center().text_size(12)
+        .border_b(2).border_color(this.tab === id ? t.accent : t.chrome).text_color(this.tab === id ? t.foreground : t.muted)
+        .when(this.tab === id, (e) => e.font_semibold())
+        .cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => this.showTab(id, cx)).child(label)));
   }
 
+  /** The title line, only in a layout whose top bar does not draw it. */
   header(t) {
-    const conn = this.conn(this.sel.connId);
+    const conn = this.here();
     const tb = this.sel.table;
+    const env = this.guard.env(conn), on = this.guard.editing(conn), left = this.guard.left(conn);
     const parts = [conn.project, conn.name ?? conn.id, conn.engine === "sqlite" ? null : this.sel.db].filter(Boolean);
-    return h_flex().h(42).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border)
+    return h_flex().h(42).flex_none().px(14).gap(8).items_center().border_b(1).border_color(on && env.key === "production" ? t.ansi1 : t.border)
       .child(div().flex_none().text_color(t.dim).text_size(12).child(parts.join("  ›  ")))
-      .when(Boolean(tb), (e) => e.child(div().text_color(t.dim).child("›")).child(div().min_w(0).truncate().font_semibold().child(L.tableLabel(conn.engine, tb))))
+      .when(Boolean(tb), (e) => e.child(kindIcon(t, tb.kind)).child(div().min_w(0).truncate().font_semibold().child(L.tableLabel(conn.engine, tb))))
+      .child(tag(env.short, this.guard.envColor(t, conn)))
       .child(div().flex_1())
-      .when(Boolean(tb), (e) => e.child(div().flex_none().text_size(11).text_color(t.dim)
-        .child([tb.partitions ? `${tb.partitions} partitions` : "", tb.estRows != null ? `≈ ${L.formatCount(tb.estRows)} rows` : "", tb.bytes ? L.formatBytes(tb.bytes) : ""].filter(Boolean).join(" · "))));
-  }
-
-  dataView(t) {
-    const d = this.data;
-    const n = d.grid.rows.length;
-    const label = d.loading || this.struct.loading ? "Loading…" : d.error ? "" : n === 0 ? (d.search ? "no matches" : "no rows")
-      : n >= L.ROW_LIMIT ? `first ${L.ROW_LIMIT} ${d.search ? "matches" : "rows"}` : `${n} ${d.search ? "match" : "row"}${n === 1 ? "" : d.search ? "es" : "s"}`;
-    return v_flex().flex_1().min_h(0)
-      .child(h_flex().h(42).flex_none().px(10).gap(10).items_center().border_b(1).border_color(t.border)
-        .child(this.inputBox("search", this.searchInput, t, 320))
-        .child(div().flex_none().text_size(11).text_color(t.muted).child(label))
-        .child(div().flex_1())
-        .child(this.iconButton("dbx-to-sql", "Query in SQL", "Open a SELECT for this table in the SQL tab", t, (cx) => this.queryTable(cx))))
-      .when(Boolean(d.error || this.struct.error), (e) => e.child(this.errorBar(d.error || this.struct.error, t)))
-      .child(this.grid("dbx-data", d.grid, t, d.loading || this.struct.loading ? "Loading…" : "No columns"));
+      .child(div().flex_none().text_size(11.5).text_color(on ? this.guard.envColor(t, conn) : t.muted).child(on ? `Editing${left ? `, ${left} min left` : " on"}` : "Read-only"))
+      .child(button(t, "dbx-editing", on ? "Stop" : "Turn on editing", (cx) => this.act("editing", cx)));
   }
 
   errorBar(text, t) {
     return div().flex_none().px(14).py(8).border_b(1).border_color(t.border).text_size(12).text_color(t.ansi1).child(text);
   }
 
-  structureView(t) {
-    const s = this.struct;
-    const mono = settings().font_family ?? "JetBrains Mono";
-    const th = (w, label) => div().w(w).flex_none().px(8).text_size(10).text_color(t.dim).child(label);
-    const td = (w, text, color) => div().w(w).flex_none().px(8).truncate().text_color(color ?? t.foreground).child(text ?? "");
-    const section = (title, count) => h_flex().flex_none().gap(8).items_center().pt(14).pb(6).px(8)
-      .child(div().font_semibold().text_size(12).child(title)).child(div().text_size(11).text_color(t.dim).child(String(count)));
-    const pill = (text, color) => div().flex_none().px(4).rounded(3).text_size(9).bg(color).text_color(t.accent_foreground).child(text);
-    const conn = this.conn(this.sel.connId);
-    return v_flex().id("dbx-structure").flex_1().min_h(0).overflow_y_scrollbar().px(10).pb(16).text_size(12)
-      .when(Boolean(s.error), (e) => e.child(this.errorBar(s.error, t)))
-      .when(s.loading, (e) => e.child(div().p(12).text_color(t.dim).child("Loading…")))
-      .child(section("Columns", s.columns.length))
-      .child(h_flex().h(22).flex_none().items_center().border_b(1).border_color(t.border)
-        .child(th(240, "NAME")).child(th(200, "TYPE")).child(th(60, "NULL")).child(th(180, "DEFAULT")).child(th(120, "EXTRA")).child(div().flex_1().px(8).text_size(10).text_color(t.dim).child("COMMENT")))
-      .children(s.columns.map((c) => h_flex().min_h(24).py(4).flex_none().items_start().border_b(1).border_color(t.border).font_family(mono).text_size(11)
-        .child(h_flex().w(240).flex_none().px(8).gap(6).items_center().child(div().min_w(0).truncate().child(c.name))
-          .when(c.key === "PRI", (e) => e.child(pill("PK", t.accent)))
-          .when(c.key === "UNI", (e) => e.child(pill("UNI", t.ansi4)))
-          .when(s.fks.some((f) => f.fromColumn === c.name), (e) => e.child(pill("FK", t.ansi5))))
-        .child(td(200, c.type, t.muted)).child(td(60, c.nullable ? "yes" : "no", t.muted))
-        .child(td(180, c.default ?? "", t.dim)).child(td(120, c.extra, t.dim))
-        // The comment wraps, so all of it shows; the row grows for it.
-        .child(div().flex_1().min_w(0).px(8).whitespace_normal().text_color(t.dim).child(c.comment ?? ""))))
-      .child(section("Indexes", s.indexes.length))
-      .children(s.indexes.map((x) => h_flex().h(24).flex_none().items_center().border_b(1).border_color(t.border).font_family(mono).text_size(11)
-        .child(td(340, x.name)).child(td(80, x.kind, t.muted)).child(div().flex_1().min_w(0).px(8).truncate().text_color(t.muted).child(x.columns))))
-      .child(section("Foreign keys", s.fks.length))
-      .children(s.fks.map((f, i) => {
-        const target = this.open[conn.id]?.dbs?.[this.sel.db]?.tables?.find((x) => x.name === f.toTable && (!f.toSchema || x.schema === f.toSchema));
-        return h_flex().id(`dbx-fk-${i}`).h(24).flex_none().items_center().border_b(1).border_color(t.border).font_family(mono).text_size(11)
-          .child(td(240, f.fromColumn)).child(div().w(30).flex_none().text_color(t.dim).child("→"))
-          .child(div().px(8).truncate().text_color(target ? t.accent : t.muted).child(`${f.toSchema && f.toSchema !== "public" ? `${f.toSchema}.` : ""}${f.toTable}.${f.toColumn}`)
-            .when(Boolean(target), (e) => e.cursor_pointer().hover((st) => st.underline()).tooltip("Open this table")
-              .on_click((_e, cx) => this.openTable({ connId: conn.id, db: this.sel.db, table: target }, cx))))
-          .child(div().flex_1().min_w(0).px(8).truncate().text_color(t.dim).child(f.name));
-      }));
-  }
-
   sqlView(t) {
     const q = this.sql;
-    const writes = q.allowWrites;
+    const conn = this.here();
+    const writes = this.guard.editing(conn);
     const height = Math.max(140, Math.min(320, Math.round((this.size?.height ?? 700) * 0.32)));
     return v_flex().flex_1().min_h(0)
       .child(div().h(height).flex_none().border_b(1).border_color(this.typing.editor ? t.accent : t.border)
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .child(Editor.new(this.editor).size_full()))
       .child(h_flex().h(40).flex_none().px(10).gap(8).items_center().border_b(1).border_color(t.border)
-        .child(this.iconButton("dbx-run", q.loading ? "Running…" : "Run  ⌃↵", "Run the selection, or the statement under the cursor", t, (cx) => this.runQuery(cx), { active: true }))
+        .child(button(t, "dbx-run", q.loading ? "Running…" : "Run", (cx) => this.runQuery(cx), { kind: "primary", hint: "⌃↵", tooltip: "Run the selection, or the statement under the cursor" }))
         .child(h_flex().id("dbx-writes").gap(6).items_center().cursor_pointer().px(6).h(26).rounded(6).hover((s) => s.bg(t.hover))
           .tooltip(writes ? "Statements can change the database" : "Only statements that read run")
-          .on_click((_e, cx) => { this.sql.allowWrites = !this.sql.allowWrites; this.sql.error = null; cx.notify(); })
-          .child(div().w(28).h(16).rounded(8).p(2).flex().bg(writes ? t.ansi1 : t.border).when(writes, (e) => e.justify_end())
-            .child(div().w(12).h(12).rounded(6).bg(t.background)))
-          .child(div().text_size(12).text_color(writes ? t.ansi1 : t.muted).child(writes ? "Changes allowed" : "Allow changes")))
+          .on_click((_e, cx) => { this.sql.error = null; this.act("editing", cx); cx.notify(); })
+          .child(toggle(t, writes, this.guard.env(conn).key === "production" ? t.ansi1 : t.ansi3))
+          .child(div().text_size(12).text_color(writes ? t.foreground : t.muted).child(writes ? "Editing on" : "Read-only")))
         .child(div().flex_1())
         .child(div().text_size(11).text_color(t.muted).child(q.info)))
-      .when(writes, (e) => e.child(div().flex_none().px(14).py(4).bg(t.ansi1).text_color(t.accent_foreground).text_size(11)
-        .child(`Changes are allowed on ${this.conn(this.sel.connId)?.engine === "sqlite" ? this.conn(this.sel.connId).image : `${this.conn(this.sel.connId)?.name ?? this.sel.connId} / ${this.sel.db}`}. Statements run for real.`)))
       .when(Boolean(q.error), (e) => e.child(this.errorBar(q.error, t)))
       .child(this.grid("dbx-sql", q.grid, t, q.loading ? "Running…" : q.info ? q.info : "Results appear here."));
   }
@@ -1558,18 +1222,27 @@ export default class DbExplorer extends View {
       ? this.welcome(t)
       : v_flex().flex_1().min_w(0).h_full().min_h(0)
         .when(!(this.tab === "diagram" && this.diagram.full), (e) => (this.inBar() ? e : e.child(this.header(t)).child(this.tabs(t))))
-        .child(this.tab === "data" && this.sel.table ? this.dataView(t)
-          : this.tab === "structure" && this.sel.table ? this.structureView(t)
-            : this.tab === "diagram" ? this.diagram.render(this, t, cx)
-              : this.sqlView(t));
+        .child(this.tab === "data" ? this.rows.render(t, cx)
+          : this.tab === "structure" ? this.structure.render(t, cx)
+            : this.tab === "values" || this.tab === "definition" ? this.object.render(t, this.tab, cx)
+              : this.tab === "info" ? this.info.render(t, cx)
+                : this.tab === "new" ? this.structure.renderNew(t)
+                : this.tab === "diagram" ? this.diagram.render(this, t, cx)
+                  : this.sqlView(t));
     const full = this.sel && this.tab === "diagram" && this.diagram.full;
     this.tellBar(busy, cx);
-    return h_flex().id("dbx").size_full().min_h(0).overflow_hidden().bg(t.background).text_color(t.foreground).text_size(13)
+    const zoom = settings().zoom || 1;
+    const size = this.size && { width: this.size.width / zoom, height: this.size.height / zoom };
+    return h_flex().id("dbx").relative().size_full().min_h(0).overflow_hidden().bg(t.background).text_color(t.foreground).text_size(13)
       .on_size_change((size, cx) => { this.size = size; cx.notify(); })
+      // Where this pane starts in the window: menus open at the pointer.
+      .on_mouse_move((e) => { if (e.bounds) this.origin = { x: e.bounds.x, y: e.bounds.y }; })
       .track_focus(this.handle)
       .on_key_down((e, cx) => this.onKey(e, cx))
       .on_key_up((e, cx) => { this.diagramSpace(e, false, cx); })
-      .when(!full, (e) => e.child(this.sidebar(t, busy)))
-      .child(main);
+      .when(!full, (e) => e.child(this.sidebar.render(t, busy)))
+      .child(main)
+      .when(Boolean(this.dialog), (e) => e.child(this.dialog.render(t, size)))
+      .when(Boolean(this.menu), (e) => e.child(menu(t, "dbx-menu", this.menu.at, this.menu.items, size, (cx) => { this.menu = null; cx.notify(); }, this.menu)));
   }
 }

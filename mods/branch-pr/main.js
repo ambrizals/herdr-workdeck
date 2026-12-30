@@ -32,6 +32,7 @@ import { worktreeViewMethods } from "./views/worktrees.js";
 import { filesMethods } from "./views/files.js";
 import { panelShown, ghProblem } from "./github/model.js";
 import { Panel } from "./views/ui.js";
+import { becameReady } from "./setup.js";
 
 const CONTEXT_POLL_MS = 1000;
 const REFRESH_INTERVAL_MS = 60000;
@@ -214,6 +215,8 @@ class PullRequests extends View {
         this.updatedMinute = minute;
         cx.notify();
       }
+      // The setup check says gh works now.
+      if (ghProblem(this.error) && !this.busy && becameReady("gh", this.ghLookedAt)) this.retryGh(cx);
       const due =
         Date.now() - (this.refreshed ?? 0) >
         duration(this.settings.refresh.every, REFRESH_INTERVAL_MS);

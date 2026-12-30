@@ -1,4 +1,4 @@
-// The subagents OpenCode and Kilo Code run inside themselves: they have no terminal, so Herdr
+// The subagents OpenCode, Kilo Code and Claude Code run inside themselves: they have no terminal, so Herdr
 // doesn't list them. workdeck-pane-controls/context.mjs reads them from the agents' local databases.
 import { agents, exec, appHome } from "herdr";
 import * as herdrAll from "herdr";
@@ -6,7 +6,7 @@ import { rowsOf } from "./own-rows.js";
 
 const EVERY = 6000;
 const state = { at: 0, busy: false, asked: "", by: {}, drawn: "" };
-const hasOwn = (a) => !a.address.includes("/") && /opencode|kilo/i.test(`${a.app ?? ""} ${a.program?.key ?? ""} ${a.program?.name ?? ""}`);
+const hasOwn = (a) => !a.address.includes("/") && /opencode|kilo|claude/i.test(`${a.app ?? ""} ${a.program?.key ?? ""} ${a.program?.name ?? ""}`);
 
 export async function askOwn(changed) {
   if (state.busy || herdrAll.window?.()?.active === false) return;

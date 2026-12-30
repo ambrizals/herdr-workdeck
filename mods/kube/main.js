@@ -14,6 +14,7 @@ import * as F from "./forwards.js"; // this setup: remembered port forwards
 import * as P from "./ports.js";
 import { targetOf, workloadsOf, calls, count, warning } from "./bulk.js"; // this setup: ticked rows
 import * as Demo from "./demo.js";
+import { Needs, becameReady } from "./setup.js"; // this setup: without kubectl, the way to the setup check
 
 const PICKS = ["pods", "deployments", "replicasets", "services", "ingresses", "secrets"]; // the lists with tick boxes
 const SCALABLE = ["pods", "deployments", "replicasets"];
@@ -105,6 +106,7 @@ export default class Kube extends View {
       syntax: { keyword: t.ansi5, string: t.ansi2, comment: t.dim, function: t.ansi4, type: t.ansi3, number: t.ansi1, constant: t.ansi6, boolean: t.ansi6 } });
     this.yamlKey = null;
     this.loadContexts(cx);
+    cx.timer.every(2000, (cx) => { if (this.error?.missing && becameReady("kubectl", this.lookedAt)) this.lookAgain(cx); });
     cx.timer.every(5000, (cx) => { if (this.ctx && this.visible() && !this.error?.auth) this.refresh(cx, true); });
   }
 
@@ -981,8 +983,12 @@ export default class Kube extends View {
       .when(Boolean(warn), (e) => e.child(div().text_size(11.5).text_color(t.ansi3).child(warn)));
   }
 
+  // Without a cluster yet (kubectl was missing), a second try starts with the clusters.
+  lookAgain(cx) { this.error = null; this.aws = null; this.lookedAt = Date.now(); if (this.ctx) this.refresh(cx); else this.loadContexts(cx); cx.notify(); }
+
   notice(t) {
     const e = this.error;
+    if (e?.missing) return Needs({ id: "kubectl", tile: "K8", color: "#3b6bd6", title: "Kubernetes needs kubectl", text: "It wasn't found on this computer.", page: "https://kubernetes.io/docs/tasks/tools/", retry: (cx) => this.lookAgain(cx) });
     const a = this.authOf(this.ctx);
     // One decision (K.signInFor, tested on its own) says which sign-in to offer.
     const sign = K.signInFor(e, a);
@@ -1008,7 +1014,7 @@ export default class Kube extends View {
           this.signIn(sign.argv.join(" "), sign.argv, cx);
         })))
         .child(this.button(t, "kube-copy", this.copied ? "Copied" : "Copy error", false, (cx) => this.copyError(cx)))
-        .child(this.button(t, "kube-retry", "Retry", !auth, (cx) => { this.error = null; this.aws = null; this.refresh(cx); cx.notify(); })));
+        .child(this.button(t, "kube-retry", "Retry", !auth, (cx) => this.lookAgain(cx))));
   }
 
   // No clipboard API for mods: hand the text to pbcopy (macOS) or wl-copy/xclip.

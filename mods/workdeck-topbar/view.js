@@ -15,7 +15,8 @@ export async function view(cx, row, pane, parent) {
   const { agent, pick } = row.open;
   const old = shared(KEY);
   if (old?.id === pick && live(old.terminal)) { run("pane.focus", { pane }); return; }
-  if (!pick || !pane) { history(row.open); return; }
+  // Claude Code can't open a subagent as a session of its own: its history is shown.
+  if (!pick || !pane || agent === "claude") { history(row.open); return; }
   const mine = ++turn;
   // A second Kilo Code never updates a session that is still being written: watch.mjs follows it instead.
   const program = agent === "kilo" && row.t.status === "working" ? ["/bin/sh", `${appHome()}/mods/workdeck-topbar/node.sh`, `${appHome()}/mods/workdeck-agents/watch.mjs`, pick] : [agent, "--session", pick];

@@ -1,11 +1,13 @@
-// OpenCode's and Kilo Code's own subagents, read-only from their local databases:
-//   node history.mjs list <opencode|kilo> <session>    the session's subagents
-//   node history.mjs show <opencode|kilo> <subagent>   what one was asked, thought, ran and said
+// OpenCode's and Kilo Code's own subagents, read-only from their local databases, and Claude Code's
+// from their logs (a subagent is <session>/<id> there):
+//   node history.mjs list <opencode|kilo|claude> <session>    the session's subagents
+//   node history.mjs show <opencode|kilo|claude> <subagent>   what one was asked, thought, ran and said
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readSubs, sessionSql } from '../workdeck-pane-controls/context.mjs';
+import { readClaudeSubs } from '../workdeck-pane-controls/claude-subs.mjs';
 
 const STEPS = 400; // the newest ones
 const cut = (s, max) => (s.length > max ? `${s.slice(0, max)}\n… ${(s.length - max).toLocaleString('en-US')} more characters` : s);
@@ -61,8 +63,43 @@ export function readList(db, id) {
   return table ? readSubs(db, table, sql, id, Date.now(), 200) : { total: 0, running: 0, list: [] };
 }
 
+// ---- Claude Code
+export function claudeHistory(text) {
+  const steps = [], tools = new Map();
+  for (const line of text.split('\n')) {
+    if (!line || line.startsWith('{"type":"api-request') || !/"type":"(user|assistant)"/.test(line)) continue;
+    let r; try { r = JSON.parse(line); } catch { continue; }
+    if (r.type !== 'user' && r.type !== 'assistant') continue;
+    const c = r.message?.content, own = typeof c === 'string' ? [{ type: 'text', text: c }] : Array.isArray(c) ? c : [];
+    own.forEach((p, i) => {
+      const key = `${r.uuid}:${i}`;
+      if (p.type === 'text' && p.text?.trim()) { if (!r.isMeta) steps.push({ key, kind: r.isApiErrorMessage ? 'error' : r.type === 'user' ? 'asked' : 'text', text: cut(p.text, 40000) }); }
+      else if (p.type === 'thinking' && p.thinking?.trim()) steps.push({ key, kind: 'thinking', text: cut(p.thinking, 12000) });
+      else if (p.type === 'tool_use' && p.name === 'SubagentHandback') { const said = Object.values(p.input ?? {}).filter((x) => typeof x === 'string').sort((a, b) => b.length - a.length)[0]; if (said) steps.push({ key, kind: 'text', text: cut(said, 40000) }); }
+      else if (p.type === 'tool_use') {
+        const s = { key, kind: 'tool', name: p.name, about: about({ filePath: p.input?.file_path, ...p.input }), status: 'running', input: cut(str(p.input), 6000), output: '' };
+        steps.push(s); tools.set(p.id, s);
+      } else if (p.type === 'tool_result' && tools.has(p.tool_use_id)) {
+        const s = tools.get(p.tool_use_id);
+        s.status = p.is_error ? 'error' : 'completed';
+        s.output = cut(Array.isArray(p.content) ? p.content.map((x) => x.text ?? `[${x.type}]`).join('\n') : str(p.content), 6000);
+      }
+    });
+  }
+  return { left: Math.max(0, steps.length - STEPS), steps: steps.slice(-STEPS) };
+}
+function claude(what, id) {
+  const [session, sub, more] = id.split('/');
+  if (more !== undefined || ![session, sub ?? 'x'].every((x) => /^[\w-]+$/.test(x)) || (what === 'show') !== (sub !== undefined)) throw new Error('not a session of Claude Code');
+  const root = path.join(os.homedir(), '.claude', 'projects');
+  const dir = fs.readdirSync(root).map((d) => path.join(root, d, session, 'subagents')).find((d) => fs.existsSync(d));
+  if (!dir) return what === 'list' ? { total: 0, running: 0, list: [] } : { left: 0, steps: [] };
+  return what === 'list' ? readClaudeSubs(dir, session, {}, null, Date.now(), 200) ?? { total: 0, running: 0, list: [] } : claudeHistory(fs.readFileSync(path.join(dir, `agent-${sub}.jsonl`), 'utf8'));
+}
+
 async function main([what, agent, id]) {
-  if (!['list', 'show'].includes(what) || !['opencode', 'kilo'].includes(agent) || !id) throw new Error('usage: history.mjs list|show opencode|kilo <session>');
+  if (!['list', 'show'].includes(what) || !['opencode', 'kilo', 'claude'].includes(agent) || !id) throw new Error('usage: history.mjs list|show opencode|kilo|claude <session>');
+  if (agent === 'claude') return void process.stdout.write(JSON.stringify(claude(what, id)));
   const { DatabaseSync } = await import('node:sqlite');
   const db = new DatabaseSync(path.join(os.homedir(), '.local', 'share', agent, `${agent}.db`), { readOnly: true, timeout: 1500 });
   try { process.stdout.write(JSON.stringify(what === 'list' ? readList(db, id) : readHistory(db, id))); } finally { db.close(); }

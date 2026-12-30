@@ -19,7 +19,7 @@ export function rowsOf(c) {
   const more = subs.total - shown.length;
   const rows = shown.map((x) => ({
     t: { address: x.id, status: x.running ? "working" : "idle" }, title: x.title, mode: x.agent || "subagent", state: x.state, took: took(x.ms), spent: [x.used ? short(x.used) : "", Number.isFinite(x.cost) ? usd(x.cost) : ""].filter(Boolean).join(" · "), dir: x.dir, open: { ...props, pick: x.id },
-    tip: `${x.title}\n${WORD[x.state]} · ${took(x.ms)} · ${x.agent || "subagent"}${x.used ? ` · ${short(x.used)} context` : ""}${Number.isFinite(x.cost) ? ` · ${usd(x.cost)}` : ""}\nClick to open it, right-click for its history`,
+    tip: `${x.title}\n${WORD[x.state]} · ${took(x.ms)} · ${x.agent || "subagent"}${x.used ? ` · ${short(x.used)} context` : ""}${Number.isFinite(x.cost) ? ` · ${usd(x.cost)}` : ""}\n${c.agent === "claude" ? "Click for its history" : "Click to open it, right-click for its history"}`,
   }));
   if (more > 0) rows.push({ t: { address: `${subs.session}-more`, status: null }, title: `${more} more…`, more, open: props, tip: "Show all subagents" });
   return rows;

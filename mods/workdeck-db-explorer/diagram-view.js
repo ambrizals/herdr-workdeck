@@ -1,7 +1,7 @@
 // The Diagram tab: tables as boxes, foreign keys as orthogonal lines. The layout is in diagram.js.
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { appHome, checking, exec, home, notify, props, readTextFile, settings, writeTextFile } from "herdr";
+import { appHome, checking, commands, exec, home, notify, props, readTextFile, run as command, setShared, settings, writeTextFile } from "herdr";
 import * as L from "./logic.js";
 import { BOX, layout, neighbourhood, segments, shownColumns } from "./diagram.js";
 import { countCrossings, createUntangler } from "./untangle.js";
@@ -120,6 +120,24 @@ export class Diagram {
   invalidate(key = null) {
     if (key) this.gens.set(key, (this.gens.get(key) ?? 0) + 1);
     else this.epoch++;
+  }
+
+  /** The tables on screen as a drawing (mods/workdeck-draw): its top bar opens it when this value is new. */
+  draw(view) {
+    const { result } = this.cache ?? {};
+    if (!result || !this.input) return;
+    const shown = new Set(result.boxes.map((b) => b.id));
+    const tables = this.input.tables.filter((tb) => shown.has(tb.id));
+    // Two schemas can hold a table of the same name.
+    const twice = (n) => tables.filter((tb) => tb.name === n).length > 1;
+    const name = new Map(tables.map((tb) => [tb.id, tb.schema && twice(tb.name) ? `${tb.schema}.${tb.name}` : tb.name]));
+    setShared("draw.from", {
+      title: view.sel.table?.name && this.cache.mode !== "all" ? view.sel.table.name : view.sel.db === "main" ? view.here().name : view.sel.db, at: Date.now(),
+      tables: tables.map((tb) => ({ name: name.get(tb.id), columns: tb.columns.map((c) => ({ name: c.name, type: c.type, key: c.key || "" })) })),
+      links: this.input.links.filter((l) => shown.has(l.from) && shown.has(l.to)).map((l) => ({ from: name.get(l.from), to: name.get(l.to) })),
+    });
+    // The command is only there while the list of drawings is open.
+    if (commands().some((c) => c.name === "workdeck-draw.from")) command("workdeck-draw.from");
   }
 
   focusId(conn, sel) {
@@ -564,7 +582,7 @@ export class Diagram {
     // A COLUMNS choice also puts back the tables changed one by one.
     const setColumns = (c) => (cx) => { this.columns = c; this.cache = null; this.shows = new Map(); cx.notify(); };
     const setMode = (m, depth) => (cx) => { this.mode = m; if (depth) this.depth = depth; this.style = this.style === "layered" ? "layered" : "auto"; this.cache = null; cx.notify(); };
-    return h_flex().h(TOOLBAR_H).flex_none().px(10).pb(6).gap(14).items_end().border_b(1).border_color(t.border)
+    return h_flex().id("dbx-dg-bar").overflow_x_scroll().h(TOOLBAR_H).flex_none().px(10).pb(6).gap(14).items_end().border_b(1).border_color(t.border)
       .child(group("LAYOUT", segment([
         { id: "dbx-dg-untangled", label: "Untangled", tooltip: "Place the tables so that lines cross as little as possible", onClick: setStyle("untangled"), active: info?.style === "untangled" },
         { id: "dbx-dg-clustered", label: "Clustered", tooltip: "Put each table with one link next to its neighbour, then untangle the rest. Good for all tables", onClick: setStyle("clustered"), active: info?.style === "clustered" },
@@ -595,7 +613,8 @@ export class Diagram {
       .child(h_flex().flex_none().gap(4)
         .when(Boolean(res?.moved), (e) => e.child(button("dbx-dg-reset-moves", "Reset positions", `Put the ${res.moved} moved table${res.moved === 1 ? "" : "s"} back where the layout drew ${res.moved === 1 ? "it" : "them"}`, (cx) => this.resetMoves(cx))))
         .child(button("dbx-dg-export", this.exporting ? "Exporting…" : "Export", "Save the whole diagram as SVG and PNG in Pictures/DB Explorer", (cx) => this.exportImage(view, cx)))
-        .child(button("dbx-dg-reload", "Load again", "Read the tables and foreign keys again, for example after you add a table", (cx) => { this.load(view.conn(view.sel.connId), view.sel.db, view.runner, cx, true); }))
+        .when(Boolean(this.canDraw) && Boolean(res?.boxes?.length), (e) => e.child(button("dbx-dg-draw", "Draw this", "Make a drawing of the tables shown here", () => this.draw(view))))
+        .when(!view.inBar(), (e) => e.child(button("dbx-dg-reload", "Load again", "Read the tables and foreign keys again, for example after you add a table", (cx) => { this.load(view.conn(view.sel.connId), view.sel.db, view.runner, cx, true); })))
         .child(button("dbx-dg-full", this.full ? "Exit full screen" : "Full screen", this.full ? "Show the sidebar and the tabs again (Esc)" : "Show only the diagram and its bar, in the whole tab", (cx) => this.toggleFull(cx), this.full))
         .child(button("dbx-dg-help", "?", this.help ? "Close the help" : "What the options and the mouse do", (cx) => { this.help = !this.help; cx.notify(); }, this.help)));
   }

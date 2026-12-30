@@ -7,7 +7,7 @@ A dark workspace for running several coding agents at once. The left sidebar lis
 ## What you see
 
 - **Whole window**: theme `moss` when dark, `paper` when light. Dividers are 1px in the border color.
-- **Left sidebar**, 300px, which is also its minimum, up to 480px. From the top: name and search (46px); filters (All, Needs you, Running) and Spaces, a 44px row for each project with a colored initial, its tabs and agents, and its status in a pill; Tabs, one outlined card for each tab, with its panes and subagents inside; Balance, one row for each provider; YouTube Music while it plays; Settings and Add machine.
+- **Left sidebar**, 300px, which is also its minimum, up to 480px. From the top: name and search (46px); filters (All, Needs you, Running) and Spaces, a 44px row for each project with a colored initial, its tabs and agents, and its status in a pill; Tabs, one outlined card for each tab, with its panes and subagents inside; Balance, one row for each provider; YouTube Music while it plays; Settings, Setup check with a count of what needs attention, and Add machine.
 - **Top bar**, 42px: agent icon and tab name, a pill with the context bar and percentage, a pill with the cost in an inner pill and the model's name, then the window buttons, the sidebar icon and the right panel's tabs.
 - **Space page**, in place of the centre and right panel: the project's name, folder and buttons, a red banner for a waiting question, and its tabs as cards in one to three columns. The top bar then holds search and New space.
 - **Centre**: terminal panes with 1px borders, 10px corners and 8px gaps. The focused pane's border is the accent color. Terminal padding is 12px at the sides and none above or below, so full-screen programs fill the pane.
@@ -19,7 +19,9 @@ A dark workspace for running several coding agents at once. The left sidebar lis
 - **Status**: a space shows Running in yellow, Needs you in red, Done in blue, or Idle. A tab's card shows the same for its agent, with how long it has run.
 - **Context pill**: colors separate reading, writing and running commands. Hovering dims the bar and shows the tokens used over it. Clicking opens Agent Usage.
 - **Subagents** are listed in the tab's card with status and time. Their context and cost count in the top bar. Clicking one opens it.
-- **Tabs** can be pinned from their card. **+** offers a terminal, DB Explorer, Kubernetes, FigCraft and the installed agents.
+- **Tabs** can be pinned from their card. **+** offers a terminal, DB Explorer, Kubernetes, FigCraft, Drawing and the installed agents.
+- **Drawing, DB Explorer and Setup check** put their title, state and buttons in the top bar. No page has a header of its own.
+- **DB Explorer** groups its list by type. Changes wait for Save, and what may run depends on the connection: Local, Staging or Production.
 - **Clicking a space** opens its page and moves the keyboard there. A card, a tab in the sidebar, or Esc leads to the terminal. `ctrl-1` to `ctrl-9` go to the terminal directly.
 - **Open in separate window** (right-click a space, or its page) starts a second Herdr that shows only that space, with a layout made from this one. Both windows share the terminals.
 - **Spaces** that are closed stay in the history (clock icon) and can be opened again.
@@ -44,7 +46,7 @@ root (row)
 ```
 
 - **Blocks**: `workdeck-chrome` (twice, the second with `props: { "footer": true }`), `workdeck-balance`, `workdeck-spaces`, `workdeck-agents`, `yt-music`, `workdeck-topbar`, `file-explorer`, `git-panel`, `branch-pr`, `branch-issue`, `workdeck-asks`, and `workdeck-panel-toggle`, which is only an 8px gap.
-- **Opened as tabs or popups**: `file-editor`, `git-diff`, `better-changes`, `workdeck-db-explorer`, `kube`, `agent-usage`, `workdeck-figcraft`, `workdeck-new-menu`, `workdeck-side-menu`, `workdeck-sub-list`, `workdeck-subagents`, `workdeck-yt-queue`, `workdeck-menu`, `workdeck-rename`. `workdeck-panel-ghost` draws the panel's slide. `workdeck-toast` shows notifications.
+- **Opened as tabs or popups**: `file-editor`, `git-diff`, `better-changes`, `workdeck-db-explorer`, `kube`, `agent-usage`, `workdeck-figcraft`, `workdeck-draw`, `workdeck-setup-check`, `workdeck-new-menu`, `workdeck-side-menu`, `workdeck-sub-list`, `workdeck-subagents`, `workdeck-yt-queue`, `workdeck-menu`, `workdeck-rename`. `workdeck-panel-ghost` draws the panel's slide. `workdeck-toast` shows notifications.
 - **Separate windows**: `workdeck-spaces/own.sh` and `own.mjs` start them, in `~/.config/herdr-app-windows`.
 - **Used by others**: `workdeck-pane-controls/context.mjs` reads context, cost and subagents. `editor-links` opens file links from terminals.
 - **Shipped with Herdr**: `workspace-status`, `picker`, `menu`, `machine-add`, `worktree`.
@@ -57,11 +59,12 @@ root (row)
 - Kilo reports no status until `extras/kilo/herdr-status.js` is in its plugin folder.
 - Mods can't import from each other's folders, so files such as `slide.js` are in several. Change them all together.
 - An installed original of a borrowed mod is never replaced. The panel then works without the changes made here.
-- FigCraft is downloaded on first use, and agents get its tools only after `node mods/workdeck-figcraft/connect.mjs`. Ask before running that: it changes their settings.
+- FigCraft is downloaded on first use, and agents get its tools only after `node mods/workdeck-figcraft/connect.mjs`. Ask before running that: it changes their settings. The same goes for Excalidraw and `node mods/workdeck-draw/connect.mjs`.
 - `terminal_padding` is `[horizontal, vertical]`.
 
 ## Done when
 
+- `herdr-app do mod.open '{"name":"workdeck-setup-check"}'` opens the setup check, and nothing the person uses is missing.
 - `herdr-app check` passes for every folder in `mods/`.
 - `herdr-app do layout.switch '{"name":"workdeck"}'`, then `herdr-app status` shows `"layout": "workdeck"` and no errors.
 - `herdr-app do workdeck-spaces.page:<space id>` shows that space's page.

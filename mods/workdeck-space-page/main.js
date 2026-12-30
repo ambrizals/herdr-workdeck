@@ -9,7 +9,7 @@ import { card, follow, waiting, ago, LABEL } from "./page.js";
 import { startModDrag, trackDragMove, finishJsDrag, recentlyDragged, clearJsDrag } from "./drag.js";
 
 const MARK = { ansi6: "#22a99a", ansi3: "#e3814f", ansi4: "#5b8def", ansi5: "#8b7cf6", ansi2: "#3fae6a", ansi1: "#d9649a" };
-const ICONS = { Browser: "mods/cockpit-browser/icons/globe.svg", FigCraft: "mods/workdeck-agents/design.svg", "DB Explorer": "mods/workdeck-db-explorer/icons-database.svg", Kubernetes: "mods/kube/icons/kube.svg", Files: "mods/workspace-chrome/folder.svg", Changes: "mods/workspace-chrome/git-compare.svg" };
+const ICONS = { "Setup check": "mods/workspace-chrome/circle-check.svg", Browser: "mods/cockpit-browser/icons/globe.svg", FigCraft: "mods/workdeck-agents/design.svg", Drawing: "mods/workdeck-agents/drawing.svg", "DB Explorer": "mods/workdeck-db-explorer/icons-database.svg", Kubernetes: "mods/kube/icons/kube.svg", Files: "mods/workspace-chrome/folder.svg", Changes: "mods/workspace-chrome/git-compare.svg" };
 const find = (n, id) => (n?.id === id ? n : (n?.children ?? []).map((c) => find(c, id)).find(Boolean));
 const checking = () => typeof herdrAll.checking === "function" && herdrAll.checking();
 const tilde = (p) => (p === home() ? "~" : p?.startsWith(`${home()}/`) ? `~${p.slice(home().length)}` : p ?? "");

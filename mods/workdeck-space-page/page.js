@@ -2,7 +2,7 @@
 const RANK = { blocked: 4, working: 3, done: 2, idle: 1 };
 export const LABEL = { blocked: "Needs you", working: "Running", done: "Done", idle: "Idle" };
 const base = (path) => (path ?? "").replace(/\/+$/, "").split("/").pop();
-const KINDS = { "cockpit-browser": "Browser", "workdeck-db-explorer": "DB Explorer", kube: "Kubernetes", "file-editor": "Files", "git-diff": "Changes", "better-changes": "Changes", "file-explorer": "Files" };
+const KINDS = { "cockpit-browser": "Browser", "workdeck-db-explorer": "DB Explorer", kube: "Kubernetes", "workdeck-setup-check": "Setup check", "file-editor": "Files", "git-diff": "Changes", "better-changes": "Changes", "file-explorer": "Files" };
 
 /** The questions of a space's agents that still wait. */
 export const waiting = (asks, gone, panes) => { const own = new Set(panes.map((p) => p.pane)); return (asks ?? []).filter((a) => own.has(a.pane) && !(gone ?? []).includes(a.id)); };
@@ -13,13 +13,14 @@ export function card(tab, panes, { asks = [], pages = {}, since = {}, labels = {
   const state = (p) => (asked.has(p.pane) ? "blocked" : p.status ?? null);
   const lead = own.reduce((m, p) => (!m || (RANK[state(p)] ?? 0) > (RANK[state(m)] ?? 0) ? p : m), null);
   if (!lead) return { tab: tab.id, pane: null, kind: "Tab", title: tab.name || "Tab", line: "", status: "idle", more: 0, at: 0, program: null, mod: null };
-  const status = state(lead) ?? "idle", page = pages[lead.pane], design = /^http:\/\/127\.0\.0\.1:\d+\/.*\/edit\?/.test(page?.url ?? "");
-  const kind = design ? "FigCraft" : lead.mod ? KINDS[lead.mod] ?? lead.mod : lead.program?.shell ? "Terminal" : lead.program?.name ?? "Terminal";
-  const title = lead.name || labels[lead.terminal] || (page ? (page.title || "New page").replace(/^● /, "").replace(/\.figcraft$/, "") : null) || (tab.named ? tab.name : null) || (lead.mod ? kind : (lead.title !== lead.terminal && lead.title?.replace(/^(OC|Kilo CLI) \| /, "")) || lead.program?.name || "Terminal");
+  const status = state(lead) ?? "idle", page = pages[lead.pane], design = /^http:\/\/127\.0\.0\.1:\d+\/.*\/edit\?/.test(page?.url ?? ""), drawing = /^http:\/\/127\.0\.0\.1:\d+\/[0-9a-f]{32}\/draw\?/.test(page?.url ?? "");
+  const kind = design ? "FigCraft" : drawing ? "Drawing" : lead.mod ? KINDS[lead.mod] ?? lead.mod : lead.program?.shell ? "Terminal" : lead.program?.name ?? "Terminal";
+  const title = lead.name || labels[lead.terminal] || (page ? (page.title || "New page").replace(/^● /, "").replace(/\.(figcraft|excalidraw)$/, "") : null) || (tab.named ? tab.name : null) || (lead.mod ? kind : (lead.title !== lead.terminal && lead.title?.replace(/^(OC|Kilo CLI) \| /, "")) || lead.program?.name || "Terminal");
   let line = lead.cwd ? `In ${base(lead.cwd) || "/"}` : "";
   if (status === "blocked") line = "Waiting for your answer";
   else if (status === "working") line = lead.cwd ? `Working in ${base(lead.cwd)}` : "Working";
   else if (design) line = "Design";
+  else if (drawing) line = "Excalidraw";
   else if (page?.url) { try { line = new URL(page.url).host; } catch { line = page.url; } }
   return { tab: tab.id, pane: lead.pane, kind, title, line, status, more: own.length - 1, at: since[lead.terminal]?.at ?? 0, program: lead.program ?? null, mod: lead.mod ?? null };
 }
