@@ -13,6 +13,7 @@
 
 | File | What it does |
 |---|---|
+| `agent-name.js` | What an agent is called in a list: its given name, else the title of its conversation. The same file is in `git-panel`, `branch-pr` and `branch-issue` |
 | `main.js` | The Git panel: the history of the repository the focused pane is in, as a graph, with its branches, remotes, tags and stashes, and what is not committed yet |
 | `checkout.js` | Find spaces whose live terminals are in a checkout of the chosen local branch |
 | `confirm.js` | Asks before something is deleted or discarded |

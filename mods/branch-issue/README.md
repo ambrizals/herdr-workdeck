@@ -10,6 +10,7 @@
 
 | File | What it does |
 |---|---|
+| `agent-name.js` | What an agent is called in a list: its given name, else the title of its conversation. The same file is in `git-panel`, `branch-pr` and `branch-issue` |
 | `main.js` | Branch Issue: a sidebar for the current checkout and its issue tracker |
 | `settings.js` | a mod's preferences from the `settings` key of its installed mod.json, merged over the defaults its code ships with |
 | `setup.js` | Shown when the program this panel needs isn't ready: what is missing, the command, and the way to the setup check (mods/workdeck-setup-check), which runs it |

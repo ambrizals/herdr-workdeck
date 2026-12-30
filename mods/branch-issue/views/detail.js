@@ -4,7 +4,7 @@ import { v_flex, h_flex } from "gpui-base";
 import { theme } from "herdr";
 import { issueStats, linkedPRs, person, workflowOrder } from "../linear/model.js";
 import { agentName } from "../actions/agents.js";
-import {
+import { ProgramIcon,
   TEXT,
   codeFont,
   halfTone,
@@ -96,14 +96,15 @@ export const detailMethods = {
     const choices = [
       { id: "start", label: "Create worktree" },
       ...agents.flatMap((a, i) => [
-        { id: `agent:${a.address}`, label: `Send to ${agentName(a)}`, divided: i === 0 },
+        { id: `agent:${a.address}`, label: `Send to ${agentName(a)}`, divided: i === 0, program: a.program },
         ...(this.spawnRun(a)
-          ? [{ id: `agent:spawn:${a.address}`, label: `Send to ${agentName(a)} (spawn)` }]
+          ? [{ id: `agent:spawn:${a.address}`, label: `Send to ${agentName(a)}`, detail: "in a new sub-agent", program: a.program }]
           : []),
       ]),
       ...this.newAgentChoices().map((a, i) => ({
         id: `agent:${a.address}`,
         label: `Send to ${agentName(a)}`,
+        program: a.program,
         divided: i === 0,
       })),
       ...(this.linkedIdentifiers.has(issue.identifier)
@@ -354,6 +355,7 @@ export const detailMethods = {
                 .rounded(4)
                 .bg(t[AGENT_COLORS[agent.status] ?? "dim"]),
             )
+            .when(Boolean(agent.program?.icon), (el) => el.child(ProgramIcon(agent.program)))
             .child(div().flex_1().min_w(0).truncate().child(agentName(agent)))
             .child(div().flex_none().text_size(TEXT.caption).text_color(t.dim).child(agent.status)),
         );

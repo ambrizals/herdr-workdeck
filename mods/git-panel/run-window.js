@@ -3,10 +3,11 @@
 // agent. It follows a run that isn't done. Its repository and machine stay with it when the user goes elsewhere.
 // GitLab's pipelines have the smaller window of failure.js. What GitHub's answers mean is in run-model.js, and what is
 // asked in run-read.js.
-import { div, svg } from "gpui-kit";
+import { div, image, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Popover, Scrollbar, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
-import { agents, closeOverlay, hc, knownAgents, openOverlay, props, run as command, settings, spaces, theme } from "herdr";
+import { agents, closeOverlay, hc, knownAgents, openOverlay, props, run as command, settings, spaces, terminals, theme } from "herdr";
 import * as C from "./controls.js";
+import { nameOf } from "./agent-name.js";
 import * as M from "./run-model.js";
 import { reader } from "./run-read.js";
 
@@ -179,8 +180,10 @@ export default class RunWindow {
   }
 
   agentsHere() {
-    const here = agents().filter((a) => a.space === this.space).map((a) => [a.address, a.tab_name || a.title || a.program?.name || "Agent"]);
-    return [...here, ...this.known.map((a) => [`new:${a.key}`, `New ${a.name}`])];
+    const tabs = spaces().find((s) => s.id === this.space)?.tabs ?? [], named = terminals();
+    const here = agents().filter((a) => a.space === this.space)
+      .map((a) => [a.address, nameOf(a, tabs.find((x) => x.id === a.tab), named.find((x) => x.address === a.address)?.labels?.["pane-name"]), a.program]);
+    return [...here, ...this.known.map((a) => [`new:${a.key}`, `Start ${a.name}`, a])];
   }
   fix(who, job, cx) {
     this.choosing = null;
@@ -201,9 +204,12 @@ export default class RunWindow {
   }
   fixButton(t, id, job) {
     const open = this.choosing === id, list = this.agentsHere();
+    const icon = (p) => (p.tint ? svg(p.icon).text_color(t.foreground) : image(p.icon)).size(14).flex_none();
+    const rows = list.map(([who, name, p]) => [who, h_flex().min_w(0).gap(8).items_center().when(Boolean(p?.icon), (el) => el.child(icon(p)))
+      .child(div().min_w(0).truncate().text_color(t.foreground).child(name))]);
     return Popover.new(id).open(open).anchor("top_right").on_open_change((o, cx) => { this.choosing = o ? id : null; cx.notify(); })
       .trigger(C.dropdown(t, `${id}-button`, "Fix with agent", null, { open, off: !list.length || Boolean(this.busy) }).h(28).px(10))
-      .when(open, (el) => el.content(C.choices(t, `${id}-list`, list, null, (who, cx) => this.fix(who, job, cx)).w(230).max_h(320).overflow_y_scroll()));
+      .when(open, (el) => el.content(C.choices(t, `${id}-list`, rows, null, (who, cx) => this.fix(who, job, cx)).w(280).max_h(320).overflow_y_scroll()));
   }
 
   menuOf(job) {

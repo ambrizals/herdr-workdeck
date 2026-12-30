@@ -14,6 +14,7 @@
 
 | File | What it does |
 |---|---|
+| `agent-name.js` | What an agent is called in a list: its given name, else the title of its conversation. The same file is in `git-panel`, `branch-pr` and `branch-issue` |
 | `main.js` | Branch PR: a pull-request sidebar, for the current branch and the whole repository |
 | `file-icons.js` | Picks a file's or folder's icon from Better Icons, the way VS Code's Material Icon Theme does |
 | `settings.js` | a mod's preferences from the `settings` key of its installed mod.json, merged over the defaults its code ships with |
