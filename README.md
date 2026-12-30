@@ -44,7 +44,9 @@ Files open in a tab of their own, with changed lines highlighted.
 
 ### Git
 
-Commit graph, changes and commit box. A change opens as a diff.
+Commit graph with search, changes and commit box. A change opens as a diff. Each commit shows how its checks went, and **View run** opens every job and step of the GitHub Actions run, with logs.
+
+**PRs** follows the checks of your pull request while they run. Its tab in the top bar shows whether they run, failed or passed, and a message tells you when one fails.
 
 ![Git](screenshots/git.png)
 
@@ -85,6 +87,8 @@ Browse a cluster, and select several resources to scale or delete.
 ## Spaces
 
 - **Click a space** to see its page: a question that waits for you, and its tabs as cards. Click a card, or use the arrow keys and Enter, to open its terminal. Esc goes back.
+- Choosing a space brings you back to where you left it: the same tab, or its page. Choosing the space you are in shows its page. `ctrl-1` to `ctrl-9` and `cmd-alt-[` and `]` do the same.
+- Under its name, a space's page shows its Git branch, how its last GitHub Actions run went, and its last tag, each only when there is one. Click the branch to switch it or make a new one.
 - **History** is on that page too, under the open tabs: the Claude Code, OpenCode and Kilo Code conversations of the space's folder and the folders in it, also ones started outside Herdr, and its closed terminals. Filter by agent, or search. **Read** shows a conversation or the text a terminal had, **Continue** opens a conversation in a new tab, **Go to tab** shows one that is open already, and **Open again** starts a new terminal in the same folder without running the old command. Right-click a row to copy its text or hide it from the list. A space on your home folder lists only that folder itself.
 - **Filter the list** with *All*, *Needs you* and *Running*.
 - **Open in separate window**, on the page or in the right-click menu, gives a space a window of its own. Closing that window, or **Move back**, returns it. Nothing running stops.
@@ -199,7 +203,7 @@ Mods run with your permissions. These reach outside their own folder:
 - **Separate windows**: start a second Herdr with its own folder, `~/.config/herdr-app-windows`, that links to your mods and to what they save. On macOS, `osascript` brings a window forward.
 - **Balance**: runs `kilo profile` and asks `claude` for your plan's limits. Each program uses its own sign-in, and no key is read.
 - **Agent Usage**: reads the agents' local usage records, and Codex's sign-in file to tell accounts apart.
-- **Git, PRs, Issues**: run `git` and `gh`. They commit, push, comment or merge only when you click.
+- **Git, PRs, Issues, and a space's page**: run `git` and `gh`. They switch branches, commit, push, comment or merge only when you click.
 - **Kubernetes**: runs `kubectl` against the clusters you choose. It can delete things, after a confirmation. A Kubernetes secret's value is read only when you click Reveal or Copy.
 - **FigCraft**: downloads FigCraft's web version and command-line tool from its GitHub releases when you press Download, and checks them against fixed checksums. A small server on this computer only, with a key in its address, reads and saves `.figcraft` files. `connect.mjs` changes your agents' settings, only when you run it, and keeps copies.
 - **DB Explorer**: runs `docker exec`, `psql` or Python against the databases you choose. It writes only while editing is on, which it is from the start for a database labelled Local.

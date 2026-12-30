@@ -3,7 +3,8 @@
 // live in any of:
 //   state/saved.js        filters, the open PR and read markers across reloads
 //   github/discovery.js   which repository and PR this copy is looking at
-//   github/reads.js       loading lists, details, jobs and logs through the helper
+//   github/reads.js       loading lists, details and jobs through the helper
+//   github/live.js        keeping the checks up to date, and saying when one fails
 //   actions/changes.js    merging, closing, reviews and comments
 //   actions/agents.js     who is on a PR, and handing work to them
 //   actions/worktrees.js  a PR's checkouts
@@ -20,6 +21,7 @@ import { followFileIcons } from "./file-icons.js";
 import { savedMethods } from "./state/saved.js";
 import { discoveryMethods } from "./github/discovery.js";
 import { readMethods } from "./github/reads.js";
+import { liveMethods } from "./github/live.js";
 import { changeMethods } from "./actions/changes.js";
 import { agentMethods } from "./actions/agents.js";
 import { worktreeMethods } from "./actions/worktrees.js";
@@ -46,7 +48,6 @@ const DEFAULT_SETTINGS = {
   refresh: { every: "60s", search_debounce: "450ms" },
   list: { page_size: 25, default: { tab: "all", state: "open" } },
   worktrees: { root: "~/.herdr/worktrees", open_with: "terminal" },
-  logs: { keep_last: "60KB" },
   tools: { github: "gh" },
 };
 
@@ -96,9 +97,7 @@ class PullRequests extends View {
     this.authorTrigger = cx.focus_handle();
 
     this.workflowOpen = {};
-    this.checkOpen = {};
     this.jobs = {};
-    this.logs = {};
     this.author = "";
     this.section = "overview";
     this.fileLayout = localStorage.getItem("files-layout") === "flat" ? "flat" : "tree";
@@ -181,7 +180,6 @@ class PullRequests extends View {
       this.pr = null;
       this.composer = null;
       this.jobs = {};
-      this.logs = {};
       this.notice = null;
       this.opening = { number: ask.number };
       this.openPR(ask.number, cx, ask.repo || this.repo);
@@ -224,6 +222,7 @@ class PullRequests extends View {
       // A space still settling starts its own reads.
       if (!this.busy && !this.mutating && !this.settling && due && panelShown(layout(), "branch-pr"))
         this.refresh(cx);
+      else this.liveTick(cx);
     });
   }
 
@@ -232,6 +231,7 @@ class PullRequests extends View {
       for (;;) {
         const command = await nextCommand();
         if (command === "refresh") this.refresh(cx);
+        else if (command === "show-run") this.showTold(cx);
         cx.notify();
       }
     });
@@ -261,6 +261,7 @@ Object.assign(
   savedMethods,
   discoveryMethods,
   readMethods,
+  liveMethods,
   changeMethods,
   agentMethods,
   worktreeMethods,

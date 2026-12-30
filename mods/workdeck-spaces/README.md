@@ -15,6 +15,7 @@
 |---|---|
 | `main.js` | A changed copy of herdbook-spaces: every open workspace with what its agents are up to (Running, Needs you, Done, Idle), as workdeck-agents lists only the selected one's tabs |
 | `beside.js` | A menu of the sidebar, kept inside the sidebar: the Browser tab is a window above Herdr's, which has to hide for a popup over it, and that looks as if its page loaded again |
+| `choose.js` | Where each space was left, its page or a tab (shared `space.last`), and what choosing it shows |
 | `closed.mjs` | The closed terminals of a space that Herdr's core still has: `node closed.mjs <space> [t1 t2 …]` prints a list |
 | `drag.js` | Dual-engine cross-surface drag (Workspace / Tab / Pane) + edge auto-scroll |
 | `history.js` | Closed workspaces, kept so they can be opened again as they were: name, color, place, tabs and the conversations of their agents (Claude Code, OpenCode, Kilo Code) |

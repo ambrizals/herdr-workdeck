@@ -14,6 +14,7 @@ import { isOff, openModule, tellOff } from "./modules.js"; // the parts someone 
 const BAR = 42; // this bar's height in the layout
 const SIDE_TIME = 190; // as in slide.js
 import { fit as fitTabs, MORE } from "./side-tabs.js";
+import { checksOf, checksMark } from "./checks-mark.js";
 import { AsksWatch, INBOX, waiting as asksWaiting } from "./asks-watch.js";
 
 const installed = (name) => readTextFile(`${appHome()}/mods/${name}/mod.json`).then((s) => s !== null, () => false);
@@ -598,9 +599,7 @@ export default class TopBar extends View {
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => run("mod.open", { name: "picker" }))
         .child(div().flex_1().text_size(12).text_color(t.dim).child("Search spaces, tabs and folders"))
         .child(div().px(7).rounded(5).bg(t.foreground.slice(0, 7) + "0f").text_size(11).text_color(t.muted).child("⌘P")))
-      .child(div().flex_1())
-      .child(h_flex().id("page-new-space").h(26).px(10).items_center().rounded(7).bg(t.ansi6).text_color(t.background).text_size(12).font_medium().cursor_pointer().hover((s) => s.opacity(0.88))
-        .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => run("workdeck-spaces.open")).child("New space"));
+      .child(div().flex_1());
   }
 
   button(t, id, icon, tip, action) {
@@ -639,6 +638,7 @@ export default class TopBar extends View {
       const name = SIDE_ICONS[c.content?.mod] ?? "square";
       return name.endsWith(".svg") ? name : `mods/workspace-chrome/${name}.svg`;
     };
+    const prChecks = checksOf(space?.id);
     const sideTab = (c) => {
       const on = (sideOpen || Boolean(this.sideBusy)) && body?.active === c.id;
       return h_flex().id(`side-${c.id}`).h(29).px(7).gap(6).rounded(7).items_center().flex_none().text_size(12.8)
@@ -654,11 +654,12 @@ export default class TopBar extends View {
         .child(svg(sideIcon(c)).size(14).flex_none().text_color(on ? t.foreground : t.muted))
         .child(c.title)
         .when(c.id === INBOX && asksWaiting().length > 0, (el) => el.child(div().flex_none().px(5).h(16).rounded(8).flex().items_center().text_size(10.5).font_bold()
-          .bg(t.blocked + "2e").text_color(t.blocked).child(String(asksWaiting().length))));
+          .bg(t.blocked + "2e").text_color(t.blocked).child(String(asksWaiting().length))))
+        .when(c.content?.mod === "branch-pr" && Boolean(prChecks), (el) => el.child(checksMark(t, prChecks)));
     };
     // Those that don't fit go into a menu.
     const waits = asksWaiting().length, sideRoom = Math.max(120, (panelWidth || 400) - 44);
-    const side = fitTabs(sideTabs.map((c) => ({ id: c.id, title: c.title, badge: c.id === INBOX ? waits : 0, c })), sideRoom, sideOpen ? body?.active : null);
+    const side = fitTabs(sideTabs.map((c) => ({ id: c.id, title: c.title, badge: c.id === INBOX ? waits : c.content?.mod === "branch-pr" ? prChecks?.failed ?? 0 : 0, mark: c.content?.mod === "branch-pr" && Boolean(prChecks), c })), sideRoom, sideOpen ? body?.active : null);
     const sideMore = () => {
       const badge = side.hidden.reduce((sum, x) => sum + x.badge, 0);
       return h_flex().id("side-more").h(29).min_w(MORE).px(8).gap(5).rounded(7).items_center().justify_center().flex_none().text_color(t.muted).cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground))

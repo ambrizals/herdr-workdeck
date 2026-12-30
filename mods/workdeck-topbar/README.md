@@ -29,6 +29,7 @@
 | `modules.js` | The parts someone turned off in Setup check (shared "modules.off"): they are left out here, and say so when asked for |
 | `node.sh` | Runs node wherever it is installed: an app started from the Dock doesn't have the terminal's PATH |
 | `pins.js` | A copy of workdeck-agents/pins.js (a mod can't import another's files): change them together |
+| `checks-mark.js` | The mark on the PRs tab: checks run, how many failed, or all passed |
 | `side-tabs.js` | Which of the right panel's tabs fit in a width |
 | `view.js` | A copy of workdeck-agents/view.js (a mod can't import from another): change both |
 

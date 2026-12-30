@@ -164,23 +164,6 @@
             }
           }
         },
-        "logs": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "keep_last": {
-              "title": "Failure output kept",
-              "description": "How much of a failed command's output is kept to show.",
-              "type": [
-                "string",
-                "integer"
-              ],
-              "format": "size",
-              "pattern": "^\\s*\\d+(\\.\\d+)?\\s*([Bb]|[Kk][Bb]|[Mm][Bb])\\s*$",
-              "default": "60KB"
-            }
-          }
-        },
         "tools": {
           "type": "object",
           "additionalProperties": false,

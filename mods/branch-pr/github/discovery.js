@@ -55,7 +55,6 @@ export const discoveryMethods = {
     this.composer = null;
     this.draftKey = null;
     this.jobs = {};
-    this.logs = {};
     this.section = "overview";
     if (!sp?.folder) {
       this.listLoaded = true;

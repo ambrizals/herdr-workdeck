@@ -239,7 +239,6 @@ export const listMethods = {
         this.composer = null;
         this.author = "";
         this.jobs = {};
-        this.logs = {};
         this.notice = null;
         this.opening = { number: p.number };
         this.openPR(p.number, cx, p.repository ?? this.repo);
