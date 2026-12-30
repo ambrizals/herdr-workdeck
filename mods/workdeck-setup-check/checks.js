@@ -25,6 +25,19 @@ export const PARTS = [
   { id: "draw", group: "features", name: "Excalidraw", about: "Drawings", need: "Drawings open in it.", how: "data/workdeck-draw" },
   { id: "chrome", group: "features", name: "Google Chrome", about: "YouTube Music. Needs Allow JavaScript from Apple Events", need: "The YouTube Music player in the sidebar controls a Chrome tab.", page: "https://www.google.com/chrome/", brew: { ...brew("google-chrome", true), changes: "adds the Google Chrome app" }, how: "the Applications folder" },
 ];
+/** What can be turned off (shared "modules.off"), and the programs only it needs. Agents' status and the Inbox can't be: you would miss a question. */
+export const MODULES = [
+  { id: "db", name: "DB Explorer", about: "The + menu and its shortcut", uses: ["docker", "psql", "python"] },
+  { id: "kube", name: "Kubernetes", about: "The + menu and its shortcut", uses: ["kubectl"] },
+  { id: "figcraft", name: "FigCraft", about: "Interface designs, in the + menu", uses: ["figcraft"] },
+  { id: "draw", name: "Drawings", about: "Excalidraw, in the + menu and its shortcut", uses: ["draw"] },
+  { id: "prs", name: "PRs", about: "The panel on the right", uses: ["gh", "helper"] },
+  { id: "issues", name: "Issues", about: "The panel on the right", uses: ["gh"] },
+  { id: "music", name: "YouTube Music", about: "The player in the sidebar, and its background program", uses: ["chrome"] },
+];
+export const switched = (off, id) => (off.includes(id) ? off.filter((x) => x !== id) : MODULES.some((m) => m.id === id) ? [...off, id] : off);
+/** A program that only parts which are off need. */
+export const unneeded = (id, off = []) => { const by = MODULES.filter((m) => m.uses.includes(id)); return by.length > 0 && by.every((m) => off.includes(m.id)); };
 export const part = (id) => PARTS.find((p) => p.id === id);
 export const ASKS = [...new Set(PARTS.map((p) => p.ask ?? p.id).filter((x) => x !== "herdr"))];
 

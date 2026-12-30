@@ -150,8 +150,10 @@ export async function askOf(term, home = os.homedir()) {
   if (a?.id === "blocked" && a.kind === "permission" && msg) return { ...a, id: "msg", text: `Asks for your OK: ${msg}` };
   return a;
 }
-if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+/** What these terminals ask, those that do. */
+export async function asks(names) {
   const out = {};
-  await Promise.all(process.argv.slice(2).map(async (t) => { try { const a = await askOf(await get(t)); if (a) out[t] = a; } catch (e) { process.stderr.write(`${t}: ${e.message}\n`); } }));
-  process.stdout.write(JSON.stringify(out));
+  await Promise.all(names.map(async (t) => { try { const a = await askOf(await get(t)); if (a) out[t] = a; } catch (e) { process.stderr.write(`${t}: ${e.message}\n`); } }));
+  return out;
 }
+if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) process.stdout.write(JSON.stringify(await asks(process.argv.slice(2))));

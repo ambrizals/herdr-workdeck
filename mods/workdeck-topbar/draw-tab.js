@@ -107,7 +107,7 @@ const agentsNear = () => agents().filter((a) => !a.address.includes("/"));
 // ---- The bar itself, like a FigCraft tab's
 export function drawBar(bar, t, page, d) {
   // After a restart of the computer the page is back before its server is.
-  if (bar.drawPage !== page.id) {
+  if (bar.drawPage !== page.id || bar.pageRested(page.id)) {
     bar.drawPage = page.id; bar.drawLook = d.theme;
     call({ do: "up" }).then((r) => { if (r.started) bar.browse(page, { op: "tab.reload", tab: page.id }); }).catch(() => {});
   }

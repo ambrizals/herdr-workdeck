@@ -4,6 +4,7 @@
 // right panel, and the panel goes back to what it was when nobody waits any more.
 import { panes, spaces, agents, terminals, shared, setShared, exec, appHome, layout, run } from "herdr";
 import * as herdrAll from "herdr";
+import { ask } from "./helper.js";
 
 export const INBOX = "asks";
 const EVERY = 15000, NAMES = /claude|opencode|kilo/i;
@@ -39,11 +40,14 @@ export class AsksWatch {
     this.at = Date.now();
     if (!list.length) return this.keep([], back);
     this.busy = true;
-    cx.spawn(async () => {
+    cx.spawn(async (cx) => {
       try {
-        const r = await exec("/bin/sh", [`${appHome()}/mods/workdeck-topbar/node.sh`, `${appHome()}/mods/workdeck-asks/asks.mjs`, ...new Set(list.map((p) => p.terminal))], { timeout: 15000 });
-        if (r.code !== 0) return;
-        const found = JSON.parse(r.stdout);
+        const names = [...new Set(list.map((p) => p.terminal))];
+        const found = await ask(cx, "asks", { names }, async () => {
+          const r = await exec("/bin/sh", [`${appHome()}/mods/workdeck-topbar/node.sh`, `${appHome()}/mods/workdeck-asks/asks.mjs`, ...names], { timeout: 15000 });
+          return r.code === 0 ? JSON.parse(r.stdout) : null;
+        });
+        if (!found) return;
         // Not saved yet what it asks: again soon.
         if (Object.values(found).some((a) => a.id === "blocked")) this.left = Math.max(this.left, 1);
         this.keep(list.filter((p) => found[p.terminal]).map((p) => { const { sees: _sees, ...a } = found[p.terminal]; return { ...a, terminal: p.terminal, pane: p.pane, id: `${p.terminal}:${a.kind !== "reply" && by.get(p.terminal)?.status === "blocked" ? `b${by.get(p.terminal).seq}` : a.id}` }; }), back);

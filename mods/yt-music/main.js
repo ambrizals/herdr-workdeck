@@ -13,7 +13,7 @@
 import { View, div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import * as fs from "fs/promises";
-import { hc, appHome, readTextFile, watchFolder, theme, run, layout } from "herdr";
+import { hc, appHome, readTextFile, watchFolder, theme, run, layout, shared } from "herdr";
 
 const NAME = "yt-music";
 const BLOCK = "yt-music";
@@ -32,6 +32,8 @@ const CONTROLS = [
   ["forward", "fast-forward", `Forward ${SEEK_SECONDS} s`],
   ["next", "skip-forward", "Next"],
 ];
+
+const isOff = () => (shared("modules.off") ?? []).includes("music"); // turned off in Setup check
 
 const clock = (s) => {
   const whole = Math.max(0, Math.floor(s || 0));
@@ -69,7 +71,7 @@ export default class YtMusic extends View {
     });
     // The daemon can end without this mod knowing (herdr-core restarted, osascript crashed,
     // a close() of an old copy). Check it is live every 10 s and start it again if not.
-    cx.timer.every(10000, (cx) => { if (this.daemon) cx.spawn(async () => { if (!(await this.daemonLive())) await this.startDaemon(); }); });
+    cx.timer.every(10000, (cx) => { if (this.daemon && !isOff()) cx.spawn(async () => { if (!(await this.daemonLive())) await this.startDaemon(); }); });
     cx.spawn(async (cx) => {
       await fs.mkdir(dataDir(), { recursive: true }).catch(() => {});
       await this.startDaemon();
@@ -86,6 +88,7 @@ export default class YtMusic extends View {
   // One daemon: started under a name only one live terminal can have. Older versions
   // (another hash) are ended first.
   async startDaemon() {
+    if (isOff()) return;
     const src = await readTextFile(daemonFile());
     this.daemon = `ytm-${hash(src ?? "")}`;
     try {
@@ -100,7 +103,7 @@ export default class YtMusic extends View {
 
   async load(cx) {
     let s = null;
-    try { s = JSON.parse((await readTextFile(`${dataDir()}/state.json`)) ?? "null"); } catch (_) { s = null; }
+    if (!isOff()) try { s = JSON.parse((await readTextFile(`${dataDir()}/state.json`)) ?? "null"); } catch (_) { s = null; }
     this.state = s;
     this.showBlock(!s ? 0 : s.error ? NOTE_HEIGHT : HEIGHT);
     cx.notify();
@@ -141,7 +144,16 @@ export default class YtMusic extends View {
     if (this.daemon) await hc(["kill", this.daemon]).catch(() => {});
   }
 
-  render() {
+  // Turned off or on while this runs: the background program goes, or comes back.
+  switched(cx) {
+    const off = isOff();
+    if (off === (this.wasOff ?? off)) { this.wasOff = off; return; }
+    this.wasOff = off;
+    cx.spawn(async (cx) => { if (off) await this.close(); else await this.startDaemon(); await this.load(cx); });
+  }
+
+  render(cx) {
+    this.switched(cx);
     const t = theme(), s = this.state;
     const box = v_flex().id(NAME).size_full().px(12).justify_center().gap(6).overflow_hidden()
       .bg(t.background).border_t(1).border_color(t.border).text_size(12).text_color(t.muted)

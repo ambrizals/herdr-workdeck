@@ -10,6 +10,7 @@ import { install, installed } from "./setup.mjs";
 
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".bin": "application/octet-stream", ".wasm": "application/wasm" };
 const BACKUPS = path.join(DATA, "versions"), LIMIT = 300e6;
+const IDLE = 10 * 60_000; // without a page; the top bar starts it again (workdeck-topbar/main.js)
 fs.mkdirSync(DATA, { recursive: true, mode: 0o700 });
 let state = {};
 try { state = JSON.parse(fs.readFileSync(STATE, "utf8")); } catch {}
@@ -119,7 +120,7 @@ setInterval(() => {
     } catch { /* the next look */ }
   }
 }, 500);
-setInterval(() => { for (const tab of tabs.values()) tab.res.write(": still here\n\n"); if (tabs.size) used = Date.now(); else if (Date.now() - used > 12 * 3600_000) process.exit(0); }, 20_000);
+setInterval(() => { for (const tab of tabs.values()) tab.res.write(": still here\n\n"); if (tabs.size || setup?.busy) used = Date.now(); else if (Date.now() - used > IDLE) process.exit(0); }, 20_000);
 
 const ready = () => {
   fs.writeFileSync(STATE, JSON.stringify({ port: server.address().port, token, pid: process.pid }), { mode: 0o600 });

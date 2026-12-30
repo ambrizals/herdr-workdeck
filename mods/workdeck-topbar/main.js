@@ -9,6 +9,8 @@ import { cancelModDrag, clearJsDrag, trackDragMove, finishJsDrag, recentlyDragge
 import { pieces } from "./meter.js";
 import { view as show, leave } from "./view.js";
 import { dbBar } from "./db-bar.js";
+import { ask, share } from "./helper.js";
+import { isOff, openModule, tellOff } from "./modules.js"; // the parts someone turned off
 const BAR = 42; // this bar's height in the layout
 const SIDE_TIME = 190; // as in slide.js
 import { fit as fitTabs, MORE } from "./side-tabs.js";
@@ -30,9 +32,10 @@ function folder(cwd) {
 // How full the agents' contexts are (workdeck-pane-controls/context.mjs), by terminal, while the app is in front.
 const context = { at: 0, busy: false, asked: "", by: {} };
 const EVERY = 6000;
+const REST = 8 * 60_000; // a little less than those servers wait
 const AGENT = /claude|opencode|kilo/i;
 const isAgent = (p) => Boolean(p.terminal) && !p.terminal.includes("/") && AGENT.test(`${p.app ?? ""} ${p.program?.key ?? ""} ${p.program?.name ?? ""}`);
-async function askContext(list) {
+async function askContext(cx, list) {
   const names = list.filter(isAgent).map((p) => p.terminal).sort();
   const asked = names.join();
   if (!names.length || context.busy || (asked === context.asked && Date.now() - context.at < EVERY)) return;
@@ -40,8 +43,11 @@ async function askContext(list) {
   context.asked = asked;
   try {
     const dir = `${appHome()}/mods/workdeck-pane-controls`;
-    const r = await exec("/bin/sh", [`${appHome()}/mods/workdeck-topbar/node.sh`, `${dir}/context.mjs`, "--state", `${appHome()}/data/workdeck-topbar/context.json`, ...names], { timeout: 20000 });
-    if (r.code === 0) context.by = { ...context.by, ...Object.fromEntries(names.map((x) => [x, null])), ...JSON.parse(r.stdout) };
+    const got = await ask(cx, "context", { names, file: "topbar" }, async () => {
+      const r = await exec("/bin/sh", [`${appHome()}/mods/workdeck-topbar/node.sh`, `${dir}/context.mjs`, "--state", `${appHome()}/data/workdeck-topbar/context.json`, ...names], { timeout: 20000 });
+      return r.code === 0 ? JSON.parse(r.stdout) : null;
+    });
+    if (got) context.by = { ...context.by, ...Object.fromEntries(names.map((x) => [x, null])), ...got };
   } catch { /* the last reading stays */ } finally {
     // Without an answer it isn't loading any more: undefined means not asked yet.
     for (const x of names) if (context.by[x] === undefined) context.by[x] = null;
@@ -104,6 +110,7 @@ export default class TopBar extends View {
     };
     cx.timer.every(1500, (cx) => this.asks.look(cx, back));
     watchDiagram(cx);
+    share();
     // OpenCode's and Kilo's windows filled to the border (fill.mjs): told when one stops working, and undone once it has gone.
     this.fill = { had: new Set(), key: "", at: 0, busy: false };
     cx.timer.every(1000, (cx) => {
@@ -112,8 +119,8 @@ export default class TopBar extends View {
       const list = [...new Set([...calm, ...[...f.had].filter((x) => !here.has(x))])].sort(), key = list.join(" ");
       if (!list.length || f.busy || (key === f.key && Date.now() - f.at < 20000)) return;
       Object.assign(f, { key, at: Date.now(), busy: true, had: here });
-      cx.spawn(async () => {
-        await exec("/bin/sh", [`${appHome()}/mods/workdeck-topbar/node.sh`, `${appHome()}/mods/workdeck-topbar/fill.mjs`, `${appHome()}/data/workdeck-topbar/fill.json`, ...list], { timeout: 15000 }).catch(() => {});
+      cx.spawn(async (cx) => {
+        await ask(cx, "fill", { names: list }, () => exec("/bin/sh", [`${appHome()}/mods/workdeck-topbar/node.sh`, `${appHome()}/mods/workdeck-topbar/fill.mjs`, `${appHome()}/data/workdeck-topbar/fill.json`, ...list], { timeout: 15000 })).catch(() => {});
         f.busy = false;
       });
     });
@@ -130,6 +137,9 @@ export default class TopBar extends View {
         if (asked?.startsWith("over:")) { setShared("cockpit.web.hold", Date.now() + 900); run(asked.slice(5)); continue; }
         if (asked === "side" && shared("space.page")) continue; // no panel beside a space's page
         if (asked === "side") { this.toggleSide(cx); continue; } // ⌃⌘G
+        if (asked?.startsWith("module:")) { openModule(asked.slice(7)); continue; } // the shortcuts of DB Explorer and Kubernetes
+        if (asked === "drawings" && isOff("draw")) { tellOff("draw"); continue; }
+        if (asked === "designs" && isOff("figcraft")) { tellOff("figcraft"); continue; }
         if (drawCommand(asked, cx)) continue;
         if (asked === "designs" || asked?.startsWith("designs:")) openDesigns(asked === "designs" ? null : decodeURIComponent(asked.slice(8))).catch((e) => herdrAll.notify({ title: "Couldn't open FigCraft", body: String(e?.message ?? e), level: "error" }));
         else if (asked === "outside") openOutside("https://www.google.com").catch((e) => herdrAll.notify({ title: "Couldn't open your browser", body: String(e?.message ?? e), level: "error" }));
@@ -146,13 +156,14 @@ export default class TopBar extends View {
     });
     cx.timer.every(1000, (cx) => {
       this.closePages(cx);
+      this.seePage();
       const p = this.current();
       // Nothing to refresh while Herdr is in the background, but a first reading is still finished.
       if (herdrAll.window?.()?.active === false && !(p && loading(p))) return;
       if (!p) { if (this.blank && Date.now() - this.blank > BLANK) cx.notify(); return; }
       // While a subagent is shown, its agent is still read: for the list of subagents.
       const parent = this.viewing(p)?.parent;
-      const asking = askContext([...panes().filter((x) => x.tab === p.tab), ...(parent ? [{ terminal: parent, app: "opencode" }] : [])]);
+      const asking = askContext(cx, [...panes().filter((x) => x.tab === p.tab), ...(parent ? [{ terminal: parent, app: "opencode" }] : [])]);
       const draw = (cx) => {
         const now = JSON.stringify([loading(p), context.by[p.terminal] ?? null, parent ? context.by[parent] ?? null : null]);
         if (now !== this.drawn) { this.drawn = now; cx.notify(); }
@@ -386,6 +397,9 @@ export default class TopBar extends View {
   }
 
   // A Browser tab closed takes its page along, also when it was the last one and no copy of that mod is left to do it.
+  /** When a page was last in front and awake: after a while without one, its server ends (workdeck-draw, workdeck-figcraft). */
+  seePage() { const f = shared("cockpit.web.front"); if (f?.id && !f.asleep) (this.pageSeen ??= new Map()).set(f.id, Date.now()); }
+  pageRested(id) { const at = this.pageSeen?.get(id); if (at === undefined || Date.now() - at < REST) return false; this.pageSeen.set(id, Date.now()); return true; }
   closePages(cx) {
     const map = shared("cockpit.web.pages") ?? {}, here = new Set(panes().map((p) => p.pane));
     this.webSeen ??= new Map();
@@ -441,7 +455,7 @@ export default class TopBar extends View {
   designBar(t) {
     const page = shared("cockpit.web.front"), d = designOf(page), own = (n) => `mods/workdeck-figcraft/icons/${n}.svg`;
     // After a restart of the computer the page is back before its server is.
-    if (this.designPage !== page.id) { this.designPage = page.id; wake().then((had) => { if (had) this.browse(page, { op: "tab.reload", tab: page.id }); }).catch(() => {}); }
+    if (this.designPage !== page.id || this.pageRested(page.id)) { this.designPage = page.id; wake().then((had) => { if (had) this.browse(page, { op: "tab.reload", tab: page.id }); }).catch(() => {}); }
     const ask = (what) => () => press(page, what).catch(() => {});
     const copy = () => exec("/bin/sh", ["-c", 'if command -v pbcopy >/dev/null; then printf "%s" "$1" | pbcopy; elif command -v wl-copy >/dev/null; then printf "%s" "$1" | wl-copy; else printf "%s" "$1" | xclip -selection clipboard; fi', "sh", promptFor(d)]).then(() => { this.designCopied = Date.now(); }).catch(() => {});
     const copied = Date.now() - (this.designCopied ?? 0) < 2500;
@@ -596,7 +610,9 @@ export default class TopBar extends View {
     const enabled = shared("workspace.panels") ?? ["files", "changes"];
     // Sidebar tabs: the titled children of the right panel's stack (Git, Beads). They sit above
     // the panel, apart from the terminal tabs, and look like them.
-    const sideTabs = (body?.children ?? []).filter((c) => c.title);
+    const sideTabs = (body?.children ?? []).filter((c) => c.title && !isOff(c.id));
+    // The panel of a part that was just turned off goes back to the files.
+    if (body && isOff(body.active) && this.leftOff !== body.active) { this.leftOff = body.active; cx.timer.after(0, () => run("layout.select", { stack: "panel-body", child: "files" })); } else if (!isOff(body?.active)) this.leftOff = null;
     const sideIds = sideTabs.map((c) => c.id);
     this.syncPanel(space, panel, body, [...enabled, ...sideIds]);
 

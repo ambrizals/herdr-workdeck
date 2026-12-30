@@ -21,6 +21,7 @@ A dark workspace for running several coding agents at once. The left sidebar lis
 - **Subagents** are listed in the tab's card with status and time. Their context and cost count in the top bar. Clicking one opens it.
 - **Tabs** can be pinned from their card. **+** offers a terminal, DB Explorer, Kubernetes, FigCraft, Drawing and the installed agents.
 - **Drawing, DB Explorer and Setup check** put their title, state and buttons in the top bar. No page has a header of its own.
+- **Parts that can be turned off** are listed in Setup check (shared `modules.off`). A part that is off is left out of the + menu and the panel tabs. Agent status and the Inbox always stay on.
 - **DB Explorer** groups its list by type. Changes wait for Save, and what may run depends on the connection: Local, Staging or Production.
 - **Clicking a space** opens its page and moves the keyboard there. A card, a tab in the sidebar, or Esc leads to the terminal. `ctrl-1` to `ctrl-9` go to the terminal directly.
 - **Open in separate window** (right-click a space, or its page) starts a second Herdr that shows only that space, with a layout made from this one. Both windows share the terminals.

@@ -178,7 +178,7 @@ export default class Agents extends View {
       cx.notify();
     });
     cx.timer.every(30000, (cx) => cx.notify());
-    cx.timer.every(1000, (cx) => { if (!narrow()) askOwn(() => cx.notify()); });
+    cx.timer.every(1000, (cx) => { if (!narrow()) askOwn(cx, () => cx.notify()); });
   }
 
   notePress(e, rowIndex, now = Date.now()) {

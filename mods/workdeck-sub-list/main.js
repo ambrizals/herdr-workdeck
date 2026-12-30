@@ -17,8 +17,12 @@ export default class SubList extends View {
       if (this.busy) return;
       this.busy = true;
       try {
-        const r = await exec("/bin/sh", [`${appHome()}/mods/workdeck-topbar/node.sh`, `${appHome()}/mods/workdeck-pane-controls/context.mjs`, p.parent], { timeout: 10000 });
-        const now = r.code === 0 ? JSON.parse(r.stdout)[p.parent] : null;
+        const ask = (globalThis[Symbol.for("workdeck-topbar.ask")] ?? ((_cx, _job, _question, slow) => slow()));
+        const got = await ask(cx, "context", { names: [p.parent], file: "topbar" }, async () => {
+          const r = await exec("/bin/sh", [`${appHome()}/mods/workdeck-topbar/node.sh`, `${appHome()}/mods/workdeck-pane-controls/context.mjs`, p.parent], { timeout: 10000 });
+          return r.code === 0 ? JSON.parse(r.stdout) : null;
+        });
+        const now = got?.[p.parent];
         if (now?.subs) { this.reading = now; cx.notify(); }
       } catch { /* the last reading stays */ } finally { this.busy = false; }
     }));

@@ -39,9 +39,9 @@ export function facts(t, fix) {
     .children(list.map(([k, v], i) => h_flex().px(11).py(7).gap(16).items_center().when(i > 0, (e) => e.border_t(1).border_color(t.border))
       .child(div().flex_none().text_color(t.muted).child(k)).child(div().flex_1().min_w(0).whitespace_normal().text_right().text_color(t.foreground).child(v))));
 }
-export function toggle(t, id, on, act) {
+export function toggle(t, id, on, act, label = "Check at every start") {
   return div().id(id).w(30).h(17).flex_none().p(2).flex().rounded(9).bg(on ? t.accent : t.input).cursor_pointer().when(on, (e) => e.justify_end())
-    .role("switch").accessibility_label("Check at every start").on_click((_e, cx) => act(cx)).child(div().size(13).rounded(7).bg(on ? t.accent_foreground : t.muted));
+    .role("switch").accessibility_label(label).on_click((_e, cx) => { cx.stop_propagation(); act(cx); }).child(div().size(13).rounded(7).bg(on ? t.accent_foreground : t.muted));
 }
 /** The banner and the results: an icon, two lines, buttons (under the words when narrow). */
 export function strip(t, narrow, state, title, body, ...buttons) {

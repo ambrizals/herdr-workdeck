@@ -4,9 +4,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFile } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { sessionTitle, pickSession } from "../workdeck-pane-controls/context.mjs";
 
-const home = os.homedir(), out = {};
+const home = os.homedir();
 const get = (t) => new Promise((done) => execFile("hc", ["get", t, "--json"], { timeout: 4000 }, (e, text) => { try { done(e ? null : JSON.parse(text)); } catch { done(null); } }));
 async function idOf(term) {
   const f = term?.foreground ?? {};
@@ -29,5 +30,9 @@ async function idOf(term) {
   } finally { db.close(); }
   return null;
 }
-await Promise.all(process.argv.slice(2).map(async (t) => { try { const r = await idOf(await get(t)); if (r) out[t] = r; } catch { /* left out */ } }));
-process.stdout.write(JSON.stringify(out));
+export async function sessions(names) {
+  const out = {};
+  await Promise.all(names.map(async (t) => { try { const r = await idOf(await get(t)); if (r) out[t] = r; } catch { /* left out */ } }));
+  return out;
+}
+if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) process.stdout.write(JSON.stringify(await sessions(process.argv.slice(2))));

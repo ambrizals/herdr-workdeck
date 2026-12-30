@@ -22,7 +22,9 @@ const env = () => {
     anyAgent: Boolean(a?.failed || ["claude", "kilo", "opencode"].some((x) => a?.[`${x}.path`])), wanted: { ...m.wanted, ...(open.has("kube") && m.wanted?.kubectl !== false ? { kubectl: true } : {}) } };
 };
 export const where = env;
-export const row = (id) => ({ id, ...C.withChoice(C.stateOf(id, now.facts[asked(id)], env()), memory().wanted?.[id]) });
+export const row = (id) => ({ id, ...C.withChoice(C.stateOf(id, now.facts[asked(id)], env()), C.unneeded(id, modulesOff()) ? false : memory().wanted?.[id]) });
+export const modulesOff = () => shared("modules.off") ?? [];
+export const flip = (id) => { setShared("modules.off", C.switched(modulesOff(), id)); publish(); };
 export const rows = () => C.PARTS.map((p) => row(p.id));
 export const checkedAt = () => now.at;
 /** The check in check.sh that a part belongs to. */

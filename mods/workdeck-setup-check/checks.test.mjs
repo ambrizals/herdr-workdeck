@@ -91,6 +91,12 @@ test("results", () => {
 });
 
 // check.sh itself, with a made-up computer.
+test("parts that are off, and the programs only they need", () => {
+  assert.deepEqual(C.switched([], "kube"), ["kube"]); assert.deepEqual(C.switched(["kube", "db"], "kube"), ["db"]); assert.deepEqual(C.switched([], "asks"), []);
+  assert.equal(C.unneeded("gh", ["prs"]), false); assert.equal(C.unneeded("gh", ["prs", "issues"]), true);
+  assert.equal(C.unneeded("node", C.MODULES.map((m) => m.id)), false); assert.equal(C.unneeded("kubectl", []), false);
+  for (const m of C.MODULES) for (const id of m.uses) assert.ok(C.part(id), id);
+});
 test("check.sh finds programs in a made-up computer", () => {
   const top = fs.mkdtempSync(path.join(os.tmpdir(), "setup-")), root = path.join(top, "root"), mods = path.join(top, "mods"), here = path.dirname(new URL(import.meta.url).pathname);
   const put = (f, body) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, body, { mode: 0o755 }); };

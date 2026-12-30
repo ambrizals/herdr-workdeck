@@ -11,7 +11,7 @@ import { blank, toText } from "./scene.mjs";
 import { install, installed } from "./setup.mjs";
 
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".json": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".woff2": "font/woff2", ".txt": "text/plain" };
-const OURS = new Set(["page.js", "scene.mjs", "merge.mjs"]), VERSIONS = path.join(DATA, "earlier"), IDLE = 2 * 3600_000;
+const OURS = new Set(["page.js", "scene.mjs", "merge.mjs"]), VERSIONS = path.join(DATA, "earlier"), IDLE = 10 * 60_000; // without a page; the top bar starts it again (workdeck-topbar/draw-tab.js)
 // Nothing from outside: no script, picture, font, frame or request that isn't this server's or in the page itself.
 const POLICY = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob:; worker-src 'self' blob:; frame-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'";
 // The worker that cuts fonts to the letters used (for exports) is WebAssembly glue that makes functions from text.

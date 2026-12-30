@@ -346,12 +346,11 @@ export async function contextOf(term, home, state) {
   } finally { db.close(); }
 }
 
-async function main(args) {
-  const i = args.indexOf('--state');
-  const file = i < 0 ? null : args.splice(i, 2)[1];
+/** The contexts of these terminals. file: what is kept between two looks. */
+export async function contexts(names, file = null) {
   const state = { claude: {}, compacts: {}, limits: {}, ...(file && json(file)) };
   const out = {};
-  await Promise.all(args.map(async (t) => {
+  await Promise.all(names.map(async (t) => {
     try { const c = await contextOf(await get(t), os.homedir(), state); if (c) out[t] = c; } catch (e) { process.stderr.write(`${t}: ${e.message}\n`); }
   }));
   if (file) {
@@ -359,6 +358,10 @@ async function main(args) {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(`${file}.${process.pid}`, JSON.stringify(state)); fs.renameSync(`${file}.${process.pid}`, file);
   }
-  process.stdout.write(JSON.stringify(out));
+  return out;
+}
+async function main(args) {
+  const i = args.indexOf('--state'), file = i < 0 ? null : args.splice(i, 2)[1];
+  process.stdout.write(JSON.stringify(await contexts(args, file)));
 }
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) await main(process.argv.slice(2));

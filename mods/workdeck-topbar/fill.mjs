@@ -26,7 +26,7 @@ export function front(text) {
 // What to send: a color, "reset", or null for nothing.
 export const change = (had, now, color) => (now && color ? (had?.pid === now.pid && had.color === color ? null : color) : had ? "reset" : null);
 
-async function main([file, ...terminals]) {
+export async function fill(file, terminals) {
   const state = json(file), before = JSON.stringify(state);
   await Promise.all(terminals.filter((t) => /^[\w./-]+$/.test(t)).map(async (t) => {
     let info; try { info = JSON.parse(await run("hc", ["get", t, "--json"])); } catch { delete state[t]; return; } // closed
@@ -44,4 +44,4 @@ async function main([file, ...terminals]) {
   }));
   if (JSON.stringify(state) !== before) { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(`${file}.tmp`, JSON.stringify(state)); fs.renameSync(`${file}.tmp`, file); }
 }
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main(process.argv.slice(2));
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await fill(process.argv[2], process.argv.slice(3));

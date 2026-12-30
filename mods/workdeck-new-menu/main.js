@@ -102,12 +102,13 @@ export default class NewMenu extends View {
       .when(own, el => el.child(svg("mods/workdeck-topbar/icons-external.svg").size(11).text_color(t.foreground))).child(own ? "browser" : "tab");
   }
   render() {
-    const t = theme();
+    const t = theme(), off = new Set(shared("modules.off") ?? []); // turned off in Setup check
+    const db = !off.has("db"), kube = !off.has("kube"), fig = this.fig && !off.has("figcraft"), draw = this.draw && !off.has("draw");
     const space = spaces().find(s => s.active);
     const startAgent = agent => run("tab.new", { space: space?.id, argv: agent.run });
     const installed = this.agents.filter(a => a.installed);
     const choices = this.failed ? installed : [...installed, ...this.agents.filter(a => !a.installed).slice(0, 2)];
-    return v_flex().min_h(0).w_full().h(Math.min(572, 268 + (this.fig ? 31 : 0) + (this.draw ? 31 : 0) + Math.max(1, choices.length + (this.failed ? 1 : 0)) * 31)).bg(t.popover).p(5).text_size(12.8)
+    return v_flex().min_h(0).w_full().h(Math.min(572, 206 + (db ? 31 : 0) + (kube ? 31 : 0) + (fig ? 31 : 0) + (draw ? 31 : 0) + Math.max(1, choices.length + (this.failed ? 1 : 0)) * 31)).bg(t.popover).p(5).text_size(12.8)
       .id("new-menu").track_focus(this.handle)
       .on_key_down((e) => {
         if (e.modifiers.control || e.modifiers.platform || e.modifiers.alt) return;
@@ -117,14 +118,14 @@ export default class NewMenu extends View {
         startAgent(agent);
       })
       .child(this.row("terminal", svg("icons/shell.svg").size(14), "Terminal", () => run("tab.new", { space: space?.id }), shortcut("tab.new")))
-      .child(this.row("db-explorer", svg("mods/workdeck-new-menu/database.svg").size(14).text_color(t.foreground), "DB Explorer",
-        () => run("tab.new", { space: space?.id, mod: "workdeck-db-explorer", name: "DB Explorer" }), modShortcut("workdeck-db-explorer")))
-      .child(this.row("kube", svg("mods/kube/icons/kube.svg").size(14).text_color(t.foreground), "Kubernetes",
-        () => run("tab.new", { space: space?.id, mod: "kube", name: "Kubernetes" }), modShortcut("Kubernetes")))
+      .when(db, el => el.child(this.row("db-explorer", svg("mods/workdeck-new-menu/database.svg").size(14).text_color(t.foreground), "DB Explorer",
+        () => run("tab.new", { space: space?.id, mod: "workdeck-db-explorer", name: "DB Explorer" }), modShortcut("workdeck-db-explorer"))))
+      .when(kube, el => el.child(this.row("kube", svg("mods/kube/icons/kube.svg").size(14).text_color(t.foreground), "Kubernetes",
+        () => run("tab.new", { space: space?.id, mod: "kube", name: "Kubernetes" }), modShortcut("Kubernetes"))))
       .when(this.web, el => el.child(this.row("browser", svg("mods/cockpit-browser/icons/globe.svg").size(14).text_color(t.foreground), "Browser",
         () => shared("web.opens")?.browser === "own" ? run("workdeck-topbar.outside") : run("tab.new", { space: space?.id, mod: "cockpit-browser", name: "Browser", props: { terminal: panes().find(p => p.focused)?.terminal ?? null } }), this.opens("browser", t))))
-      .when(this.fig && !space?.machine, el => el.child(this.row("figcraft", svg("mods/workdeck-figcraft/icons/pen.svg").size(14).text_color(t.foreground), "FigCraft", () => run("workdeck-topbar.designs"), this.web ? this.opens("figcraft", t) : "in your browser")))
-      .when(this.draw && !space?.machine, el => el.child(this.row("drawing", svg("mods/workdeck-draw/icons/pencil.svg").size(14).text_color(t.foreground), "Drawing", () => run("workdeck-topbar.drawings"), this.web ? this.opens("drawing", t) : "in your browser")))
+      .when(fig && !space?.machine, el => el.child(this.row("figcraft", svg("mods/workdeck-figcraft/icons/pen.svg").size(14).text_color(t.foreground), "FigCraft", () => run("workdeck-topbar.designs"), this.web ? this.opens("figcraft", t) : "in your browser")))
+      .when(draw && !space?.machine, el => el.child(this.row("drawing", svg("mods/workdeck-draw/icons/pencil.svg").size(14).text_color(t.foreground), "Drawing", () => run("workdeck-topbar.drawings"), this.web ? this.opens("drawing", t) : "in your browser")))
       .child(div().px(9).pt(8).pb(4).text_size(11).text_color(t.dim).child("Start an agent"))
       .child(v_flex().flex_1().min_h(0).overflow_y_scrollbar()
         .children(choices.map((a, i) => this.row(a.key, a.tint ? svg(a.icon).size(14).text_color(t.foreground) : image(a.icon).size(14), a.name,

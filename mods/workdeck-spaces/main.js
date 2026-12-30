@@ -376,11 +376,16 @@ export default class Spaces extends View {
     const list = panes().filter(H.agentOf), asked = list.map((p) => `${p.terminal} ${p.title}`).sort().join("\n");
     if (!list.length || (asked === this.askedFor && Date.now() - this.askedAt < 30000)) return;
     this.finding = true; this.askedFor = asked; this.askedAt = Date.now();
-    cx.spawn(async () => {
+    cx.spawn(async (cx) => {
       try {
-        const r = await exec("/bin/sh", [`${appHome()}/mods/workdeck-topbar/node.sh`, `${appHome()}/mods/workdeck-spaces/sessions.mjs`, ...list.map((p) => p.terminal)], { timeout: 15000 });
+        // The top bar's helper (workdeck-topbar/helper.js) when that is there.
+        const names = list.map((p) => p.terminal), ask = (globalThis[Symbol.for("workdeck-topbar.ask")] ?? ((_cx, _job, _question, slow) => slow()));
+        const got = await ask(cx, "sessions", { names }, async () => {
+          const r = await exec("/bin/sh", [`${appHome()}/mods/workdeck-topbar/node.sh`, `${appHome()}/mods/workdeck-spaces/sessions.mjs`, ...names], { timeout: 15000 });
+          return r.code === 0 ? JSON.parse(r.stdout) : null;
+        });
         const here = new Set(panes().map((p) => p.terminal));
-        if (r.code === 0) this.sessions = Object.fromEntries(Object.entries({ ...this.sessions, ...JSON.parse(r.stdout) }).filter(([x]) => here.has(x)));
+        if (got) this.sessions = Object.fromEntries(Object.entries({ ...this.sessions, ...got }).filter(([x]) => here.has(x)));
       } catch { /* the last answer stays */ } finally { this.finding = false; }
     });
   }

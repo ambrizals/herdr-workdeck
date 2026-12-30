@@ -104,6 +104,10 @@ Then merge what you want of `keys.json` into your own, and `programs.json` if yo
 
 Click **Setup check** at the bottom of the sidebar. It looks for the programs below, says what each one is for, and shows the command to install it.
 
+### Turn off what you don't use
+
+Scroll down in **Setup check** to **Parts of Workdeck**. You can turn off DB Explorer, Kubernetes, FigCraft, Drawings, PRs, Issues and YouTube Music. A part that is off isn't in the **+** menu or the top bar, and its shortcut says that it is off. Tabs that are open stay, and nothing you saved is removed. It can still be in the `cmd-shift-p` list.
+
 ### Optional parts
 
 | For | You need |
@@ -188,6 +192,8 @@ Mods run with your permissions. These reach outside their own folder:
 - **DB Explorer**: runs `docker exec`, `psql` or Python against the databases you choose. It writes only while editing is on, which it is from the start for a database labelled Local.
 - **Drawings**: downloads Excalidraw's packages from npm when you press Download, and checks each against a fixed checksum. A small server on this computer only, with a key in its address, reads and saves `.excalidraw` files in the project. Sending a drawing to an agent uses the clipboard. `connect.mjs` changes your agents' settings, only when you run it, and keeps copies.
 - **Setup check**: asks each program for its version, and `gh` whether you are signed in, after each start. You can turn the start check off on its page. An install command runs only when you click it, in a terminal tab.
+- **Helper**: one small Node.js program reads context, cost, subagents, questions and session names for the bars and lists. It listens only on this computer (`127.0.0.1`), needs a key that only your user can read, and ends after 3 minutes without questions. Without it, the mods start a program for each look.
+- **FigCraft and Drawings** each run a server on this computer while a page is open. It ends about 10 minutes after the last page is closed.
 - **YT Music**: a small background script controls the YouTube Music tab in Chrome.
 
 ## Changing it

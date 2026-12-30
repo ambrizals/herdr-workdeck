@@ -66,11 +66,13 @@ export default class SetupCheck extends View {
     cx.timer.every(60000, (cx) => { if (window()?.visible) cx.notify(); }); // "2 minutes ago"
     cx.spawn(async (cx) => { for (;;) { this.command(String(await nextCommand()), cx); cx.notify(); } });
   }
-  // From a key or the shell: workdeck-setup-check.check, .report, .open:<part>, .install:<part>, .to:<part>
+  // From a key or the shell: workdeck-setup-check.check, .report, .open:<part>, .install:<part>, .to:<part>, .parts, .part:<module> (turns it on or off)
   command(text, cx) {
     const [what, id] = text.split(":"), known = Boolean(C.part(id));
     if (what === "check") this.check(cx);
     else if (what === "report") this.copyReport(cx);
+    else if (what === "part" && C.MODULES.some((m) => m.id === id)) S.flip(id);
+    else if (what === "parts") this.scroll.scroll_to_item(1 + C.GROUPS.length);
     else if (what === "open" && known) this.open = { [id]: !this.open[id] };
     else if (what === "install" && known) install(id);
     if (known) this.scroll.scroll_to_item(this.indexOf(id));
@@ -203,11 +205,25 @@ export default class SetupCheck extends View {
       .on_size_change((size, cx) => { if (Math.abs(size.width - (this.width ?? 0)) > 2) { this.width = size.width; cx.notify(); } })
       .child(v_flex().id("setup-list").flex_1().min_h(0).overflow_y_scrollbar().track_scroll(this.scroll).px(wide ? 20 : 12).py(16).gap(16)
         .child(h_flex().w_full().max_w(940).mx_auto().gap(8).flex_wrap().flex_none().child(tile("setup-n-ready", "ready", n.ready, "Ready")).child(tile("setup-n-step", "step", n.step, "Need a step")).child(tile("setup-n-missing", "missing", n.missing, "Missing")).child(tile("setup-n-off", "off", n.off, "Not used")))
-        .children(C.GROUPS.map((g) => this.group(t, g, list.filter((r) => C.part(r.id).group === g.id)))))
+        .children(C.GROUPS.map((g) => this.group(t, g, list.filter((r) => C.part(r.id).group === g.id))))
+        .child(this.parts(t)))
       .child(bar(h_flex()).h(38).border_t(1).border_color(t.border).text_size(12).text_color(t.muted)
         .child(div().flex_1().min_w(0).truncate().child("Workdeck installs nothing without asking. Each step shows its command first."))
         .when(barless, (e) => e.child(L.button(t, "setup-report", this.copied === "report" ? "Copied" : "Copy report", (cx) => this.copyReport(cx), { small: true })).child(L.button(t, "setup-again", "Check again", (cx) => this.check(cx), { small: true, off: busy })))
         .child(div().flex_none().child("Check at every start")).child(L.toggle(t, "setup-auto", auto, () => S.remember({ auto: !auto }))));
+  }
+  /** What can be turned off. A whole row is its switch. */
+  parts(t) {
+    const off = S.modulesOff();
+    return v_flex().id("setup-parts").w_full().max_w(940).mx_auto().flex_none().gap(7)
+      .child(h_flex().px(1).items_center().justify_between().child(div().text_size(13).font_semibold().child("Parts of Workdeck")).child(div().text_size(11.5).text_color(t.dim).child("turn off what you don't use")))
+      .child(v_flex().w_full().rounded(9).overflow_hidden().border_1().border_color(t.border).bg(L.soft(t.raised, "66")).children(C.MODULES.map((m, i) => {
+        const on = !off.includes(m.id), act = (cx) => { S.flip(m.id); cx.notify(); };
+        return h_flex().id(`setup-part-${m.id}`).min_h(44).px(12).py(5).gap(12).items_center().cursor_pointer().when(i > 0, (e) => e.border_t(1).border_color(t.border)).hover((s) => s.bg(t.hover)).on_click((_e, cx) => act(cx))
+          .child(v_flex().flex_1().min_w(0).child(div().truncate().text_size(13).font_medium().text_color(on ? t.foreground : t.muted).child(m.name)).child(div().truncate().text_size(11.5).text_color(t.muted).child(m.about)))
+          .child(div().flex_none().text_size(12).text_color(t.dim).child(on ? "On" : "Off")).child(L.toggle(t, `setup-switch-${m.id}`, on, act, m.name));
+      })))
+      .child(div().px(1).text_size(11.5).text_color(t.dim).whitespace_normal().child("Off means it doesn't start. Tabs that are open stay until you close them, and nothing you saved is removed."));
   }
   group(t, g, list) {
     const ready = list.filter((r) => r.state === "ready").length, none = g.id === "agents" && list.every((r) => r.state === "missing");

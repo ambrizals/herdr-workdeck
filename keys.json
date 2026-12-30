@@ -69,6 +69,8 @@
     "cmd-b": "terminal",
     "cmd-shift-p": "workdeck-topbar.over:app.palette",
     "cmd-p": "workdeck-topbar.over:mod.open:picker",
-    "cmd-shift-e": "workdeck-topbar.drawings"
+    "cmd-shift-e": "workdeck-topbar.drawings",
+    "ctrl-shift-d": "workdeck-topbar.module:db",
+    "cmd-shift-k": "workdeck-topbar.module:kube"
   }
 }
