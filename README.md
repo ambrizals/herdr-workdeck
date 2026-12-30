@@ -1,5 +1,7 @@
 # Workdeck
 
+[![Tests](https://github.com/ambrizals/herdr-workdeck/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/ambrizals/herdr-workdeck/actions/workflows/tests.yml)
+
 A [Herdr](https://herdr.dev) layout for running several coding agents (Claude Code, OpenCode, Kilo Code) side by side: projects and tabs on the left, the agent's name, context use and cost in the top bar, and Files, Git, PRs, Issues and an Inbox on the right.
 
 ![Workdeck](preview.png)
@@ -187,7 +189,7 @@ In the drawings list, **From the database diagram** turns the tables open in DB 
 - **Local, Staging or Production:** set this for each connection under **Info**. The first label is only guessed from the name. Production opens read-only, asks for the database's name before editing, turns editing off after 15 minutes, and blocks drop and empty.
 - **Import and export:** CSV, JSON and SQL. A large import is saved in parts.
 
-The protection guards against mistakes. It isn't a security boundary: for that, sign in with a database user that can only read. Tables without a primary key or a suitable unique index stay read-only. Tested with Postgres 16, MySQL 8.4 and SQLite.
+The protection guards against mistakes. It isn't a security boundary: for that, sign in with a database user that can only read. Tables without a primary key or a suitable unique index stay read-only. Tested with Postgres 16 and 17, MySQL 8.4 and SQLite.
 
 ## What it reads and runs
 
@@ -211,12 +213,16 @@ Mods run with your permissions. These reach outside their own folder:
 
 ## Changing it
 
-`scripts/sync.py` rebuilds `layouts/`, `mods/`, `keys.json` and `programs.json` from the Herdr home the layout is made in. It never reads Herdr's saved state. Edit there, not here.
+`scripts/sync.py` rebuilds `layouts/`, `mods/`, `keys.json` and `programs.json` from the Herdr home the layout is made in. It never reads Herdr's saved state. It is for the maintainer: it replaces those folders, so don't run it on your own copy. To contribute, edit `mods/` here.
+
+Working with a coding agent? `AGENTS.md` and the skills in `.claude/skills/` tell Claude Code, OpenCode and Kilo Code what is where, the rules for a change, and how to test it.
 
 ```sh
 node --test $(find mods -name '*.test.*js')
 for m in branch-pr branch-issue; do (cd helper/$m && go test ./...); done
 ```
+
+GitHub runs these on macOS and Linux for each change, and DB Explorer's tests with a real Postgres and MySQL.
 
 ## Credits
 
