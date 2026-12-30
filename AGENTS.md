@@ -1,6 +1,8 @@
 # Workdeck, for coding agents
 
-Workdeck is a layout for the [Herdr](https://herdr.dev) desktop app: 33 mods (small JavaScript interfaces), a layout, keys, two Go helpers and add-ons for running Claude Code, OpenCode and Kilo Code side by side. There is no build step and no `package.json`.
+Workdeck is a layout for the [Herdr](https://herdr.dev) desktop app: 33 mods (small JavaScript interfaces), a layout, keys, two Go helpers and add-ons for running Claude Code, OpenCode and Kilo Code side by side. There is no build step and nothing to install.
+
+**Each folder has a `README.md`** with its purpose, what to watch out for and what each file does. Read it before opening the code, and name the files you used from it. If it answers the question, you don't need to read more. `mods/README.md` lists every mod.
 
 ## Where things are
 
@@ -12,7 +14,7 @@ Workdeck is a layout for the [Herdr](https://herdr.dev) desktop app: 33 mods (sm
 | `keys.json`, `programs.json` | Shortcuts, and how Kilo is recognised |
 | `helper/branch-pr`, `helper/branch-issue` | Go programs for PRs and for Linear issues |
 | `extras/kilo`, `extras/cockpit-browser` | Kilo's status plugin, and browser tabs for people who have Cockpit |
-| `scripts/sync.py` | Only for the maintainer. See below |
+| `scripts/` | `sync.py` is only for the maintainer. See below |
 | `.github/workflows/tests.yml` | Unit, integration and Go tests |
 
 `README.md` is for people. `RECIPE.md` is for an agent that installs the layout. Herdr's own guide for mods is `~/.config/herdr-app/AGENTS.md` on a computer with Herdr: read it before writing interface code.

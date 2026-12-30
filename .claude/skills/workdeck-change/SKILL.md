@@ -9,7 +9,8 @@ description: Rules and steps for changing or adding a Workdeck mod - layout and 
 2. **Read Herdr's guide** for interface code: `~/.config/herdr-app/AGENTS.md` and `herdr.d.ts`. The interface library isn't React or HTML, so don't guess its functions.
 3. **Change it**, with the logic in a file without interface code, so that `node --test` can load it (`closed.js` beside `closed-view.js` is an example).
 4. **Test it**: see the `workdeck-test-release` skill.
-5. **Update `README.md`** when a person sees the change, and `RECIPE.md` when installing changes. If a mod reads, runs or downloads something new, say so under "What it reads and runs".
+5. **Update the README of the folder** when you add, remove or repurpose a file. `scripts/readmes.test.mjs` fails when one isn't mentioned. A new mod also needs a line in `mods/README.md`.
+6. **Update the project's `README.md`** when a person sees the change, and `RECIPE.md` when installing changes. If a mod reads, runs or downloads something new, say so under "What it reads and runs".
 
 ## Which copy to edit
 

@@ -5,7 +5,7 @@ description: Map of the Workdeck project - which mod does what, where its data c
 
 # Map of Workdeck
 
-Each folder in `mods/` is one mod. `mod.json` describes it and `main.js` draws it. Other `.js` files are its parts, `.mjs` files are Node.js programs it runs, and `*.test.*js` are its tests.
+Each folder in `mods/` is one mod. `mod.json` describes it and `main.js` draws it. Other `.js` files are its parts, `.mjs` files are Node.js programs it runs, and `*.test.*js` are its tests. The folder's `README.md` lists every file with what it does: read that first.
 
 ## On screen
 

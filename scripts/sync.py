@@ -84,6 +84,8 @@ def cockpit():
 
 
 def main():
+    # Most READMEs of the folders are written here, not in the Herdr home.
+    kept = {p: p.read_text() for d in ("mods", "layouts") for p in [REPO / d / "README.md", *(REPO / d).glob("*/README.md")] if p.exists()}
     for d in ("mods", "layouts"):
         shutil.rmtree(REPO / d, ignore_errors=True)
         (REPO / d).mkdir()
@@ -126,7 +128,10 @@ def main():
     if plugin.exists():
         shutil.copy2(plugin, REPO / "extras/kilo/herdr-status.js")
     cockpit()
-    print(f"{len(list((REPO / 'mods').iterdir()))} mods written to {REPO / 'mods'}")
+    for p, text in kept.items():
+        if p.parent.is_dir() and not p.exists():
+            p.write_text(text)
+    print(f"{sum(p.is_dir() for p in (REPO / 'mods').iterdir())} mods written to {REPO / 'mods'}")
 
 
 main()

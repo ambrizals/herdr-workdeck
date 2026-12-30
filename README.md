@@ -104,7 +104,7 @@ Or by hand, from a clone. This never overwrites a mod you already have, it only 
 
 ```sh
 H="${HERDR_APP_HOME:-$HOME/.config/herdr-app}"
-for m in mods/*; do n=$(basename "$m"); [ -e "$H/mods/$n" ] && echo "already there, skipped: $n" || cp -R "$m" "$H/mods/$n"; done
+for m in mods/*; do [ -d "$m" ] || continue; n=$(basename "$m"); [ -e "$H/mods/$n" ] && echo "already there, skipped: $n" || cp -R "$m" "$H/mods/$n"; done
 [ -e "$H/layouts/workdeck.json" ] && echo "layout already there" || cp layouts/workdeck.json "$H/layouts/"
 herdr-app do layout.switch '{"name":"workdeck"}'
 ```
@@ -215,10 +215,10 @@ Mods run with your permissions. These reach outside their own folder:
 
 `scripts/sync.py` rebuilds `layouts/`, `mods/`, `keys.json` and `programs.json` from the Herdr home the layout is made in. It never reads Herdr's saved state. It is for the maintainer: it replaces those folders, so don't run it on your own copy. To contribute, edit `mods/` here.
 
-Working with a coding agent? `AGENTS.md` and the skills in `.claude/skills/` tell Claude Code, OpenCode and Kilo Code what is where, the rules for a change, and how to test it.
+Working with a coding agent? `AGENTS.md` and the skills in `.claude/skills/` tell Claude Code, OpenCode and Kilo Code what is where, the rules for a change, and how to test it. Each folder has a README too: start with [mods](mods/README.md).
 
 ```sh
-node --test $(find mods -name '*.test.*js')
+node --test $(find mods scripts -name '*.test.*js')
 for m in branch-pr branch-issue; do (cd helper/$m && go test ./...); done
 ```
 
