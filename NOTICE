@@ -21,7 +21,7 @@ From Herdr, https://github.com/herdrdev/herdr-app, Apache-2.0
   mods/workdeck-toast            from toast. Changed: one message is hidden while a separate window is open
 
 From herdr-powertools, https://github.com/stefanoginella/herdr-powertools (044d10d), Apache-2.0
-  mods/git-panel                 changed: sliding, how files open, the graph's look, commit search, the run window, names of agents
+  mods/git-panel                 changed: sliding, how files open, the graph's look, commit search, the run window, names of agents, new branches in the picker
   mods/git-diff                  changed: opens in a tab, no file list, top bar controls
   mods/file-explorer             changed: sliding, files open in new tabs
   mods/file-editor               changed: changed lines are highlighted, top bar controls

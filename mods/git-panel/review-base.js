@@ -3,6 +3,8 @@ import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Scrollbar, VirtualListScrollHandle, v_virtual_list } from "gpui-base";
 import { props, closeOverlay, theme, nextCommand, keys } from "herdr";
 import * as C from "./controls.js";
+import { nameError } from "./git.js";
+import { newBranch, makeRequest } from "./make-branch.js";
 import { request } from "./ops.js";
 
 const CHROME = (name) => `mods/workspace-chrome/${name}.svg`;
@@ -33,7 +35,7 @@ export default class BranchPicker {
     this.review = Boolean(p.reviewBase);
     this.back = true; // whether the list that lent the keyboard gets it back (main.js, close())
     this.refs = this.target.refs.filter(({ ref }) => !this.review || ref !== this.target.branch);
-    this.input = InputState.new({ placeholder: this.review ? "Find a base branch" : "Find a branch" });
+    this.input = InputState.new({ placeholder: this.review ? "Find a base branch" : "Find or create a branch" });
     this.scroll = VirtualListScrollHandle.new();
     this.match("");
     this.input.on("change", (_e, cx) => { this.match(this.input.value()); cx.notify(); });
@@ -56,6 +58,8 @@ export default class BranchPicker {
   match(query) {
     const words = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
     this.matches = this.refs.filter((row) => words.every((word) => row.name.toLowerCase().includes(word)));
+    const make = this.review ? null : newBranch(query, this.refs, this.target.head);
+    if (make) this.matches.push(make); // last: Enter takes a branch that is there first
     this.at = 0;
     this.scroll.scroll_to_item(0, "top");
   }
@@ -67,10 +71,16 @@ export default class BranchPicker {
     this.back = !this.review;
     closeOverlay(this.id);
     if (this.review) request({ root, on, tab, branch, base: row.ref, op: "review-branch" });
+    else if (row.make) request(makeRequest(row, this.target));
     else if (!row.current) request({ root, on, row, op: "pick-branch", expect: { branch, refs: [[row.ref, row.sha]] } });
   }
 
   row(t, row, selected) {
+    if (row.make) return h_flex().w_full().h(ROW).px(8).gap(8).items_center().rounded(6).cursor_pointer().bg(selected ? t.selected : t.popover).hover((s) => s.bg(t.hover))
+      .child(svg(CHROME("plus")).size(13).flex_none().text_color(t.accent))
+      .child(v_flex().flex_1().min_w(0).gap(1)
+        .child(div().truncate().text_size(12.5).text_color(t.accent).child(`New branch “${row.name}”`))
+        .child(div().truncate().text_size(11).text_color(t.muted).child(`From ${this.target.branch ?? row.sha.slice(0, 7)}, and switch to it`)));
     const state = row.current ? "Current" : row.checkedOut ? "In a worktree" : row.remote ? "Remote" : "";
     return h_flex().w_full().h(ROW).px(8).gap(8).items_center().rounded(6).cursor_pointer().bg(selected ? t.selected : t.popover).hover((s) => s.bg(t.hover))
       .child(svg(CHROME(row.current ? "check" : "git-branch")).size(13).flex_none().text_color(selected ? t.accent : t.dim))
@@ -88,7 +98,7 @@ export default class BranchPicker {
     if (bound !== JSON.stringify(keys())) cx.spawn(async (cx) => { await cx.sleep(0); bind(cx); });
     const t = theme(), rows = this.matches, selected = this.at;
     const active = rows[selected];
-    const verb = this.review ? "Compare" : active?.checkedOut && !active.current ? "Go to" : "Switch";
+    const verb = this.review ? "Compare" : active?.make ? "Create" : active?.checkedOut && !active.current ? "Go to" : "Switch";
     return v_flex().id("git-branch-picker").key_context("GitBranchPicker").size_full().min_h(0).items_stretch().p(18).gap(10).bg(t.popover).text_color(t.foreground)
       .child(h_flex().flex_none().items_center().gap(8)
         .child(div().flex_1().min_w(0).truncate().text_size(15).font_semibold().child(this.review ? "Review " + label(this.target.branch) : "Switch branch"))
@@ -99,7 +109,7 @@ export default class BranchPicker {
           ? v_virtual_list("git-branch-matches", rows.length, ROW, (i) => rows[i].ref,
             (range) => rows.slice(range.start, range.end).map((row, i) => this.row(t, row, range.start + i === selected)))
             .size_full().track_scroll(this.scroll).on_item_click((ref) => this.pick(rows.find((row) => row.ref === ref)))
-          : C.message(t, "No matching branches")))
+          : C.message(t, (!this.review && nameError(this.input.value().trim())) || "No matching branches")))
         .when(rows.length > 0, (e) => e.child(Scrollbar.vertical("git-branch-matches").viewport_from_layout().absolute().inset_0())))
       .child(div().flex_none().px(6).text_size(11).text_color(t.dim).child(`↑ ↓ Navigate · Enter ${verb} · Esc Close`));
   }

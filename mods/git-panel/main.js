@@ -827,7 +827,7 @@ class GitPanel extends View {
     });
     const recent = (a, b) => Number(Boolean(b.current)) - Number(Boolean(a.current)) || b.time - a.time || a.name.localeCompare(b.name);
     const refs = [...local.sort(recent), ...remote.sort(recent)];
-    const target = { root, on, branch, refs };
+    const target = { root, on, branch, refs, head: this.status.oid ?? null };
     if (review) {
       const preferred = ["refs/remotes/origin/main", "refs/heads/main", "refs/remotes/origin/master", "refs/heads/master"];
       const rank = (ref) => preferred.includes(ref) ? preferred.indexOf(ref) : preferred.length;
