@@ -37,7 +37,7 @@ Ask before starting Docker or removing a container you didn't start.
 - **Integration** on Linux with Postgres 17, MySQL 8.4 and SQLite. A skipped test counts as a failure here.
 - **Go helpers**: vet, test and build.
 
-The macOS jobs can wait several minutes for a machine. CI has no Herdr, so `herdr-app check` and how things look must be checked on a computer with Herdr.
+The macOS jobs are optional: GitHub often has no Mac free, so they can wait and then give up without failing the run. A green run therefore doesn't prove macOS: open those jobs, or run the tests on a Mac before a release. CI has no Herdr, so `herdr-app check` and how things look must be checked on a computer with Herdr.
 
 When only Linux fails, look for a program that is in another place, or an argument over 128 kB. Fix the cause; don't skip the test.
 

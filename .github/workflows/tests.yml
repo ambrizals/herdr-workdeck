@@ -18,6 +18,8 @@ jobs:
     name: Unit (${{ matrix.os }}, Node ${{ matrix.node }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
+    # Optional on macOS: GitHub often has no Mac free, and gives up after 15 minutes. Its result still shows.
+    continue-on-error: ${{ matrix.os == 'macos-latest' }}
     strategy:
       fail-fast: false
       matrix:
