@@ -12,8 +12,8 @@ export const SHOWN_LIMIT = 500;
 export const CELL_LIMIT = 500;
 export const OUTPUT_LIMIT = 8_000_000;
 export const TIMEOUT_MS = 30_000;
-// Linux takes at most 128 kB in one argument, so longer SQL goes to a container in pieces and into the client
-// through a pipe. All arguments of a command together must stay under 1 MB on macOS.
+// Linux takes at most 128 kB in one argument, so longer SQL goes to Python or a container in pieces, and there into
+// the client through a pipe. All arguments of a command together must stay under 1 MB on macOS.
 const ONE_ARGUMENT = 120_000; // bytes
 const PIECE = 40_000; // characters, at most 3 bytes each
 export const SQL_LIMIT = 900_000;
@@ -305,7 +305,7 @@ def query(path, sql, read_only, limit, timeout_ms, null, out_limit):
 try:
     a = sys.argv
     if a[1] == "find": find(a[5:], int(a[2]), tuple(json.loads(a[3])), set(json.loads(a[4])))
-    else: query(a[2], a[3], a[4] == "1", int(a[5]), int(a[6]), a[7], int(a[8]))
+    else: query(a[2], a[3] + "".join(a[9:]), a[4] == "1", int(a[5]), int(a[6]), a[7], int(a[8]))
 except sqlite3.OperationalError as e:
     msg = str(e)
     print("ERROR: " + ("statement timeout" if msg == "interrupted" else msg), file=sys.stderr)
@@ -318,8 +318,9 @@ except Exception as e:
 // The arguments for python3 that run SQL in a SQLite file. The file opens read-only unless changes
 // are allowed. SQL and path are arguments, so no shell reads them.
 export function sqliteArgs(path, sql, { readOnly = true, limitRows = false } = {}) {
-  return ["-c", SQLITE_PY, "query", path, checkLength(sql), readOnly ? "1" : "0", String(limitRows ? RESULT_LIMIT : 0),
-    String(readOnly ? TIMEOUT_MS : TIMEOUT_MS * 4), NULL_MARK, String(OUTPUT_LIMIT)];
+  const [start, ...rest] = pieces(checkLength(sql));
+  return ["-c", SQLITE_PY, "query", path, start, readOnly ? "1" : "0", String(limitRows ? RESULT_LIMIT : 0),
+    String(readOnly ? TIMEOUT_MS : TIMEOUT_MS * 4), NULL_MARK, String(OUTPUT_LIMIT), ...rest];
 }
 
 // The arguments for python3 that list the SQLite files in folders (and check single files).

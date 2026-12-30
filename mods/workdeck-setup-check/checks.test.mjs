@@ -105,7 +105,8 @@ test("check.sh finds programs in a made-up computer", () => {
     put(path.join(top, "data/workdeck-setup-check/test-root"), root);
     fs.mkdirSync(path.join(root, "home"), { recursive: true });
     const ask = (what, ...more) => C.parseFacts(execFileSync("/bin/sh", [path.join(mods, "workdeck-setup-check/check.sh"), what, "full", ...more], { encoding: "utf8" }));
-    assert.deepEqual(ask("kubectl"), {});
+    // Some computers, such as GitHub's, have a kubectl beside the system's own programs, where check.sh looks too.
+    if (!["/usr/bin", "/bin", "/usr/sbin", "/sbin"].some((d) => fs.existsSync(`${d}/kubectl`))) assert.deepEqual(ask("kubectl"), {});
     put(path.join(root, "opt/homebrew/bin/kubectl"), "#!/bin/sh\necho Client Version: v1.2.3\n");
     assert.equal(ask("kubectl").version, "Client Version: v1.2.3");
     put(path.join(root, "bin/gh"), "#!/bin/sh\n[ \"$1\" = --version ] && { echo gh version 2.1.0; exit; }\necho SECRET-TOKEN; echo SECRET >&2; exit 1\n");

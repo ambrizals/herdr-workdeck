@@ -338,6 +338,11 @@ test("SQLite: a file in a project's folder belongs to that project", () => {
 
 const hasPython = (() => { try { execFileSync("python3", ["-c", "import sqlite3"]); return true; } catch { return false; } })();
 
+test("SQLite: long SQL goes in pieces that Linux takes", () => {
+  const sql = `select '${"0123456789abcdé🙂".repeat(20000)}'`, args = sqliteArgs("/x.db", sql, { readOnly: false });
+  assert.ok(args.every((a) => Buffer.byteLength(a) < 128 * 1024)); assert.equal(args[4] + args.slice(10).join(""), sql);
+  assert.equal(sqliteArgs("/x.db", "select 1").length, 10);
+});
 test("SQLite: the helper finds files and runs the catalog queries", { skip: !hasPython }, () => {
   const dir = mkdtempSync(join(tmpdir(), "dbx-sqlite-"));
   try {
