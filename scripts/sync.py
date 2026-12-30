@@ -13,10 +13,10 @@ from pathlib import Path
 HOME = Path(os.environ.get("HERDR_APP_HOME") or Path.home() / ".config/herdr-app")
 REPO = Path(__file__).resolve().parent.parent
 MINE = ["topbar", "agents", "spaces", "asks", "balance", "db-explorer", "figcraft", "new-menu", "pane-controls",
-        "panel-ghost", "panel-toggle", "side-menu", "sub-list", "subagents", "yt-queue"]
+        "panel-ghost", "panel-toggle", "side-menu", "sub-list", "space-page", "subagents", "toast", "yt-queue"]
 NAMES = {f"my-{x}": f"workdeck-{x}" for x in MINE}
 NAMES |= {"herdbook-menu": "workdeck-menu", "herdbook-rename": "workdeck-rename"}
-CHROME = "workspace-chrome"  # Herdr ships one; ours is changed, so it goes by another name
+CHROME = "my-chrome"  # from Herdr's workspace-chrome, under a name of its own: Herdr puts its own files back
 UPSTREAM = ["agent-usage", "better-changes", "branch-issue", "branch-pr", "editor-links", "file-editor",
             "file-explorer", "git-diff", "git-panel", "kube", "yt-music"]
 # Their tests need helpers that live in herdr-powertools.

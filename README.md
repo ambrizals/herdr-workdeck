@@ -8,7 +8,13 @@ A [Herdr](https://herdr.dev) layout for running several coding agents (Claude Co
 
 ## Screenshots
 
-All with made-up data.
+All with made-up data. The ones below "A space in its own window" were taken before the sidebar changed.
+
+### A space in its own window
+
+Right-click a space and choose **Open in separate window**. It shows only that space, with the same tabs and the same running agents.
+
+![A space in its own window](screenshots/separate-window.png)
 
 ### Tabs with subagents
 
@@ -51,6 +57,15 @@ How the tables are connected.
 Browse a cluster, and select several resources to scale or delete.
 
 ![Kubernetes](screenshots/kubernetes.png)
+
+## Spaces
+
+- **Click a space** to see its page: a question that waits for you, and its tabs as cards. Click a card, or use the arrow keys and Enter, to open its terminal. Esc goes back.
+- **Filter the list** with *All*, *Needs you* and *Running*.
+- **Open in separate window**, on the page or in the right-click menu, gives a space a window of its own. Closing that window, or **Move back**, returns it. Nothing running stops.
+- In a separate window, `ctrl-cmd-s` or a click on the space's name brings the main window forward. Point at the top bar for its buttons.
+
+Each separate window is a second copy of Herdr, about 160 MB, with its settings in `~/.config/herdr-app-windows`. Browser tabs show only in the main window. Add database and Kubernetes connections in the main window: changes made in two windows at once can overwrite each other. Made and tested on macOS only.
 
 ## Install
 
@@ -118,6 +133,7 @@ The agent tools are set up for macOS only so far. FigCraft opens in your normal 
 Mods run with your permissions. These reach outside their own folder:
 
 - **Top bar, Inbox, subagents**: read Claude Code's transcripts in `~/.claude`, and OpenCode's and Kilo's databases in `~/.local/share`, to work out context, cost and open questions. The Inbox types your answer into the agent's terminal when you click one.
+- **Separate windows**: start a second Herdr with its own folder, `~/.config/herdr-app-windows`, that links to your mods and to what they save. On macOS, `osascript` brings a window forward.
 - **Balance**: runs `kilo profile` and asks `claude` for your plan's limits. Each program uses its own sign-in, and no key is read.
 - **Agent Usage**: reads the agents' local usage records, and Codex's sign-in file to tell accounts apart.
 - **Git, PRs, Issues**: run `git` and `gh`. They commit, push, comment or merge only when you click.

@@ -158,6 +158,7 @@ function items(p, git, sub, can) {
     case "space":
       return [
         ["Rename", "space.rename", { id: tg.id }],
+        ...ownWindow(tg.id),
         ...(git ? [["New worktree", "worktree", { space: tg.id, action: "new" }], ["Open worktree", "worktree", { space: tg.id, action: "open" }]] : []),
         ...(git === "linked" ? [["Remove worktree", "worktree", { space: tg.id, action: "remove" }]] : []),
         ["Close", "space.close", { id: tg.id }],
@@ -172,6 +173,15 @@ function items(p, git, sub, can) {
         ["Theme: atom one dark", "app.theme", { name: "atom-one-dark" }],
       ];
   }
+}
+
+// A space in a window of its own (mods/workdeck-spaces/own.sh); the spaces list says which ones are. Not another machine's.
+function ownWindow(id) {
+  const now = shared("space.windows"), icon = { icon: "mods/workdeck-topbar/icons-external.svg" };
+  if (!now || /[^A-Za-z0-9]/.test(id)) return [];
+  if (now.only) return [["Move back to main window", `workdeck-spaces.back:${id}`, {}, icon]];
+  if (now.ids.includes(id)) return [["Show its window", `workdeck-spaces.window:${id}`, {}, icon], ["Move back to this window", `workdeck-spaces.back:${id}`, {}, icon]];
+  return [["Open in separate window", `workdeck-spaces.window:${id}`, {}, icon]];
 }
 
 function menuIcon(command, meta) {

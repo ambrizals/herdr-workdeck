@@ -67,7 +67,7 @@ export default class NewMenu extends View {
   init(_props, cx) {
     // Only with the Cockpit browser mod installed.
     this.web = this.fig = false;
-    readTextFile(`${appHome()}/mods/cockpit-browser/mod.json`).then((x) => { if (x) { this.web = true; cx.notify(); } }).catch(() => {});
+    readTextFile(`${appHome()}/mods/cockpit-browser/pages.js`).then((x) => { if (x) { this.web = true; cx.notify(); } }).catch(() => {});
     readTextFile(`${appHome()}/mods/workdeck-figcraft/mod.json`).then((x) => { if (x) { this.fig = true; cx.notify(); } }).catch(() => {});
     const machine = spaces().find(s => s.active)?.machine;
     const where = machine ?? "";
@@ -90,6 +90,16 @@ export default class NewMenu extends View {
       .on_click(() => { if (enabled) { closeOverlay(props().overlay); action(); } })
       .child(icon).child(div().flex_1().child(name)).child(div().text_size(11).text_color(t.dim).child(hint));
   }
+  // Where a row's page opens: a tab here, or the computer's own browser. A click changes it for next time too.
+  opens(what, t) {
+    const own = shared("web.opens")?.[what] === "own";
+    return h_flex().id(`opens-${what}`).h(20).px(8).gap(5).items_center().rounded(10).border(1).border_color(t.border).text_color(own ? t.foreground : t.dim).cursor_pointer()
+      .hover(s => s.bg(t.hover).text_color(t.foreground))
+      .tooltip(own ? "Opens in your own browser. Click to open it in a tab" : "Opens in a tab. Click to open it in your own browser")
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click((_e, cx) => { cx.stop_propagation(); setShared("web.opens", { ...(shared("web.opens") ?? {}), [what]: own ? "tab" : "own" }); cx.notify(); })
+      .when(own, el => el.child(svg("mods/workdeck-topbar/icons-external.svg").size(11).text_color(t.foreground))).child(own ? "browser" : "tab");
+  }
   render() {
     const t = theme();
     const space = spaces().find(s => s.active);
@@ -111,8 +121,8 @@ export default class NewMenu extends View {
       .child(this.row("kube", svg("mods/kube/icons/kube.svg").size(14).text_color(t.foreground), "Kubernetes",
         () => run("tab.new", { space: space?.id, mod: "kube", name: "Kubernetes" }), modShortcut("Kubernetes")))
       .when(this.web, el => el.child(this.row("browser", svg("mods/cockpit-browser/icons/globe.svg").size(14).text_color(t.foreground), "Browser",
-        () => run("tab.new", { space: space?.id, mod: "cockpit-browser", name: "Browser", props: { terminal: panes().find(p => p.focused)?.terminal ?? null } }), modShortcut("cockpit-browser"))))
-      .when(this.fig && !space?.machine, el => el.child(this.row("figcraft", svg("mods/workdeck-figcraft/icons/pen.svg").size(14).text_color(t.foreground), "FigCraft", () => run("workdeck-topbar.designs"))))
+        () => shared("web.opens")?.browser === "own" ? run("workdeck-topbar.outside") : run("tab.new", { space: space?.id, mod: "cockpit-browser", name: "Browser", props: { terminal: panes().find(p => p.focused)?.terminal ?? null } }), this.opens("browser", t))))
+      .when(this.fig && !space?.machine, el => el.child(this.row("figcraft", svg("mods/workdeck-figcraft/icons/pen.svg").size(14).text_color(t.foreground), "FigCraft", () => run("workdeck-topbar.designs"), this.web ? this.opens("figcraft", t) : "in your browser")))
       .child(div().px(9).pt(8).pb(4).text_size(11).text_color(t.dim).child("Start an agent"))
       .child(v_flex().flex_1().min_h(0).overflow_y_scrollbar()
         .children(choices.map((a, i) => this.row(a.key, a.tint ? svg(a.icon).size(14).text_color(t.foreground) : image(a.icon).size(14), a.name,

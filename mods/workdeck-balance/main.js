@@ -1,7 +1,7 @@
 // What is left with each provider, above Spaces in the sidebar. balances.mjs asks; this shows it.
 import { View, div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { layout, run, theme, exec, appHome, window } from "herdr";
+import { layout, run, theme, shared, exec, appHome, window } from "herdr";
 import * as herdrAll from "herdr";
 
 const EVERY = 10 * 60e3, HEAD = 40, ROW = 26;
@@ -69,6 +69,10 @@ export default class Balance extends View {
       this.fitted = px;
       if (find(layout(), "balance")?.size?.px !== px) run("layout.resize", { id: "balance", px });
     }
+    if (shared("space.windows")?.only) return v_flex().id("balance-root").size_full().overflow_hidden().bg(t.chrome).px(16).text_size(12.5)
+      .child(div().h(HEAD).pt(14).flex_none().text_size(12).text_color(t.dim).child("Balance"))
+      .children(rows.map((r) => { const w = this.words(t, r); return h_flex().id(`balance-${r.id}`).h(ROW).flex_none().items_center().justify_between().tooltip(w.tip)
+        .child(div().min_w(0).truncate().text_color(t.foreground).child(r.name)).child(div().flex_none().text_size(12).text_color(t.muted).child(w.value)); }));
     const list = rows.map((r) => {
       const w = this.words(t, r), icon = svg(ICONS[r.id] ?? "mods/agent-usage/other.svg").size(14).flex_none().text_color(t.muted);
       const row = h_flex().id(`balance-${r.id}`).h(ROW).flex_none().items_center().gap(8).tooltip(small ? `${r.name}: ${w.value}\n${w.tip}` : w.tip);

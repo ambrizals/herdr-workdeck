@@ -56,6 +56,7 @@ export class AsksWatch {
     this.after(back);
   }
   alert() {
+    if (shared("space.windows")?.only) return; // a space's own window: the main one tells
     // The window the person is looking at needs no alert. A reply counts as read then; a question left open there
     // alerts once they go elsewhere.
     const tab = spaces().find((s) => s.active)?.tabs?.find((x) => x.active)?.id, looking = herdrAll.window?.()?.active !== false;

@@ -61,7 +61,7 @@ const FADE = { duration: 100, easing: "ease-out" }, GROW = { duration: 250, easi
 const KIND_COLORS = { read: "#5b9dff", write: "#3ecf8e", run: "#f0883e" };
 
 import { openFile, openDiff } from "./file-tab.js";
-import { designOf, openDesigns, press, wake, promptFor } from "./design-tab.js";
+import { designOf, openOutside, openDesigns, press, wake, promptFor } from "./design-tab.js";
 
 // An agent's title without the agent's own name, as in the sidebar (workdeck-agents/groups.js).
 const agentTitle = (p) => {
@@ -122,8 +122,12 @@ export default class TopBar extends View {
     cx.spawn(async (cx) => {
       for (;;) {
         const asked = await nextCommand();
+        // A key that opens a popup over a Browser tab: the page steps aside at once, not when it notices.
+        if (asked?.startsWith("over:")) { setShared("cockpit.web.hold", Date.now() + 900); run(asked.slice(5)); continue; }
+        if (asked === "side" && shared("space.page")) continue; // no panel beside a space's page
         if (asked === "side") { this.toggleSide(cx); continue; } // ⌃⌘G
         if (asked === "designs" || asked?.startsWith("designs:")) openDesigns(asked === "designs" ? null : decodeURIComponent(asked.slice(8))).catch((e) => herdrAll.notify({ title: "Couldn't open FigCraft", body: String(e?.message ?? e), level: "error" }));
+        else if (asked === "outside") openOutside("https://www.google.com").catch((e) => herdrAll.notify({ title: "Couldn't open your browser", body: String(e?.message ?? e), level: "error" }));
         else if (asked === "address") { this.address?.focus(); cx.notify(); }
         if (asked === "kube-search") { this.kubeFind?.focus(); cx.notify(); }
         if (asked === "open-file") cx.spawn((cx) => openFile(cx));
@@ -179,6 +183,7 @@ export default class TopBar extends View {
     if (!drawn?.get(child) || !size || !this.barWidth) return flip(); // not drawn yet
     const width = size.width + 16, left = (sidebar?.hidden ? 0 : Math.max(sidebar?.min ?? 0, sidebar?.size?.px ?? 0)) + this.barWidth - width, key = Date.now();
     this.sideBusy = true;
+    setShared("cockpit.web.hold", Date.now() + SIDE_TIME + 170); // a Browser tab waits for the slide
     const id = openOverlay({ mod: "workdeck-panel-ghost", kind: "window", frame: "none", width, height: size.height + 16, at: { x: left, y: BAR }, props: { child, open, width, key, time: SIDE_TIME } });
     cx.spawn(async (cx) => {
       try {
@@ -194,7 +199,8 @@ export default class TopBar extends View {
   }
 
   syncPanel(space, panel, body, enabled) {
-    if (!space || !panel) return;
+    // A space's own window starts without the panel, and leaves the main window's choice alone.
+    if (!space || !panel || shared("space.windows")?.only) return;
     const now = panel.hidden ? null : body?.active ?? null;
     if (space.id !== this.space) {
       const first = this.space === undefined;
@@ -444,6 +450,10 @@ export default class TopBar extends View {
       .child(h_flex().flex_none().gap(2).items_center()
         .when(Boolean(d.file), (el) => el.child(this.button(t, "design-all", svg(own("grid")).size(14), "All designs of this folder", ask("home"))))
         .child(this.button(t, "design-ask", svg(own("copy")).size(14).text_color(copied ? t.accent : t.foreground), copied ? "Copied: paste it to your agent" : "Copy a prompt about this design for an agent", copy))
+        .child(this.button(t, "design-outside", svg("mods/workdeck-topbar/icons-external.svg").size(14), "Open in your own browser", () => {
+          // A page of its own there: this tab keeps the one it has.
+          openOutside(page.url.replace(/([?&]tab=)[^&]*/, `$1${Date.now().toString(16)}`)).catch((e) => herdrAll.notify({ title: "Couldn't open your browser", body: String(e?.message ?? e), level: "error" }));
+        }))
         .child(this.button(t, "design-reload", "mods/cockpit-browser/icons/refresh-cw.svg", "Load again from the file", ask("reload"))));
   }
 
@@ -560,6 +570,33 @@ export default class TopBar extends View {
       .when(!known && Boolean(beside), (el) => el.child(div().min_w(0).truncate().text_color(t.dim).child(beside)));
   }
 
+  // A space's own window (workdeck-spaces/own.sh): the title, how full the context is, and where this is. The buttons come
+  // under the pointer.
+  quiet(t, p, space, pad) {
+    const c = p?.terminal ? context.by[p.terminal] : null, pct = c?.max && c.used ? Math.min(100, Math.round((c.used / c.max) * 100)) : null, color = pct >= 90 ? t.blocked : t.working;
+    return h_flex().id("tabs-root").size_full().min_w(0).px(14).pl(Math.max(14, pad)).gap(12).items_center().text_size(12).bg(t.chrome)
+      .on_size_change(({ width }) => { this.barWidth = this.width = width; })
+      .on_hover((on, cx) => { if (on) { this.over = true; cx.notify(); } })
+      .children(p ? [this.title(t, p)] : [])
+      .when(pct !== null, (el) => el.child(h_flex().id("own-context").flex_none().h(22).px(9).gap(6).items_center().rounded(11).bg(color + "1f").text_color(color).font_medium()
+        .child(div().size(7).rounded(4).bg(color)).child(`${pct}% of context`)))
+      .child(div().flex_1())
+      .child(div().flex_none().max_w(260).truncate().text_color(t.dim).child([space?.name, shared("space.branch")].filter(Boolean).join("  ·  ")));
+  }
+
+  // Over a space's page (workdeck-space-page): search, and a new space.
+  pageBar(t, pad) {
+    return h_flex().id("tabs-root").size_full().min_w(0).px(14).pl(Math.max(14, pad)).gap(12).items_center().bg(t.chrome).border_b(1).border_color(t.border)
+      .on_size_change(({ width }) => { this.barWidth = this.width = width; }).child(div().flex_1())
+      .child(h_flex().id("page-search").w(340).h(26).pl(10).pr(8).items_center().rounded(8).bg(t.foreground.slice(0, 7) + "0a").border(1).border_color(t.border).cursor_pointer().hover((s) => s.bg(t.hover))
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => run("mod.open", { name: "picker" }))
+        .child(div().flex_1().text_size(12).text_color(t.dim).child("Search spaces, tabs and folders"))
+        .child(div().px(7).rounded(5).bg(t.foreground.slice(0, 7) + "0f").text_size(11).text_color(t.muted).child("⌘P")))
+      .child(div().flex_1())
+      .child(h_flex().id("page-new-space").h(26).px(10).items_center().rounded(7).bg(t.ansi6).text_color(t.background).text_size(12).font_medium().cursor_pointer().hover((s) => s.opacity(0.88))
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => run("workdeck-spaces.open")).child("New space"));
+  }
+
   button(t, id, icon, tip, action) {
     return div().id(id).size(26).flex_none().flex().items_center().justify_center().rounded(6).text_color(t.muted)
       .hover((s) => s.bg(t.hover).text_color(t.foreground)).tooltip(tip)
@@ -646,7 +683,11 @@ export default class TopBar extends View {
     const view = p && this.viewing(p);
     const own = (name) => `mods/workdeck-pane-controls/${name}.svg`;
     const canMove = this.has.menu && p && (Boolean(p.terminal) || (herdrAll.commands?.() ?? []).some((c) => c.name === "pane.move" && (c.args ?? []).some((a) => a.name === "space")));
-    return h_flex().id("tabs-root").on_size_change(({ width }) => { this.barWidth = width; }).size_full().min_w(0).px(12).pl(Math.max(14, lightsPadding)).gap(3).items_center().text_size(12)
+    const only = shared("space.windows")?.only;
+    if (shared("space.page") && !only) return this.pageBar(t, lightsPadding);
+    const tools = p && (view || ["cockpit-browser", "workdeck-db-explorer", "kube"].includes(p.mod) || this.fileOf(p)); // these need their bar
+    if (only && !sideOpen && !this.sideBusy && !this.over && !tools) return this.quiet(t, p, space, lightsPadding);
+    return h_flex().id("tabs-root").when(Boolean(only), (el) => el.on_hover((on, cx) => { if (!on) { this.over = false; cx.notify(); } })).on_size_change(({ width }) => { this.barWidth = width; }).size_full().min_w(0).px(12).pl(Math.max(14, lightsPadding)).gap(3).items_center().text_size(12)
       .bg(t.chrome).border_b(1).border_color(t.border)
       .on_mouse_down_out(() => clearJsDrag(herdrAll))
       .on_mouse_move((e) => trackDragMove(herdrAll, e, now))

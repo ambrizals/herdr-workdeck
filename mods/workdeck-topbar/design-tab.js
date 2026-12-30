@@ -9,9 +9,18 @@ export function designOf(page) {
   const file = q.file || null;
   return { root: q.root ?? "", file, name: file ? file.split("/").pop().replace(/\.figcraft$/i, "") : "Designs", unsaved: (page.title ?? "").startsWith("●") };
 }
+/** Where pages open, by the switch in the + menu: {figcraft, browser: "own"} is the computer's own browser, else a tab. */
+export const OPENS = "web.opens";
+/** Opens an address in the computer's own browser: Safari, Edge, or whichever the person has set. */
+export async function openOutside(url) {
+  if (!/^https?:\/\//.test(url)) throw new Error("Not a web address");
+  const r = await exec("/bin/sh", ["-c", 'if command -v open >/dev/null; then open "$1"; else xdg-open "$1"; fi', "sh", url], { timeout: 12_000 });
+  if (r.code) throw new Error(r.stderr?.trim() || "Your browser didn't open");
+}
 /** Opens the designs of the folder in front, or one design, in a new tab. */
 export async function openDesigns(file = null) {
-  const there = file && Object.entries(shared("cockpit.web.titles") ?? {}).find(([, p]) => { const d = designOf(p); return d?.file && `${d.root}/${d.file}` === file; });
+  const outside = shared(OPENS)?.figcraft === "own";
+  const there = file && !outside && Object.entries(shared("cockpit.web.titles") ?? {}).find(([, p]) => { const d = designOf(p); return d?.file && `${d.root}/${d.file}` === file; });
   if (there && panes().some((p) => p.pane === there[0])) return run("pane.focus", { pane: there[0] });
   const space = spaces().find((s) => s.active), pane = panes().find((p) => p.focused);
   const tabs = new Set((space?.tabs ?? []).map((x) => x.id)), first = panes().find((p) => p.terminal && tabs.has(p.tab));
@@ -20,7 +29,7 @@ export async function openDesigns(file = null) {
   const url = r.stdout.trim();
   if (!url.startsWith("http://127.0.0.1:")) throw new Error(r.stderr || "FigCraft's server didn't answer");
   // Without the Browser tab (Cockpit's, one page a tab), the computer's own browser shows it.
-  if (!(await readTextFile(`${appHome()}/mods/cockpit-browser/pages.js`).catch(() => null))) return exec("/bin/sh", ["-c", 'command -v open >/dev/null && exec open "$1"; exec xdg-open "$1"', "sh", url]);
+  if (outside || !(await readTextFile(`${appHome()}/mods/cockpit-browser/pages.js`).catch(() => null))) return openOutside(url);
   run("tab.new", { space: space?.id, mod: "cockpit-browser", name: "FigCraft", props: { terminal: from?.terminal ?? null, url } });
 }
 export const press = (page, what) => exec("/bin/sh", [`${appHome()}/mods/workdeck-topbar/node.sh`, OPEN(), "do", page.url, what], { timeout: 8000 });

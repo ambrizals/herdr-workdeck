@@ -11,6 +11,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, appHome, readTextFile, props, closeOverlay, pickFolder, nextCommand, notify, home } from "herdr";
+import { openBeside } from "./beside.js";
 import * as herdrAll from "herdr";
 import { remember, recentOf, tilde } from "./recent.js";
 import * as H from "./history.js";
@@ -48,7 +49,8 @@ function place(s, ps) {
   const tabs = new Set((s.tabs ?? []).map((c) => c.id));
   return ps.find((p) => tabs.has(p.tab) && p.cwd)?.cwd || s.folder;
 }
-const rowHeight = () => 32;
+const rowHeight = () => 44;
+const CHIPS = [["all", "All"], ["blocked", "Needs you"], ["working", "Running"]];
 const HEAD = 41, FOOT = 8, STATUS = { working: "Running", blocked: "Needs you", done: "Done" };
 const RAIL_CELL = 32;
 const railCell = (el) => h_flex().flex_none().justify_center().child(el);
@@ -88,6 +90,7 @@ export default class Spaces extends View {
     this.shown = new Set(spaces().map((s) => s.id));
     this.born = {};
     this.menuMod = "menu";
+    this.only = shared("space.windows")?.only || undefined;
     this.scroll = ScrollHandle.new();
     this.scrollState = createScrollState();
     this.lastSelfActionAt = 0;
@@ -110,6 +113,9 @@ export default class Spaces extends View {
     this.recent = [];
     if (props()?.list) this.findRecent(cx);
     else {
+      this.findOwn(cx);
+      cx.timer.every(2000, (cx) => this.only || this.findOwn(cx));
+      cx.timer.every(400, () => this.only && this.keepOnly());
       cx.timer.every(3000, () => this.keepRecent());
       this.last = [];          // the open workspaces at the last look
       this.sessions = {};      // terminal: its agent's conversation
@@ -119,7 +125,12 @@ export default class Spaces extends View {
       cx.spawn(async (cx) => {
         for (;;) {
           const c = await nextCommand();
-          if (c === "open") this.openList(cx);
+          if (c?.startsWith("page:")) { const w = spaces().find((s) => s.id === c.slice(5)); if (w) this.pick(w); }
+          else if (c?.startsWith("go:")) { const [, id, pane] = c.split(":"); this.goThere(id, pane); }
+          else if (c?.startsWith("window:")) this.own("open", c.slice(7), cx);
+          else if (c === "main") { if (this.only) this.toMain(); }
+          else if (c?.startsWith("back:")) this.own("back", c.slice(5), cx);
+          else if (c === "open") this.openList(cx);
           else if (c === "add") this.addFolder(cx);
           else if (c === "history") this.openHistory();
           else if (c?.startsWith("reopen:")) { const [, id, session] = c.split(":"); this.reopen(id, session, cx); }
@@ -455,7 +466,7 @@ export default class Spaces extends View {
   // so a height dragged by hand stays until then.
   fit(count) {
     const heads = this.machines.length ? (this.machines.length + 1) * 28 : 0;
-    const px = Math.round(Math.min(HEAD + FOOT + Math.max(1, count) * (rowHeight() + 2) + heads, 330));
+    const px = Math.round(Math.min(HEAD + FOOT + Math.max(1, count) * (rowHeight() + 2) + heads + (shared("space.windows")?.ids?.length ? 56 : 0), 420));
     if (px === this.fitted) return;
     this.fitted = px;
     if (find(layout(), "spaces")?.size?.px !== px) run("layout.resize", { id: "spaces", px });
@@ -470,8 +481,14 @@ export default class Spaces extends View {
       .on_mouse_move((e) => autoScrollOnDrag(herdrAll, this.scroll, this.scrollState, e, list.length, false, Date.now()));
     if (collapsed) return root.child(rows.pt(6).gap(2).children(list));
     return root
-      .child(h_flex().h(HEAD).pt(14).pb(5).flex_none().pl(16).pr(12).items_center().justify_between()
-        .child(div().text_size(11.5).font_medium().text_color(t.dim).child("Spaces"))
+      .child(h_flex().h(HEAD).pt(12).pb(6).flex_none().pl(12).pr(10).items_center()
+        .children(CHIPS.map(([id, label]) => {
+          const on = (this.filter ?? "all") === id, all = spaces(), n = id === "all" ? all.length : all.filter((w) => this.stateOf(w) === id).length;
+          return h_flex().id(`filter-${id}`).h(22).px(7).gap(4).flex_none().items_center().rounded(11).cursor_pointer().text_size(11.5).font_medium().text_color(on ? t.foreground : t.muted)
+            .when(on, (el) => el.bg(t.foreground.slice(0, 7) + "17")).when(!on, (el) => el.hover((s) => s.bg(t.hover)))
+            .on_mouse_down("left", (_e, cx) => cancelModDrag(herdrAll, cx)).on_click((_e, cx) => { this.filter = id; cx.notify(); })
+            .child(label).child(div().text_size(11).text_color(on ? t.muted : t.dim).child(String(n)));
+        }))
         .child(div().flex_1())
         .child(div().id("space-history").size(22).flex_none().flex().items_center().justify_center().rounded(5).text_color(t.muted).tooltip("Closed spaces")
           .hover((s) => s.bg(t.hover).text_color(t.foreground))
@@ -490,8 +507,8 @@ export default class Spaces extends View {
   word(t, w) {
     const word = STATUS[w.status] ?? "Idle", color = STATUS[w.status] ? t[w.status] : t.dim;
     return h_flex().flex_none().gap(5).items_center().text_size(11).text_color(color)
-      .child(w.status === "working" ? svg("mods/workspace-chrome/spinner.svg").size(11).flex_none().text_color(color).spin(900)
-        : STATUS[w.status] ? div().size(7).flex_none().rounded(4).bg(color) : div().size(7).flex_none().rounded(4).border(1.5).border_color(color))
+      .h(18).px(7).gap(5).rounded(9).bg(color.slice(0, 7) + "1f").font_medium()
+      .child(div().size(6).flex_none().rounded(3).bg(color))
       .child(word);
   }
   about(w, g) {
@@ -517,8 +534,91 @@ export default class Spaces extends View {
         .child(item("add-here", "square", "New empty workspace", "", () => run("space.new"))));
   }
 
-  menu(w) {
-    openOverlay({ mod: this.menuMod ?? "menu", kind: "popup", width: this.menuMod === "workdeck-menu" ? 228 : 200, height: 260, props: { tab: "space", target: { id: w.id } } });
+  // ---- A space in a window of its own (own.sh). There this list shows that space only.
+  sh(...args) { return exec("/bin/sh", [`${appHome()}/mods/workdeck-spaces/own.sh`, ...args], { timeout: 25000 }); }
+  findOwn(cx) {
+    if (this.lookingOwn) return;
+    this.lookingOwn = true;
+    cx.spawn(async (cx) => {
+      try {
+        if (!this.lookedOwn) {
+          this.lookedOwn = true;
+          const f = await readTextFile(`${appHome()}/only.json`).catch(() => null);
+          this.only = f ? JSON.parse(f).space : null;
+          setShared("space.windows", { only: this.only, ids: [] });
+          cx.notify();
+        }
+        if (this.only) return;
+        const r = await this.sh("list", appHome());
+        if (r.code !== 0) return;
+        const ids = r.stdout.split("\n").filter(Boolean).map((x) => JSON.parse(x).space);
+        if (JSON.stringify(ids) !== JSON.stringify(shared("space.windows")?.ids)) { setShared("space.windows", { only: null, ids }); cx.notify(); }
+      } catch { /* asked again soon */ } finally { this.lookingOwn = false; }
+    });
+  }
+  // The window goes when its space does, and doesn't wander to another one.
+  keepOnly() {
+    if (machines().find((m) => m.name === null)?.layout !== "ready") return;
+    const mine = spaces().find((s) => s.id === this.only);
+    this.lost = mine ? 0 : (this.lost ?? 0) + 1;
+    if (this.lost >= 3) run("app.quit");
+    else if (mine && !mine.active) run("space.select", { id: this.only });
+  }
+  own(what, id, cx) {
+    if (this.only) return run("app.quit"); // "back" in its own window: the main one has it
+    if (this.moving) return;
+    this.moving = true;
+    cx.spawn(async (cx) => {
+      try {
+        const w = spaces().find((s) => s.id === id), was = shared("space.windows")?.ids ?? [];
+        const r = await this.sh(what, appHome(), id);
+        if (r.code !== 0) throw new Error(r.stderr.trim() || "Herdr didn't answer");
+        setShared("space.windows", { only: null, ids: what === "back" ? was.filter((x) => x !== id) : [...new Set([...was, id])] });
+        // This window goes on with another space, so the two don't show the same terminal at two sizes.
+        const other = spaces().find((s) => s.id !== id && !was.includes(s.id));
+        if (what === "back") run("space.select", { id });
+        else if (w?.active && other && shared("space.page")?.space !== id) run("space.select", { id: other.id });
+      } catch (e) { notify({ title: what === "back" ? "Couldn't move the space back" : "Couldn't open a separate window", body: String(e?.message ?? e), level: "error" }); } finally { this.moving = false; }
+      cx.notify();
+    });
+  }
+  toMain() { this.sh("main", appHome().replace(/-windows\/[^/]+\/?$/, "")).catch(() => {}); }
+  // Its own window shows the space as a card, not a list. A click brings the main window, with the others.
+  card(t) {
+    const w = spaces().find((s) => s.id === this.only), root = v_flex().id("spaces-root").size_full().bg(t.chrome).px(14).pt(4).pb(6);
+    if (!w) return root;
+    const g = this.git[where(w, panes())], others = spaces().filter((s) => s.id !== w.id), n = (st) => others.filter((s) => (this.asked(s) ? "blocked" : s.status) === st).length;
+    if (shared("space.branch") !== (g?.branch ?? "")) setShared("space.branch", g?.branch ?? "");
+    const say = (k, one, many) => `${k} other space${k === 1 ? ` ${one}` : `s ${many}`}`, tabs = (w.tabs ?? []).length;
+    const sub = n("blocked") ? say(n("blocked"), "needs you", "need you") : n("working") ? say(n("working"), "running", "running") : `${tabs} tab${tabs === 1 ? "" : "s"}`;
+    return root.child(h_flex().id("space-card").w_full().h(54).px(10).gap(11).items_center().rounded(10).bg(t.surface ?? t.raised).border(1).border_color(t.border).cursor_pointer().hover((s) => s.bg(t.hover))
+      .tooltip(`${this.about(w, g)}\nClick to show the main window`)
+      .on_mouse_down("right", (e, cx) => { cx.stop_propagation(); this.menu(w, e); })
+      .on_click(() => this.toMain())
+      .child(h_flex().size(28).flex_none().rounded(8).bg(this.fillOf(w, t)).items_center().justify_center().text_size(13).font_bold().text_color("#ffffff").child([...(w.name || "?")][0].toUpperCase()))
+      .child(v_flex().flex_1().min_w(0).gap(1)
+        .child(div().truncate().text_size(13.5).font_semibold().text_color(t.foreground).child(w.name || "Space"))
+        .child(div().truncate().text_size(11.5).text_color(t.muted).child(sub)))
+      .child(div().flex_none().px(7).py(2).rounded(5).bg(t.foreground.slice(0, 7) + "0f").text_size(11).text_color(t.muted).child("⌃⌘S")));
+  }
+  // A click shows the space's page (workdeck-space-page) in place of its terminal; a card there opens the terminal.
+  pick(w) {
+    if (!find(layout(), "space-page")) return run("space.select", { id: w.id });
+    setShared("space.page", { space: w.id, at: Date.now() });
+    run("layout.show", { id: "space-page" }); run("layout.hide", { id: "work-body" });
+    if (!w.active) run("space.select", { id: w.id });
+  }
+  detached(w) { return (shared("space.windows")?.ids ?? []).includes(w.id); }
+  stateOf(w) { return this.asked(w) ? "blocked" : w.status; }
+  // One pane of a space in its own window.
+  goThere(id, pane) { this.sh("go", appHome(), id, pane).then((r) => { if (r.code) throw new Error(r.stderr.trim()); }).catch((e) => notify({ title: "Couldn't show its window", body: String(e?.message ?? e), level: "error" })); }
+
+  holds(w) {
+    const n = (w.tabs ?? []).length, ids = new Set((w.tabs ?? []).map((x) => x.id)), a = panes().filter((p) => ids.has(p.tab) && p.program?.agent).length;
+    return `${n} tab${n === 1 ? "" : "s"}${a ? ` · ${a} agent${a === 1 ? "" : "s"}` : ""}`;
+  }
+  menu(w, event) {
+    openBeside({ mod: this.menuMod ?? "menu", kind: "popup", width: this.menuMod === "workdeck-menu" ? 228 : 200, height: 260, props: { tab: "space", target: { id: w.id } } }, event);
   }
 
   // Preserves exact `spaces()` order (so manual drag reordering sticks!) while indenting
@@ -556,7 +656,7 @@ export default class Spaces extends View {
     if (dirtyPlaced) localStorage.setItem("worktrees.placed", JSON.stringify([...this.placedWorktrees]));
 
     return list
-      .filter((r) => this.shown.has(r.w.id))
+      .filter((r) => this.shown.has(r.w.id) && (!this.only || r.w.id === this.only))
       .map((r, idx, arr) => {
         const isTree = Boolean(r.g?.linked && mains.has(r.g.repo));
         const nextIsSameTree = Boolean(arr[idx + 1]?.g?.linked && arr[idx + 1]?.g?.repo === r.g?.repo);
@@ -565,7 +665,7 @@ export default class Spaces extends View {
   }
 
   grouped(t, collapsed, dragNow, now) {
-    const rows = this.ordered();
+    const rows = this.ordered().filter((r) => (this.filter ?? "all") === "all" || this.stateOf(r.w) === this.filter);
     const draw = (r, itemIdx) => (collapsed ? this.compact(r, t, dragNow, now, itemIdx) : this.row(r, t, dragNow, now, itemIdx));
     this.activeAt = -1;
     let before = 0;
@@ -580,8 +680,13 @@ export default class Spaces extends View {
     if (!remote.length) {
       if (loading(null) && !rows.length) return [loadingRow(null)];
       this.activeAt = rows.findIndex((r) => r.w.active);
-      if (this.activeAt >= 0) this.markColor = this.fillOf(rows[this.activeAt].w, t) + "a6";
-      return rows.map((r, idx) => draw(r, idx));
+      if (this.activeAt >= 0) this.markColor = t.ansi6 + "a6";
+      const own = collapsed ? [] : rows.filter((r) => this.detached(r.w));
+      if (!rows.length) return [div().px(8).py(8).text_size(12).text_color(t.dim).child("None right now")];
+      if (!own.length) return rows.map((r, idx) => draw(r, idx));
+      this.glide = false;
+      const head = (label) => div().flex_none().h(26).px(10).pt(8).text_size(11.5).font_medium().text_color(t.dim).child(label), here = rows.filter((r) => !this.detached(r.w));
+      return [...(here.length ? [head("In the main window"), ...here.map((r, k) => draw(r, k))] : []), head("In their own window"), ...own.map((r, k) => draw(r, here.length + k))];
     }
     const machineNames = [null, ...remote];
     return machineNames.flatMap((m) => {
@@ -690,14 +795,14 @@ export default class Spaces extends View {
       .id(`space-${w.id}`)
       .px(8)
       .h(rowHeight()).tooltip(this.about(w, g))
-      .border_1().border_color(on && !glide ? fill + "a6" : "#00000000")
+      .border_1().border_color(on && !glide ? t.ansi6 + "a6" : "#00000000")
       .flex_none()
       .justify_center()
       .rounded(8)
       // The mark of the selected one glides between the rows. The first row draws it, so it is behind them all.
       .when(glide && itemIdx === 0 && this.activeAt >= 0, (el) => el.child(div().id("space-mark").absolute().left(-1).right(-1).h(rowHeight())
         .top(this.activeAt * (rowHeight() + 2) - 1).transition("top", { duration: TIME, easing: "ease-out" })
-        .rounded(8).bg(t.selected).border_1().border_color(this.markColor)))
+        .rounded(10).bg(t.selected).border_1().border_color(this.markColor)))
       .when(on && !glide, (el) => el.bg(t.selected))
       .when(!on, (el) => el.hover((s) => s.bg(t.hover)))
       .when(isDraggingThis, (el) => el.opacity(0.5))
@@ -724,19 +829,21 @@ export default class Spaces extends View {
           reportDragTarget(herdrAll, e, { type: "space", key: dropKey, space: w.id, name: w.name, machine: w.machine ?? null }, now);
         }
       })
-      .on_click(() => {
+      .on_click((_e, cx) => {
         this.lastSelfActionAt = Date.now();
         if (recentlyDragged()) return;
-        run("space.select", { id: w.id });
+        this.pick(w, cx);
       })
-      .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.menu(w); })
+      .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.menu(w, _e); })
       .child(
         h_flex()
           .gap(9)
           .items_center()
           .when(Boolean(tree), (el) => el.pl(22).child(svg("mods/workspace-chrome/branch.svg").size(13).flex_none().text_color(t.dim)))
-          .when(!tree, (el) => el.child(h_flex().size(18).flex_none().rounded(5).bg(fill).items_center().justify_center().text_size(10.5).font_bold().text_color("#ffffff").child([...(w.name || "?")][0]?.toUpperCase() ?? "?")))
-          .child(div().flex_1().min_w(0).truncate().text_color(on ? t.foreground : t.muted).when(on, (el) => el.font_medium()).child(w.name || "Space"))
+          .when(!tree, (el) => el.child(h_flex().size(22).flex_none().rounded(6).bg(fill).items_center().justify_center().text_size(11).font_bold().text_color("#ffffff").child([...(w.name || "?")][0]?.toUpperCase() ?? "?")))
+          .child(v_flex().flex_1().min_w(0).gap(1).child(div().truncate().text_size(13).when(on, (el) => el.font_medium()).text_color(t.foreground).child(w.name || "Space"))
+            .child(this.detached(w) ? h_flex().child(div().px(6).rounded(8).bg(t.ansi6.slice(0, 7) + "24").text_size(10.5).font_medium().text_color(t.ansi6).child("Own window"))
+              : div().truncate().text_size(11).text_color(t.dim).child(this.holds(w))))
           .child(this.state(t, w)),
       );
   }
@@ -777,8 +884,8 @@ export default class Spaces extends View {
           reportDragTarget(herdrAll, e, { type: "space", key: dropKey, space: w.id, name: w.name, machine: w.machine ?? null }, now);
         }
       })
-      .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.menu(w); })
-      .on_click(() => { this.lastSelfActionAt = Date.now(); if (!recentlyDragged()) run("space.select", { id: w.id }); })
+      .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.menu(w, _e); })
+      .on_click((_e, cx) => { this.lastSelfActionAt = Date.now(); if (!recentlyDragged()) this.pick(w, cx); })
       .child(div().text_color(w.active ? t.foreground : t.muted).child(String(i + 1)))
       .child(div().absolute().right(5).text_color(tone(t, w.status)).child(glyph(w.status))));
   }
@@ -809,6 +916,7 @@ export default class Spaces extends View {
     if (changed) setShared("space.colors", kept);
     if (inList) return props().history ? this.historyView(t) : this.listed(t);
     const list = this.grouped(t, collapsed, dragNow, now);
+    if (this.only && !inList) return this.card(t);
     if (!collapsed && !(typeof herdrAll.checking === "function" && herdrAll.checking())) this.fit(sp.length);
     const selected = sp.find((x) => x.active)?.id;
     if (selected !== this.revealed) { this.revealed = selected; if (this.activeAt >= 0) this.scroll.scroll_to_item(this.activeAt); }

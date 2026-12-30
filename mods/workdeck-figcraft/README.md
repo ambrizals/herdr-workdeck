@@ -38,6 +38,7 @@ In OpenCode and Kilo only the designer has the tools. Their descriptions take ab
 
 ## Good to know
 
+- **Tab or browser:** with the Browser tab installed, the small switch on the FigCraft row in the **+** menu says where designs open: `tab`, or `browser` for your own (Safari, Edge, or whichever you have set). The arrow button in the top bar opens the design in front there once.
 - **Saving is automatic**, about three seconds after your last change, because agents read the file. The top bar says "Saving…" or "Saved".
 - **An agent's change shows up by itself** when it saves. If you changed something at the same time, you are asked: keep yours, load theirs, or save yours as a copy.
 - **Earlier versions** are in `data/workdeck-figcraft/versions`, up to 30 for each design.

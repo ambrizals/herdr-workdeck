@@ -66,6 +66,8 @@
     "cmd-z": "file-explorer.undo"
   },
   "layout:workdeck": {
-    "cmd-b": "terminal"
+    "cmd-b": "terminal",
+    "cmd-shift-p": "workdeck-topbar.over:app.palette",
+    "cmd-p": "workdeck-topbar.over:mod.open:picker"
   }
 }

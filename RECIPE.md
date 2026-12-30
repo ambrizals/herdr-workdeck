@@ -1,24 +1,27 @@
 # Workdeck
 
-A dark workspace for running several coding agents at once. The left sidebar lists provider balances, projects and the active project's tabs. The top bar names the focused agent and shows how full its context is and what it has cost. The right panel holds Files, Git, PRs, Issues and an Inbox of questions the agents are waiting on.
+A dark workspace for running several coding agents at once. The left sidebar lists projects, the active project's tabs and provider balances. Clicking a project shows a page with its tabs as cards. The top bar names the focused agent and shows how full its context is and what it has cost. The right panel holds Files, Git, PRs, Issues and an Inbox of questions the agents are waiting on.
 
 ![Workdeck](preview.png)
 
 ## What you see
 
 - **Whole window**: theme `moss` when dark, `paper` when light. Dividers are 1px in the border color.
-- **Left sidebar**, 251px, which is also its minimum, up to 480px. From the top: name and search (46px); Balance, one row for each provider; Spaces, one row for each project with a colored initial and its status; Tabs, one outlined card for each tab, with its panes and subagents inside; YouTube Music while it plays; Settings and Add machine.
+- **Left sidebar**, 300px, which is also its minimum, up to 480px. From the top: name and search (46px); filters (All, Needs you, Running) and Spaces, a 44px row for each project with a colored initial, its tabs and agents, and its status in a pill; Tabs, one outlined card for each tab, with its panes and subagents inside; Balance, one row for each provider; YouTube Music while it plays; Settings and Add machine.
 - **Top bar**, 42px: agent icon and tab name, a pill with the context bar and percentage, a pill with the cost in an inner pill and the model's name, then the window buttons, the sidebar icon and the right panel's tabs.
+- **Space page**, in place of the centre and right panel: the project's name, folder and buttons, a red banner for a waiting question, and its tabs as cards in one to three columns. The top bar then holds search and New space.
 - **Centre**: terminal panes with 1px borders, 10px corners and 8px gaps. The focused pane's border is the accent color. Terminal padding is 12px at the sides and none above or below, so full-screen programs fill the pane.
 - **Right panel**, 446px at first, from 288 to 908px.
 - **Status bar**, 28px: machine, branch, number of agents and how many need you.
 
 ## How it behaves
 
-- **Status**: a space shows Running with a spinner, Needs you in red, or Idle. A tab's card shows the same for its agent, with how long it has run.
+- **Status**: a space shows Running in yellow, Needs you in red, Done in blue, or Idle. A tab's card shows the same for its agent, with how long it has run.
 - **Context pill**: colors separate reading, writing and running commands. Hovering dims the bar and shows the tokens used over it. Clicking opens Agent Usage.
 - **Subagents** are listed in the tab's card with status and time. Their context and cost count in the top bar. Clicking one opens it.
 - **Tabs** can be pinned from their card. **+** offers a terminal, DB Explorer, Kubernetes, FigCraft and the installed agents.
+- **Clicking a space** opens its page and moves the keyboard there. A card, a tab in the sidebar, or Esc leads to the terminal. `ctrl-1` to `ctrl-9` go to the terminal directly.
+- **Open in separate window** (right-click a space, or its page) starts a second Herdr that shows only that space, with a layout made from this one. Both windows share the terminals.
 - **Spaces** that are closed stay in the history (clock icon) and can be opened again.
 - **Right panel**: choosing a tab slides the old content out and the new in. Tabs that don't fit go into a dropdown. The sidebar icon, or `ctrl-cmd-g`, slides the whole panel away.
 - **Files and changes** open in tabs of their own: a file in the editor with changed lines highlighted, a change as a side-by-side diff.
@@ -30,17 +33,19 @@ A dark workspace for running several coding agents at once. The left sidebar lis
 
 ```
 root (row)
-├ sidebar (column)  brand · balance · spaces · agents · yt-music · sidebar-footer
+├ sidebar (column)  brand · spaces · agents · balance · yt-music · sidebar-footer
 └ work (column)
   ├ tabs            workdeck-topbar
   ├ work-body (row)
   │ ├ main-side     gap-left · main (the active tab) · panel-toggle
   │ └ panel         panel-body (stack: files · changes · prs · issues · asks) · gap-right
+  ├ space-page      workdeck-space-page (hidden until a space is clicked)
   └ status          workspace-status
 ```
 
 - **Blocks**: `workdeck-chrome` (twice, the second with `props: { "footer": true }`), `workdeck-balance`, `workdeck-spaces`, `workdeck-agents`, `yt-music`, `workdeck-topbar`, `file-explorer`, `git-panel`, `branch-pr`, `branch-issue`, `workdeck-asks`, and `workdeck-panel-toggle`, which is only an 8px gap.
-- **Opened as tabs or popups**: `file-editor`, `git-diff`, `better-changes`, `workdeck-db-explorer`, `kube`, `agent-usage`, `workdeck-figcraft`, `workdeck-new-menu`, `workdeck-side-menu`, `workdeck-sub-list`, `workdeck-subagents`, `workdeck-yt-queue`, `workdeck-menu`, `workdeck-rename`. `workdeck-panel-ghost` draws the panel's slide.
+- **Opened as tabs or popups**: `file-editor`, `git-diff`, `better-changes`, `workdeck-db-explorer`, `kube`, `agent-usage`, `workdeck-figcraft`, `workdeck-new-menu`, `workdeck-side-menu`, `workdeck-sub-list`, `workdeck-subagents`, `workdeck-yt-queue`, `workdeck-menu`, `workdeck-rename`. `workdeck-panel-ghost` draws the panel's slide. `workdeck-toast` shows notifications.
+- **Separate windows**: `workdeck-spaces/own.sh` and `own.mjs` start them, in `~/.config/herdr-app-windows`.
 - **Used by others**: `workdeck-pane-controls/context.mjs` reads context, cost and subagents. `editor-links` opens file links from terminals.
 - **Shipped with Herdr**: `workspace-status`, `picker`, `menu`, `machine-add`, `worktree`.
 - **Programs run**: `node`, `git`, `gh`, `hc`, `sh`, and when you use those parts `kilo`, `claude`, `kubectl`, a database client and `osascript`. The README says what each part reads.
@@ -59,5 +64,6 @@ root (row)
 
 - `herdr-app check` passes for every folder in `mods/`.
 - `herdr-app do layout.switch '{"name":"workdeck"}'`, then `herdr-app status` shows `"layout": "workdeck"` and no errors.
+- `herdr-app do workdeck-spaces.page:<space id>` shows that space's page.
 - With an agent running, its space says Running and the top bar shows its context and cost.
 - Each right panel tab opens, and `herdr-app do workdeck-topbar.side` hides and shows the panel.

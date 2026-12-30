@@ -18,6 +18,7 @@ import * as herdrAll from "herdr";
 import { askOwn, ownRows } from "./own.js";
 import { WORD } from "./own-rows.js";
 import { designOf } from "./design.js";
+import { openBeside } from "./beside.js";
 import { Motion, TIME } from "./motion.js";
 import { PINS, pinsOf, toggled, pinnedFirst } from "./pins.js";
 import { view, viewed, leave, tidy, history, LABEL as VIEW } from "./view.js";
@@ -64,6 +65,20 @@ function find(node, id) {
 }
 
 // Never narrower than its minimum: dragged past it, the size goes on while the sidebar stops there.
+const ownWindow = () => Boolean(shared("space.windows")?.only);
+// Over a space's page (workdeck-space-page) a click here opens the terminal, also of the tab that is in front already. Of a
+// space with a window of its own, it opens there.
+function leavePage() {
+  if (!shared("space.page")) return;
+  setShared("space.page", null);
+  run("layout.show", { id: "work-body" }); run("layout.hide", { id: "space-page" });
+}
+function show(pane) {
+  const page = shared("space.page");
+  if (page && (shared("space.windows")?.ids ?? []).includes(page.space)) return run(`workdeck-spaces.go:${page.space}:${pane}`);
+  leavePage();
+  run("pane.focus", { pane });
+}
 const narrow = () => { const bar = find(layout(), "sidebar"); return Math.max(bar?.min ?? 0, bar?.size?.px ?? Infinity) < 160; };
 
 function toggleSidebar() {
@@ -180,9 +195,9 @@ export default class Agents extends View {
     reportDragTarget(herdrAll, e, target, now);
   }
 
-  menu(tab, target) {
+  menu(tab, target, event) {
     this.lastSelfActionAt = Date.now();
-    if (this.hasMenu) openOverlay({ mod: "workdeck-menu", kind: "popup", width: 228, height: 320, props: { tab, target } });
+    if (this.hasMenu) openBeside({ mod: "workdeck-menu", kind: "popup", width: 228, height: 320, props: { tab, target } }, event);
   }
 
   track(list, now) {
@@ -197,6 +212,7 @@ export default class Agents extends View {
     const listed = new Set(list.map((a) => a.address));
     for (const [k, c] of Object.entries(this.changed)) if (!listed.has(k) && now - c.at > 30 * 86400000) delete this.changed[k];
     localStorage.setItem("changed", JSON.stringify(this.changed));
+    setShared("agents.since", Object.fromEntries(list.map((a) => [a.address, this.changed[a.address]]))); // workdeck-space-page shows the times
   }
 
   migratePins(all) {
@@ -288,6 +304,7 @@ export default class Agents extends View {
       .on_click((_e, cx) => {
         cx.stop_propagation();
         this.lastSelfActionAt = Date.now();
+        leavePage();
         cx.spawn((cx) => view(cx, s, s.pane, s.parent));
       });
     if (s.more) return card.h(26).items_center().justify_center().text_size(11.5).text_color(t.muted).child(s.title);
@@ -339,12 +356,12 @@ export default class Agents extends View {
       })
       .on_mouse_down("right", (_e, cx) => {
         cx.stop_propagation();
-        this.menu("agent", { pane: ownPane, terminal: k.address, space: null, sub: true, isAgent: true });
+        this.menu("agent", { pane: ownPane, terminal: k.address, space: null, sub: true, isAgent: true }, _e);
       })
       .on_click(() => {
         this.lastSelfActionAt = Date.now();
         if (recentlyDragged()) return;
-        if (ownPane) run("pane.focus", { pane: ownPane });
+        if (ownPane) show(ownPane);
         else this.peek(k.address);
       })
       .children(s.lines.map((l) => div().self_start().mt(-4).w(9).h(17).mr(4).flex_none()
@@ -356,6 +373,8 @@ export default class Agents extends View {
   }
 
   status(t, a, compact = false) {
+    // A space's own window (workdeck-spaces/own.sh) has a dot for each.
+    if (ownWindow()) return div().size(8).flex_none().rounded(4).bg({ blocked: t.blocked, working: t.working, done: t.done }[a?.status] ?? t.dim);
     if (!a?.status) return div().size(7).mx(3).flex_none();
     const color = t[a.status] ?? t.dim;
     if (a.status === "working") return svg("mods/workspace-chrome/spinner.svg").size(12).mx(1).flex_none().text_color(t.working).spin(900);
@@ -441,8 +460,8 @@ export default class Agents extends View {
   newTab(t, id) {
     return div().id(id).size(22).flex_none().flex().items_center().justify_center().rounded(5).text_color(t.muted).tooltip("New tab")
       .hover((s) => s.bg(t.hover).text_color(t.foreground))
-      .on_mouse_down("left", (_e, cx) => cancelModDrag(herdrAll, cx))
-      .on_click(() => { this.lastSelfActionAt = Date.now(); openOverlay({ mod: "workdeck-new-menu", kind: "popup", width: 250, height: 512 }); })
+      .on_mouse_down("left", (e, cx) => { this.plusAt = e; cancelModDrag(herdrAll, cx); })
+      .on_click(() => { this.lastSelfActionAt = Date.now(); openBeside({ mod: "workdeck-new-menu", kind: "popup", width: 240, height: 512 }, this.plusAt); })
       .child(svg("mods/workspace-chrome/plus.svg").size(14));
   }
 
@@ -522,6 +541,9 @@ export default class Agents extends View {
     if (!isChecking) {
       for (const id of grpStep.dissolveTabIds) {
         if (this.dissolvingTabs.has(id)) continue;
+        // One window does it: a space's own (workdeck-spaces/own.sh), else the main one. Both at once would collide.
+        const at = shared("space.windows"), home = spacesNow.find((x) => (x.tabs ?? []).some((y) => y.id === id))?.id;
+        if (at?.only ? at.only !== home : at?.ids?.includes(home)) continue;
         this.dissolvingTabs.add(id);
         run("tab.rename", { id, name: "" });
       }
@@ -600,7 +622,7 @@ export default class Agents extends View {
         };
         const openMenu = (_e, cx) => {
           cx.stop_propagation();
-          this.menu("agent", { pane: a.pane, terminal: a.address, space: a.space, pinned: a.pinned, isAgent: true });
+          this.menu("agent", { pane: a.pane, terminal: a.address, space: a.space, pinned: a.pinned, isAgent: true }, _e);
         };
         if (collapsed) {
           return h_flex().id(`ag-${a.address}`).h(26).px(8).flex_none().items_center().gap(4)
@@ -609,7 +631,7 @@ export default class Agents extends View {
             .when(targeted, (el) => el.border_1().border_color(t.accent))
             .hover((s) => s.bg(t.hover))
             .on_mouse_down("left", start).on_mouse_move(move).on_mouse_down("right", openMenu)
-            .on_click(() => { this.lastSelfActionAt = Date.now(); if (!recentlyDragged()) run("pane.focus", { pane: a.pane }); })
+            .on_click(() => { this.lastSelfActionAt = Date.now(); if (!recentlyDragged()) show(a.pane); })
             .child(div().flex_1().min_w(0).whitespace_nowrap().text_right().text_color(t.muted).child(String(i + 1)))
             .child(h_flex().w(14).flex_none().items_center().justify_center().child(this.status(t, a, true)));
         }
@@ -634,9 +656,9 @@ export default class Agents extends View {
             if (e.click_count === 2) {
               if (this.hasRename) openOverlay({ mod: "workdeck-rename", kind: "dialog", width: 380, props: { target: { pane: a.pane, terminal: a.address } } });
               else if (hasPaneRename && a.pane) run("pane.rename", { pane: a.pane });
-              else run("pane.focus", { pane: a.pane });
+              else show(a.pane);
             } else {
-              run("pane.focus", { pane: a.pane });
+              show(a.pane);
             }
           })
           .when(Boolean(pic), (el) => el.child(div().id(`agent-fold-${a.address}`)
@@ -768,8 +790,8 @@ export default class Agents extends View {
         const openMenu = (_e, cx) => {
           cx.stop_propagation();
           const pinTab = { id: tab.id, on: tabPinned };
-          if (addr) this.menu("agent", { pane: p.pane, terminal: addr, space: space.id, pinned: Boolean(ag?.pinned), isAgent: Boolean(ag), pinTab });
-          else this.menu("pane", { pane: p.pane, terminal: null, pinTab });
+          if (addr) this.menu("agent", { pane: p.pane, terminal: addr, space: space.id, pinned: Boolean(ag?.pinned), isAgent: Boolean(ag), pinTab }, _e);
+          else this.menu("pane", { pane: p.pane, terminal: null, pinTab }, _e);
         };
 
         if (collapsed) {
@@ -782,7 +804,7 @@ export default class Agents extends View {
               .when(targeted, (el) => el.border_1().border_color(t.accent))
               .hover((s) => s.bg(t.hover))
               .on_mouse_down("left", start).on_mouse_move(move).on_mouse_down("right", openMenu)
-              .on_click(() => { this.lastSelfActionAt = Date.now(); if (!recentlyDragged()) run("pane.focus", { pane: p.pane }); })
+              .on_click(() => { this.lastSelfActionAt = Date.now(); if (!recentlyDragged()) show(p.pane); })
               .child(div().flex_1().min_w(0).whitespace_nowrap().text_right().text_color(p.focused ? t.foreground : t.muted).child(String(n)))
               .child(h_flex().w(14).flex_none().items_center().justify_center().child(this.status(t, ag ?? { status: p.status }, true))),
           ];
@@ -794,8 +816,8 @@ export default class Agents extends View {
         const rowHovered = !dragNow && this.hovered === hoverId;
         const mainRow = h_flex()
           .id(`pn-${p.pane}`)
-          .px(8)
-          .h(29)
+          .px(ownWindow() ? 10 : 8)
+          .h(ownWindow() ? 38 : 29)
           .flex_none()
           .rounded(8)
           .items_center()
@@ -824,10 +846,10 @@ export default class Agents extends View {
               } else if (hasPaneRename) {
                 run("pane.rename", { pane: p.pane });
               } else {
-                run("pane.focus", { pane: p.pane });
+                show(p.pane);
               }
             } else {
-              run("pane.focus", { pane: p.pane });
+              show(p.pane);
             }
           })
           .when(Boolean(pic), (el) => el.child(div().id(`pane-icon-${p.pane}`)
@@ -836,15 +858,15 @@ export default class Agents extends View {
               this.lastSelfActionAt = Date.now();
               this.folded.has(addr) ? this.folded.delete(addr) : this.folded.add(addr);
               cx.notify();
-            })).child(pic)))
-          .child(div().flex_1().min_w(0).truncate().text_color(dimText ? t.muted : t.foreground).child(rowName))
+            })).child(ownWindow() ? h_flex().size(20).items_center().justify_center().rounded(6).bg(t.foreground.slice(0, 7) + "1f").child(pic) : pic)))
+          .child(div().flex_1().min_w(0).truncate().when(ownWindow() && p.focused, (el) => el.font_semibold()).text_color(dimText ? t.muted : t.foreground).child(rowName))
           .when(Boolean(machine), (el) => el.child(div().text_size(10).text_color(t.dim).child(machine)))
           .when(subs.length > 0 && Boolean(addr), (el) => el.child(this.foldBadge(t, addr, subs)))
           
           .when(!headed && rowHovered, (el) => el.child(this.tabPin(t, tab.id, tabPinned)))
           .when(!headed && !rowHovered && tabPinned, (el) => el.child(this.pinMark(t, tab.id)))
-          .when(Boolean(ag) && !rowHovered && Boolean(when), (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(duration(now - when))))
-          .when(Boolean(ag || p.status || asks), (el) => el.child(this.motion.slide(`status-${p.pane}`, asks ? "blocked" : (ag ?? p).status ?? "", 18, (status) => this.status(t, { status }, false), true)))
+          .when(Boolean(ag) && !rowHovered && Boolean(when) && !ownWindow(), (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(duration(now - when))))
+          .when(Boolean(ag || p.status || asks || ownWindow()), (el) => el.child(this.motion.slide(`status-${p.pane}`, asks ? "blocked" : (ag ?? p).status ?? "", 18, (status) => this.status(t, { status }, false), true)))
           .when(rowHovered && (headed || !tabPinned), (el) => el.child(headed ? this.closeButton(t, `pn-x-${p.pane}`, "Close window", () => run("pane.close", { pane: p.pane }))
             : this.closeButton(t, `pn-x-${p.pane}`, "Close tab", () => run("tab.close", { id: tab.id }))));
 
@@ -894,7 +916,7 @@ export default class Agents extends View {
           .rounded(10)
           .bg(t.chrome)
           .border(grpTargeted ? 2 : 1)
-          .border_color(grpTargeted ? t.accent : (tab.active && space.active ? spaceFill(space.id) + "a6" : spaceFill(space.id) + "59"))
+          .border_color(grpTargeted ? t.accent : (ownWindow() ? (tab.active ? t.ansi6 : t.border) : tab.active && space.active ? spaceFill(space.id) + "a6" : spaceFill(space.id) + "59"))
           .when(grpTargeted, (el) => el.bg(t.accent + "14"))
           .when(headed, (el) => el.child(h_flex()
             .id(`grp-h-${tab.id}`)
@@ -923,13 +945,13 @@ export default class Agents extends View {
               recordHoverIndex(this.scrollState, rIdx, now);
               this.noteDragTarget(e, { type: "group", key: grpKey, tab: tab.id, name: name ?? `${inTab.length} panes` }, now);
             })
-            .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.menu("tab", { id: tab.id, space: space.id, pinTab: { id: tab.id, on: tabPinned } }); })
+            .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.menu("tab", { id: tab.id, space: space.id, pinTab: { id: tab.id, on: tabPinned } }, _e); })
             .on_click((e) => {
               this.lastSelfActionAt = Date.now();
               if (recentlyDragged()) return;
               if (e.click_count === 2) run("tab.rename", { id: tab.id });
-              else if (first) run("pane.focus", { pane: first.pane });
-              else run("tab.select", { id: tab.id });
+              else if (first) show(first.pane);
+              else { leavePage(); run("tab.select", { id: tab.id }); }
             })
             .child(chevron)
             .when(!shut, (el) => el.child(svg("mods/workspace-chrome/layers.svg").size(11).flex_none()))
@@ -1007,8 +1029,8 @@ export default class Agents extends View {
                 h_flex().id(`pin-row-${a.address}`).px(8).h(28).flex_none().rounded(8).items_center().gap(8)
                   .when(a.focused, (el) => el.bg(t.selected))
                   .cursor_pointer().hover((s) => s.bg(t.hover))
-                  .on_click(() => run("pane.focus", { pane: a.pane }))
-                  .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.menu("agent", { pane: a.pane, terminal: a.address, space: a.space, pinned: true, isAgent: true }); })
+                  .on_click(() => show(a.pane))
+                  .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.menu("agent", { pane: a.pane, terminal: a.address, space: a.space, pinned: true, isAgent: true }, _e); })
                   .when(Boolean(icon(a.program, 15, t.foreground)), (el) => el.child(icon(a.program, 15, t.foreground)))
                   .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(`${a.space_name} · ${nm}`))
                   .child(this.pinButton(t, a.address, true))
@@ -1054,7 +1076,7 @@ export default class Agents extends View {
       .size_full()
       .min_h(0)
       .bg(t.chrome)
-      .border_t(1)
+      .border_t(ownWindow() ? 0 : 1)
       .border_color(t.border)
       .text_size(13)
       .on_mouse_down_out(() => clearJsDrag(herdrAll))
@@ -1100,7 +1122,7 @@ export default class Agents extends View {
               .id("ag-list")
               .size_full()
               .min_h(0)
-              .pl(collapsed ? 0 : 8)
+              .pl(collapsed ? 0 : ownWindow() ? 14 : 8)
               .pr(collapsed ? 0 : 14)
               .overflow_y_scrollbar()
               .mode("always")
