@@ -5,12 +5,15 @@
 ## Good to know
 
 - A click opens the file through `workdeck-topbar/file-tab.js`.
+- Pinned files and folders are kept for each project, in shared state as `file-explorer.pins`.
+- The panel has no title. What its two buttons did is in the right-click menu.
 
 ## Files
 
 | File | What it does |
 |---|---|
 | `main.js` | A lazy file browser for the focused pane's folder |
+| `pins.js` | The pinned files and folders: which ones a folder shows, their order, and what a rename does to them |
 | `app-config.js` | External app presets and validation, shared by the settings dialog and the three menus |
 | `confirm.js` | Asks before entries are deleted for good, where there is no Trash (`askToDelete()`) |
 | `controls.js` | The controls of docs/agents/design.md ("Controls"), one builder for each: its sizes, its colors and its states |
@@ -24,7 +27,7 @@
 | `shortcut.js` | A key binding as Herdr's menus show it ("cmd-shift-n" -> "⇧⌘N" on macOS, "Ctrl ⇧ N" elsewhere) |
 | `slide.js` | The right panel's tabs slide in: from the right when the new tab is further right, else from the left |
 
-This mod has no tests here.
+Tests: `node --test mods/file-explorer/*.test.*js` from the top of the repository.
 
 ## Where it comes from
 

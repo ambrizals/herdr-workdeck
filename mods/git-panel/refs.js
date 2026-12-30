@@ -37,7 +37,7 @@ export function isFolded(folded, name) {
 // more (rows held back) }. A row: { key, item (as read), … }. A section with nothing to show is
 // left out. A filter opens every section and shows up to MOST of each.
 export function sections(read, view = {}) {
-  const { heads = [], remotes = [], remoteNames = [], tags = [], stashes = [], branch = null, head = null } = read;
+  const { heads = [], remotes = [], remoteNames = [], homes = [], tags = [], stashes = [], branch = null, head = null } = read;
   const merged = read.merged ?? new Map();
   const ws = words(view.query), filtering = ws.length > 0;
   const recent = (a, b) => b.item.time - a.item.time || a.item.name.localeCompare(b.item.name);
@@ -65,6 +65,9 @@ export function sections(read, view = {}) {
     const parts = stashParts(s.subject);
     return { key: `s-${s.sha}`, item: s, find: [s.subject || s.ref, parts.text, parts.note].join("\n"), ...parts };
   }));
+
+  // This setup: the remotes themselves, with their addresses.
+  add("homes", "homes", "Remotes", homes.map((r) => ({ key: `o-${r.name}`, item: r, find: `${r.name}\n${r.url}` })));
 
   const local = new Set(heads.map((h) => h.name));
   for (const remote of remoteNames) {

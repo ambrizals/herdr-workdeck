@@ -22,7 +22,7 @@ UPSTREAM = ["agent-usage", "better-changes", "branch-issue", "branch-pr", "edito
 # Their tests need helpers that live in herdr-powertools.
 NO_TESTS = {"agent-usage", "editor-links", "file-editor", "file-explorer", "git-diff", "git-panel"}
 # Except these, which are our own.
-OWN_TESTS = {"run-model.test.mjs", "agent-name.test.mjs", "make-branch.test.mjs", "keep.test.mjs"}
+OWN_TESTS = {"run-model.test.mjs", "agent-name.test.mjs", "make-branch.test.mjs", "keep.test.mjs", "connect.test.mjs", "pins.test.mjs"}
 SKIP_DIRS = {"node_modules", ".git", "bin", "__pycache__"}
 TEXT = {".js", ".mjs", ".cjs", ".json", ".md", ".py", ".sh", ".svg", ".txt", ""}
 KEYS = {"global": ["alt-f2", "ctrl-cmd-g", "cmd-shift-u", "cmd-shift-k", "ctrl-shift-d"],

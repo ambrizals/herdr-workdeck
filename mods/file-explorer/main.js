@@ -32,6 +32,7 @@ import * as ops from "./ops.js";
 import * as C from "./controls.js";
 import { formatShortcut } from "./shortcut.js";
 import { sh } from "./sh.js";
+import { PINS, shownIn, toggled, followed, reordered } from "./pins.js";
 
 const MOD = "file-explorer";
 // The mod that shows a file, one pane a tab, and what it reads in shared state (its header).
@@ -42,9 +43,6 @@ const CLEAR = "#00000000";
 // How far the pointer goes from where it was pressed before the press is a drag, in window
 // pixels: where Herdr's own drag begins too.
 const DRAG_FROM = 2;
-// The header's height with its border: under it, the pointer is over the list. Bare (in the
-// sheet, as Herdr 0.1.19 draws its own Files there) it is 32 and has no border.
-const HEAD = 43, BARE_HEAD = 32;
 // How long the last change can be taken back. The key for it works wherever the keyboard is,
 // so one pressed by habit, long after, must find nothing.
 const UNDO_FOR = 5 * 60000;
@@ -151,13 +149,6 @@ function keyOf(action) {
 }
 // The key bound to undo: said after a drop.
 const undoKey = () => keyOf(`${MOD}.undo`);
-// The key bound to the Search panel, for the lens: its toggle, else the command that only opens it.
-// Only the `global` section counts: Search's own fields repeat the toggle, and that key does nothing here.
-function searchKey() {
-  const bound = name => keys().find(k => k.section === "global" && k.action === `${SEARCH}.${name}` && !k.keys.includes(" "));
-  const key = bound("toggle") ?? bound("open");
-  return key ? formatShortcut(key.keys, window()?.platform === "macos") : null;
-}
 
 // A mod pane (the editor) is in no folder: while one has the focus, the panel goes on showing
 // the folder of the terminal that had it before, in that tab. With nothing held (a reload of
@@ -522,6 +513,7 @@ class Files extends View {
       this.cursor = this.scrollTo = null;
       const saved = this.saved.get(next) ?? (lastTree?.context?.key === next ? lastTree : null);
       this.context = { key: next, cwd, on, dirtyAt: 0 }; this.root = cwd; this.on = on; this.entries = new Map(); this.folders = new Set(saved?.folders);
+      this.pinOpen = new Set(); this.pinLists = new Map(); this.pinGone = new Set(); this.pinDrag = this.pinOver = null;
       this.pending = new Set(); this.git = EMPTY_GIT; this.nestedGit = new Map(); this.error = null; this.limited = false;
       this.inIgnored = false; this.top = null; this.drag = null; this.over = null;
       // What undo takes back, and what was selected, are of the folder that was shown.
@@ -564,6 +556,7 @@ class Files extends View {
           if (path && !this.folders.has(path)) continue;
           await this.loadFolder(path, context);
         }
+        await this.loadPins(context);
         const root = await gitRoot(cwd, on);
         if (!this.current(context)) return;
         const repos = new Map();
@@ -613,6 +606,7 @@ class Files extends View {
     if (!this.root) return;
     const project = this.top ?? this.root;
     const m = {
+      active: Boolean(this.activeFile()), pinned: Boolean(entry?.path && this.isPinned(entry.path)), pin: entry?.pin ?? null,
       search: this.canSearch === true, root: this.root, on: this.on, path: entry?.path ?? null, dir: Boolean(entry?.dir),
       project, repo: this.top, tab: focused()?.tab ?? null, diff: entry?.diff ?? null, history: entry?.history ?? null,
       // Several selected: all of them (Copy path), and the outermost (the Trash, Copy).
@@ -652,6 +646,10 @@ class Files extends View {
   // is run one item at a time (selection.js `steps()`), and undo takes all of it back at once.
   act(r, cx) {
     if (r.op === "add" || r.op === "paste" || r.op === "pick") return this.bring(r, cx);
+    if (r.op === "pin" || r.op === "show") {
+      if (r.root !== this.root || (r.on ?? null) !== (this.on ?? null)) return;
+      return r.op === "pin" ? this.pin(r.path, r.dir, cx) : this.reveal(cx, r.path);
+    }
     // These change no file: the tree, and what undo takes back, stay as they are.
     const quiet = r.op === "open" || r.op === "clip";
     // One change at a time: one begun while another runs could act on a name the first is
@@ -872,12 +870,15 @@ class Files extends View {
   // An entry has a new path: what was open in it stays open, and it shows in its new place
   // at once (the reload that follows only confirms it).
   moved(from, to) {
+    setShared(PINS, followed(shared(PINS), this.on, ops.under(this.root, from), ops.under(this.root, to)));
     const swap = path => path === from ? to : path.startsWith(from + "/") ? to + path.slice(from.length) : path;
     if (this.cursor) this.cursor = swap(this.cursor);
     if (this.anchor) this.anchor = swap(this.anchor);
     if (this.selection?.size) this.selection = new Set([...this.selection].map(swap));
     const entry = this.take(from);
     this.folders = new Set([...this.folders].map(swap));
+    this.pinOpen = new Set([...this.pinOpen].map(swap));
+    this.pinLists = new Map([...this.pinLists].map(([path, list]) => [swap(path), list]));
     this.entries = new Map([...this.entries].map(([path, list]) => [swap(path), list]));
     const list = this.entries.get(ops.parent(to));
     if (entry && list) {
@@ -1118,8 +1119,7 @@ class Files extends View {
     return path;
   }
 
-  reveal(cx) {
-    const path = this.activeFile();
+  reveal(cx, path = this.activeFile()) {
     if (!path) return notify({ title: "Cannot reveal this file", body: "The active editor file must be inside the folder shown in Files." });
     for (let i = path.indexOf("/"); i >= 0; i = path.indexOf("/", i + 1)) this.folders.add(path.slice(0, i));
     this.handle.focus();
@@ -1228,6 +1228,7 @@ class Files extends View {
         // gets here: on_drop runs first, and stops the release.
         .on_mouse_up("left", (e, cx) => { this.aim(into, cx); this.release(cx, path, e.click_count, Boolean(e.modifiers?.alt)); })
         .on_mouse_down("right", (_e, cx) => this.rowMenu(path, cx))
+        .on_hover((on, cx) => this.point(path, on, cx))
         .on_drop((e, cx) => this.dropped(e.paths, into, cx))
         .child(entry.dir ? svg(`mods/file-explorer/chevron-${open ? "down" : "right"}.svg`).size(12).flex_none().text_color(t.dim) : div().w(12).flex_none())
         .child(image(icon).size(14).flex_none().when(ignored, el => el.opacity(0.45)))
@@ -1235,6 +1236,7 @@ class Files extends View {
         .when(Boolean(entry.repo) && ignored, el => el.child(div().id(`repo-${path}`).size(14).flex_none()
           .tooltip("Nested Git repository · ignored by the enclosing repository")
           .child(image("mods/file-explorer/icons/git.svg").size(14))))
+        .when(this.isPinned(path) || this.hot === path, el => el.child(this.pinButton(t, path, entry.dir)))
         // A file says what happened to it; a folder that something inside changed, and what in its
         // tooltip. The pointer finds that over the row's height, not only over the dot.
         .when(Boolean(mark), el => el.child(entry.dir ? h_flex().id(`dot-${path}`).w(9).h_full().flex_none().items_center().justify_center()
@@ -1242,6 +1244,119 @@ class Files extends View {
       if (entry.dir && open) this.rows(path, depth + 1, out, t, { ...s, parent: entry.name, ignored: !entry.repo && ignored, git: entry.repo ? nested ?? EMPTY_GIT : git });
     }
     return out;
+  }
+
+  // ---- This setup: pinned files and folders, above the list (pins.js). They have their own open folders and
+  // listings, so opening one there leaves the list below as it is.
+  isPinned(path) { return Boolean(this.pinSet?.has(path)); }
+  pin(path, dir, cx) {
+    setShared(PINS, toggled(shared(PINS), { root: this.root, on: this.on, path, dir, project: this.top ?? this.root }));
+    this.readPins(cx);
+    cx.notify();
+  }
+  // The row the pointer rests on, for its pin. Not at once: every redraw is of the whole window, and the pointer
+  // crosses many rows on its way.
+  point(path, on, cx) {
+    if (on) this.hotNext = path; else if (this.hotNext === path) this.hotNext = null; else return;
+    const next = this.hotNext;
+    cx.timer.after(90, cx => { if (this.hotNext === next && (this.hot ?? null) !== next) { this.hot = next; cx.notify(); } });
+  }
+  pinButton(t, path, dir) {
+    const on = this.isPinned(path), hot = this.hot === path;
+    return h_flex().id(`pin-${path}`).size(20).flex_none().items_center().justify_center().rounded(5).tooltip(on ? "Unpin" : "Pin to the top")
+      .when(hot, el => el.bg(t.hover)).hover(st => st.bg(t.selected))
+      .on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); this.drag = null; })
+      .on_mouse_up("left", (_e, cx) => cx.stop_propagation())
+      .on_click((_e, cx) => { cx.stop_propagation(); this.pin(path, Boolean(dir), cx); })
+      .child(svg("mods/workspace-chrome/pin.svg").size(12).text_color(on && !hot ? t.dim : t.foreground));
+  }
+  readPins(cx) {
+    const context = this.context;
+    cx.spawn(async cx => { await cx.sleep(0); await this.loadPins(context); cx.notify(); });
+  }
+  // Which pins are still there, and what is in the pinned folders that are open. A folder that can't be read
+  // for another reason than being gone says nothing.
+  async loadPins(context) {
+    const read = path => this.listFolder(path ? ops.under(context.cwd, path) : context.cwd, context.on).catch(e => (e?.missing ? [] : null));
+    const pins = shownIn(shared(PINS), context.cwd, context.on), gone = new Set(), lists = new Map();
+    const parents = new Map();
+    for (const dir of new Set(pins.map(p => ops.parent(p.path)))) {
+      // On another machine what the list has already is enough: a reading there takes a while.
+      const known = context.on ? this.entries.get(dir) : null;
+      parents.set(dir, known && known.length < PER_FOLDER ? known : await read(dir));
+      if (!this.current(context)) return;
+    }
+    for (const p of pins) if (parents.get(ops.parent(p.path))?.some(e => e.name === ops.base(p.path)) === false) gone.add(p.path);
+    for (const path of [...this.pinOpen]) {
+      const list = await read(path);
+      if (!this.current(context)) return;
+      if (list) lists.set(path, list.slice(0, PER_FOLDER).sort((a, b) => Number(b.dir) - Number(a.dir) || a.name.localeCompare(b.name)));
+    }
+    this.pinGone = gone;
+    this.pinLists = lists;
+  }
+  pinned(t, active) {
+    if (!this.pins?.length) return null;
+    const rows = [];
+    for (const p of this.pins) this.pinRows(t, active, p.path, { name: ops.base(p.path), dir: p.dir }, 0, rows);
+    // As high as its rows, and at most half the panel: a scrolling box fills whatever it may.
+    const high = Math.min(11 + 22 + rows.length * 28, Math.max(120, Math.round((this.tall ?? 600) / 2)));
+    return v_flex().id("files-pinned").flex_none().h(high).overflow_y_scrollbar().p(5).gap(0)
+      .bg(t.foreground.slice(0, 7) + "08").border_b(1).border_color(t.border)
+      .on_size_change(({ height }) => { this.pinTall = height; })
+      .when(Boolean(this.pinDrag), el => el.on_window_mouse_up("left", (_e, cx) => { const d = this.pinDrag; cx.timer.after(0, cx => { if (this.pinDrag === d) { this.pinDrag = this.pinOver = null; cx.notify(); } }); }))
+      .child(h_flex().h(22).flex_none().px(8).gap(6).items_center().text_size(11).font_medium().text_color(t.dim)
+        .child(svg("mods/workspace-chrome/pin.svg").size(11).flex_none().text_color(t.dim)).child("Pinned"))
+      .children(rows);
+  }
+  pinRows(t, active, path, entry, depth, out) {
+    if (depth > 20 || out.length > PER_FOLDER) return;
+    const top = depth === 0, gone = top && this.pinGone.has(path), open = entry.dir && !gone && this.pinOpen.has(path), absolute = ops.under(this.root, path);
+    const mark = gone ? null : (entry.dir ? this.git.changed[absolute] : null) ?? this.git.marks[absolute]?.mark, from = top ? ops.parent(path) : "";
+    const dark = settings().dark !== false, icon = entry.dir ? folderIcon(entry.name, ops.base(ops.parent(path)), open, dark) : fileIcon(entry.name, ops.base(ops.parent(path)), dark);
+    const d = this.pinDrag, order = this.pins.map(p => p.path), over = top && d?.moving && this.pinOver === path && d.path !== path;
+    const below = over && order.indexOf(d.path) < order.indexOf(path);
+    const line = () => div().absolute().left(4).right(4).h(2).rounded(1).bg(t.accent);
+    out.push(h_flex().id(`pinned-${path}`).relative().h(28).flex_none().pl(8 + depth * 18).pr(8).gap(7).items_center().rounded(7).cursor_pointer()
+      .when(path === active, el => el.bg(t.selected)).when(path !== active, el => el.hover(st => st.bg(t.hover)))
+      .when(Boolean(d?.moving) && d.path === path, el => el.opacity(0.5))
+      .when(!gone, el => el.drag_paths([absolute], { on: this.on ?? null }))
+      .on_hover((on, cx) => this.point(`pinned:${path}`, on, cx))
+      .on_mouse_down("left", (e, cx) => { this.pendingPreview = null; this.handle.focus(); this.pinDrag = { path, top, x: e.position.x, y: e.position.y, moving: false }; cx.notify(); })
+      .on_mouse_move((e, cx) => {
+        const d = this.pinDrag;
+        if (!d?.top || !top) return;
+        const moving = d.moving || Math.hypot(e.position.x - d.x, e.position.y - d.y) > DRAG_FROM;
+        if (moving !== d.moving || (moving && this.pinOver !== path)) { d.moving = moving; this.pinOver = path; cx.notify(); }
+      })
+      .on_mouse_up("left", (e, cx) => {
+        const d = this.pinDrag;
+        this.pinDrag = this.pinOver = null;
+        if (d?.moving && d.top && top && d.path !== path) setShared(PINS, reordered(shared(PINS), this.on, ops.under(this.root, d.path), absolute));
+        else if (d && !d.moving && d.path === path && !gone) this.pinClick(path, entry.dir, e.click_count, Boolean(e.modifiers?.alt), cx);
+        cx.notify();
+      })
+      .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.menu({ path, dir: entry.dir, pin: gone ? "gone" : top ? "top" : "inside" }); })
+      .child(entry.dir && !gone ? svg(`mods/file-explorer/chevron-${open ? "down" : "right"}.svg`).size(12).flex_none().text_color(t.dim) : div().w(12).flex_none())
+      .child(image(icon).size(14).flex_none().when(gone, el => el.opacity(0.45)))
+      .child(div().min_w(0).truncate().text_color(gone ? t.dim : t.foreground).child(entry.name))
+      .child(div().flex_1().min_w(0).truncate().text_size(11.5).text_color(t.dim).child(gone ? "Not found" : from))
+      .when(top && (gone || this.hot === `pinned:${path}`), el => el.child(h_flex().id(`unpin-${path}`).h(20).px(gone ? 6 : 4).flex_none().items_center().rounded(5).tooltip("Unpin").hover(st => st.bg(t.selected))
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_mouse_up("left", (_e, cx) => cx.stop_propagation())
+        .on_click((_e, cx) => { cx.stop_propagation(); this.pin(path, entry.dir, cx); })
+        .child(gone ? div().text_size(11.5).font_medium().text_color(t.accent).child("Unpin") : svg("mods/workspace-chrome/pin.svg").size(12).text_color(t.accent))))
+      .when(Boolean(mark), el => el.child(entry.dir ? div().size(7).flex_none().rounded(4).bg(markColor(t, mark)) : div().text_size(11).text_color(markColor(t, mark)).child(mark)))
+      .when(Boolean(over), el => el.child(below ? line().bottom(-1) : line().top(-1))));
+    if (open) for (const e of this.pinLists.get(path) ?? []) this.pinRows(t, active, `${path}/${e.name}`, e, depth + 1, out);
+  }
+  pinClick(path, dir, count, alt, cx) {
+    if (!dir) {
+      if (count === 2 && this.usesDefaultApp(path)) this.act({ op: "open", app: "default", path: ops.under(this.root, path), dir: false }, cx);
+      else this.open(path, count === 1 && !alt, alt, cx);
+      return;
+    }
+    if (this.pinOpen.has(path)) { for (const p of [...this.pinOpen]) if (ops.within(p, path)) this.pinOpen.delete(p); }
+    else { this.pinOpen.add(path); this.readPins(cx); }
   }
 
   // The room under the list: a drop there goes to the top folder. Right-click: the project.
@@ -1270,8 +1385,8 @@ class Files extends View {
     this.stir(e, cx);
     const l = e.local_position, b = e.bounds;
     const out = l.x < 0 || l.y < 0 || l.x >= b.width || l.y >= b.height;
-    // The header is in the panel's pixels: at a zoom, the window has more of them.
-    if (out || l.y < (this.bare ? BARE_HEAD : HEAD) * (Number(settings()?.zoom) || 1)) this.aim(null, cx);
+    // The pinned part is in the panel's pixels: at a zoom, the window has more of them.
+    if (out || l.y < (this.pins?.length ? this.pinTall ?? 0 : 0) * (Number(settings()?.zoom) || 1)) this.aim(null, cx);
     if (out !== Boolean(d.out)) { d.out = out; cx.notify(); }
   }
 
@@ -1318,6 +1433,8 @@ class Files extends View {
     if (ops.waiting()) cx.spawn(async cx => { await cx.sleep(0); const r = ops.take(); if (r) this.act(r, cx); });
     const t = theme();
     const active = this.activeFile(), shown = this.shown(active);
+    this.pins = shownIn(shared(PINS), this.root, this.on);
+    this.pinSet = new Set(this.pins.map(p => p.path));
     const reveal = shared("file-explorer.reveal");
     // Begun in the draw: the task waits `cx.sleep(0)` first, out of the draw and still this
     // panel. Not `await null`, whose continuation can run under another mod (one job queue).
@@ -1351,9 +1468,7 @@ class Files extends View {
     // Bare in the sheet, as Herdr's own Files: no frame of its own, a 32 px header with no line.
     // A window (`props().overlay`) is never in the sheet; `props().bare` says so outright.
     const p = props(), bare = this.bare = p?.bare === true || (!p?.overlay && inSheet());
-    // A press on a header button stops there, so panelPress() doesn't see it.
-    const press = (cx) => { this.pendingPreview = null; this.still(cx); };
-    return v_flex().id("files").when(Boolean(this.own), el => el.on_size_change((size, cx) => { this.wide = size.width; cx.notify(); })).track_focus(this.handle).on_key_down((e, cx) => this.treeKey(e, cx)).size_full().min_h(0).overflow_hidden().text_color(t.foreground).text_size(13)
+    return v_flex().id("files").on_size_change((size, cx) => { const was = this.tall; this.tall = size.height; if (this.own) this.wide = size.width; if (this.own || (this.pins?.length && was !== size.height)) cx.notify(); }).track_focus(this.handle).on_key_down((e, cx) => this.treeKey(e, cx)).size_full().min_h(0).overflow_hidden().text_color(t.foreground).text_size(13)
       .when(!bare, el => el.rounded(10).bg(t.background).border_1().border_color(t.border))
       // Only while an entry is pressed: every move in the window is a call into the script.
       .when(Boolean(this.drag), el => el
@@ -1366,15 +1481,8 @@ class Files extends View {
       // Space), so this stays beside follow()'s.
       .on_mouse_down("left", (e, cx) => this.panelPress(e, cx))
       .on_mouse_down_out((_e, cx) => { this.pendingPreview = null; this.still(cx); })
-      .child(h_flex().id("files-head").h(bare ? BARE_HEAD : 42).flex_none().pl(14).pr(8).gap(2).items_center()
-        .when(bare, el => el.text_size(12.5))
-        .when(!bare, el => el.border_b(1).border_color(t.border))
-        .on_mouse_down("right", () => this.menu())
-        .child((bare ? div().font_medium() : div().font_semibold()).child("Files"))
-        .child(div().flex_1().min_w(0).truncate().text_right().px(6).text_size(bare ? 12.5 : 12).text_color(t.dim).child(this.root?.split(/[\\/]/).pop() ?? ""))
-        .when(Boolean(active), el => el.child(C.icon(t, "files-reveal", "mods/file-explorer/reveal.svg", "Reveal active file in Files", cx => this.reveal(cx), { press })))
-        // To the Search panel, which takes this one's place.
-        .when(this.canSearch === true, el => el.child(C.icon(t, "files-search", C.chrome("search"), searchKey() ? `Search in the project (${searchKey()})` : "Search in the project", () => run(`${SEARCH}.open`), { press }))))
+      // No header: the tab in the top bar says "Files". What its buttons did is in the menu.
+      .children([this.pinned(t, active)].filter(Boolean))
       .child(v_flex().id("files-tree").track_scroll(this.scroll).flex_1().min_h(0).overflow_y_scrollbar().p(5).border_1().border_color(this.over?.dir === "" ? t.accent : CLEAR).rounded_b(10)
         // A release here that no row took (the padding) ends the drag at once; ended() would a
         // step later, once it watches the window (the draw after the press).

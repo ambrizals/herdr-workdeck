@@ -7,6 +7,7 @@
 - A click on a file asks `git-diff` to show it.
 - The window for a GitHub Actions run is `run-window.js`, also when it is opened from the PRs panel. GitLab keeps the small one in `failure.js`.
 - GitHub gives a job's log only when the job is done. Until then the steps are live and the log isn't.
+- A new repository is never made in the home folder or above it, and an own `.gitignore` is never written over.
 - `git-guard.js` keeps commands safe. Use it for every new Git command.
 
 ## Files
@@ -16,6 +17,9 @@
 | `agent-name.js` | What an agent is called in a list: its given name, else the title of its conversation. The same file is in `git-panel`, `branch-pr` and `branch-issue` |
 | `keep.js` | What was read of the last eight repositories, shown at once on coming back while it is read again |
 | `make-branch.js` | The "New branch" row of the branch picker: when it is offered, and what the panel is asked to do |
+| `connect.js` | Making a repository, its remotes, and putting it on GitHub: what is run and what the answers mean. No Herdr in it, so its tests use the real git |
+| `connect-window.js` | The small windows for that. PRs and Issues open them too, with props { connect: { kind, root, on } } |
+| `no-git.js` | What the panel shows in a folder without Git, or in a repository that isn't on GitHub, with the button that helps. The same file is in `git-panel`, `branch-pr` and `branch-issue` |
 | `main.js` | The Git panel: the history of the repository the focused pane is in, as a graph, with its branches, remotes, tags and stashes, and what is not committed yet |
 | `checkout.js` | Find spaces whose live terminals are in a checkout of the chosen local branch |
 | `confirm.js` | Asks before something is deleted or discarded |

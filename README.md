@@ -203,7 +203,7 @@ Mods run with your permissions. These reach outside their own folder:
 - **Separate windows**: start a second Herdr with its own folder, `~/.config/herdr-app-windows`, that links to your mods and to what they save. On macOS, `osascript` brings a window forward.
 - **Balance**: runs `kilo profile` and asks `claude` for your plan's limits. Each program uses its own sign-in, and no key is read.
 - **Agent Usage**: reads the agents' local usage records, and Codex's sign-in file to tell accounts apart.
-- **Git, PRs, Issues, and a space's page**: run `git` and `gh`. They switch branches, commit, push, comment or merge only when you click.
+- **Git, PRs, Issues, and a space's page**: run `git` and `gh`. They create a repository, add a remote, switch branches, commit, push, comment or merge only when you click.
 - **Kubernetes**: runs `kubectl` against the clusters you choose. It can delete things, after a confirmation. A Kubernetes secret's value is read only when you click Reveal or Copy.
 - **FigCraft**: downloads FigCraft's web version and command-line tool from its GitHub releases when you press Download, and checks them against fixed checksums. A small server on this computer only, with a key in its address, reads and saves `.figcraft` files. `connect.mjs` changes your agents' settings, only when you run it, and keeps copies.
 - **DB Explorer**: runs `docker exec`, `psql` or Python against the databases you choose. It writes only while editing is on, which it is from the start for a database labelled Local.

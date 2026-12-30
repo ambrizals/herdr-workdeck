@@ -27,6 +27,7 @@ const ICON = {
   open: `mods/${MOD}/open.svg`, trash: `mods/${MOD}/trash.svg`, copy: `mods/${MOD}/copy.svg`, paste: `mods/${MOD}/clipboard.svg`,
   file: `mods/${MOD}/file-plus.svg`, folder: "mods/workspace-chrome/folder-plus.svg",
   rename: "mods/workspace-chrome/square-pen.svg", duplicate: "mods/workspace-chrome/layers.svg", reveal: "mods/workspace-chrome/folder.svg",
+  pin: "mods/workspace-chrome/pin.svg", shown: `mods/${MOD}/reveal.svg`,
   find: "mods/workspace-chrome/search.svg", history: "mods/workspace-chrome/clock.svg", add: "mods/workspace-chrome/files.svg", diff: "mods/workspace-chrome/git-compare.svg",
 };
 
@@ -97,6 +98,21 @@ function rows(m, apps, diffInstalled, localCopy, keyboard) {
     );
     return out;
   }
+  const pin = { label: m.pinned ? "Unpin" : "Pin to top", icon: "pin", act: () => ops.request({ op: "pin", root: m.root, on: m.on, path: m.path, dir: m.dir }) };
+  // A row of the pinned part (main.js, pinRows()): what the row in the list has is there, one choice away.
+  if (m.path && m.pin) {
+    out.push({ section: ops.base(m.path) });
+    if (m.pin !== "inside" || m.pinned) out.push(pin);
+    if (m.pin === "gone") return out;
+    out.push({ label: "Show in the list", icon: "shown", act: () => ops.request({ op: "show", root: m.root, on: m.on, path: m.path }) });
+    out.push({ label: "Rename…", icon: "rename", rule: true, away: true, act: () => naming({ path: m.path }) });
+    return [...out, { ...copyPath(m.path, false, true), key: null }, { ...copyPath(m.path, true), key: null }];
+  }
+  // What the buttons of the panel's header did.
+  const panel = [
+    ...(m.active ? [{ label: "Show the open file", icon: "shown", rule: true, act: () => ops.request({ op: "show", root: m.root, on: m.on }) }] : []),
+    ...(m.path && m.search ? [{ label: "Search in the project", icon: "find", rule: !m.active, away: true, act: () => run(`${SEARCH}.open`) }] : []),
+  ];
   if (m.path) {
     const name = ops.base(m.path), abs = ops.under(m.root, m.path);
     const actions = opening({ path: abs, dir: m.dir });
@@ -109,9 +125,9 @@ function rows(m, apps, diffInstalled, localCopy, keyboard) {
       label: "Open diff", icon: "diff", away: true,
       act: () => ops.openPane(DIFF, m.tab, { ...m.diff, on: m.on ?? null, source: { kind: "work" } }),
     });
-    out.push({ section: name }, ...actions);
+    out.push({ section: name }, pin, ...actions.map((a, i) => (i ? a : { ...a, rule: true })));
     // In the folder clicked, or next to the file clicked.
-    out.push(...create(m.dir ? m.path : ops.parent(m.path), actions.length > 0));
+    out.push(...create(m.dir ? m.path : ops.parent(m.path), true));
     if (m.dir && m.search) out.push(find(m.path));
     out.push({ label: "Rename…", icon: "rename", rule: true, key: "rename", away: true, act: () => naming({ path: m.path }) });
     out.push({ label: "Duplicate", icon: "duplicate", act: () => ops.request({ op: "copy", root: m.root, on: m.on, from: m.path, dir: m.dir }) });
@@ -120,7 +136,7 @@ function rows(m, apps, diffInstalled, localCopy, keyboard) {
       // Into the folder clicked, or next to the file clicked.
       out.push(paste(m.dir ? m.path : ops.parent(m.path)), add(m.dir ? m.path : ops.parent(m.path)));
     }
-    out.push(copyPath(m.path, false, true), copyPath(m.path, true));
+    out.push(copyPath(m.path, false, true), copyPath(m.path, true), ...panel);
     out.push(remove([{ path: m.path, dir: m.dir }], true));
     if (m.on && !m.dir && localCopy === abs) {
       const open = app => ops.request({ op: "open", app, path: abs, dir: false, on: null, localCopy: true });
@@ -140,7 +156,7 @@ function rows(m, apps, diffInstalled, localCopy, keyboard) {
   if (!m.path && m.root) {
     out.push({ section: ops.base(m.root), rule: out.length > 0 }, ...create(""), ...(m.search ? [find("")] : []));
     if (share) out.push(paste(""), add(""));
-    out.push(copyPath("", false, true));
+    out.push(copyPath("", false, true), ...panel);
   }
   if (apps?.settingsInstalled) out.push({ label: "Configure external apps…", icon: "settings", rule: true, away: true,
     act: () => run("mod.open", { name: "powertools-settings" }) });
