@@ -1,0 +1,178 @@
+--- a/web.js
++++ b/web.js
+@@ -7,13 +7,15 @@
+ 
+ import { div, image } from "gpui-kit";
+ import { v_flex } from "gpui-base";
+-import { run, layout, focused, shared, setShared, appHome } from "herdr";
++import { run, layout, focused, shared, setShared, appHome, props } from "herdr";
+ import * as hub from "./hub.js";
+ import { tokens, TEXT, RADIUS, Icon, Button } from "./ui.js";
+ import { openPanel, closePanel } from "./commands.js";
+ import { layoutName, nodeOf } from "./screens.js";
+ import { WEB, WIDTH, slotPath, pathShown, revealSlot, edgeOf } from "./slot.js";
+ import { APP } from "./mod.js";
++import * as tab from "./tab.js"; // this setup: the browser is a tab of the main window
++import { sync, pageOf, openedFor, openedAt } from "./pages.js"; // and each of its pages a tab of its own
+ 
+ export { WEB };
+ 
+@@ -117,11 +119,15 @@
+   try {
+     st.viewport = window.viewport_size();
+   } catch {}
+-  const tree = layout();
+-  const rect = slotRect(st.viewport, shared(SIZE), knownInsets(tree));
+-  if (!rect) return null;
+-  const f = focused();
+-  return { rect, viewport: { width: st.viewport.width, height: st.viewport.height }, visible: slotShown(tree), cover: covered(), terminal: f?.terminal ?? null, cwd: f?.cwd ?? null, theme: toolbarTheme(tokens()), layout: name };
++  const at = tab.current();
++  if (!at) { // another tab is in front: the browser hides, where it last was
++    tab.popupOpen(false);
++    return st.last ? { ...st.last, visible: false } : null;
++  }
++  const rect = tab.rectOf(st.viewport, shared(SIZE), at);
++  st.placed = Boolean(rect);
++  if (!rect || shared("space.page")) return st.last ? { ...st.last, visible: false } : null;
++  return (st.last = { rect, viewport: { width: st.viewport.width, height: st.viewport.height }, visible: true, cover: covered() || tab.sliding() || tab.popupOpen(true), terminal: at.terminal, cwd: at.cwd, bare: true, page: pageOf(at.pane), theme: toolbarTheme(tokens()), layout: name });
+ }
+ 
+ /** Tells the hub the slot when it changed, from the follower alone; the hub hands it to the browser with what only it knows. */
+@@ -184,7 +190,9 @@
+     while (!stopped) {
+       await hub.sleep(cx, 100);
+       try {
+-        if (followPanel()) cx.notify();
++        const at = tab.current();
++        tab.leaveMenu();
++        sync(at, state.model, (url) => hub.act("browser", "open", [{ url, terminal: at?.terminal ?? null, cwd: at?.cwd ?? null }]));
+         reportSlot();
+         // A newer slot that waited behind a report that never came back goes now.
+         flush();
+@@ -213,8 +221,14 @@
+   return steps.length > 0;
+ }
+ 
++/** Whether the last frame was taken at this size: stretched into another one it looks broken, and nothing is better. */
++const fits = (size) => { const was = state.shownSize; return !was || (Math.abs(was.width - (size?.width ?? 0)) < 3 && Math.abs(was.height - (size?.height ?? 0)) < 3); };
++
+ export default class Web {
+-  init(_props, cx) {
++  init(given, cx) {
++    tab.openedFrom(given?.terminal ?? props()?.terminal);
++    openedFor(given?.page ?? props()?.page);
++    openedAt(given?.url ?? props()?.url);
+     this.model = shared("cockpit.web.model") ?? null;
+     this.sub = hub.subscribe(cx, { views: ["browser"] }, (m, cx) => {
+       if (m.view !== "browser") return;
+@@ -228,26 +242,27 @@
+   async close() {
+     this.sub?.stop();
+     this.follow?.stop();
++    // The window would stay over whatever comes next. Another Browser tab tells its place again.
++    if (state.model?.running) await hub.act("browser", "unslot", []).catch(() => {});
++    state.sent = "";
+   }
+ 
+   /** A pointer over the slot gives its exact place in the window, which corrects the insets from then on. */
+   measured(event) {
+-    const found = insetsOf(window.viewport_size(), event.bounds);
+-    const known = knownInsets();
+-    if (known && found.right === known.right && found.bottom === known.bottom) return;
+-    setShared(MEASURED, { ...(shared(MEASURED) ?? {}), [insetsKey()]: found });
++    const at = tab.current();
++    if (at) tab.note(window.viewport_size(), event.bounds, at);
+   }
+ 
+   /** A new tab in the browser of the session in front. */
+   open(url = "") {
+-    const f = focused();
++    const f = tab.current();
+     hub.act("browser", "open", [{ url, terminal: f?.terminal ?? null, cwd: f?.cwd ?? null }]).catch(() => {});
+   }
+ 
+   render() {
+     const k = tokens();
+     const m = this.model;
+-    const f = focused();
++    const f = tab.current();
+     const message = (icon, title, text, action) =>
+       v_flex()
+         .size_full()
+@@ -259,23 +274,24 @@
+         .child(div().text_size(TEXT.base).text_color(k.foreground).child(title))
+         .child(div().text_size(TEXT.sm).text_color(k.mutedFg).text_center().child(text))
+         .when(Boolean(action), (e) => e.child(action));
++    if (m?.shown) state.shownSize = shared(SIZE);
+     const mine = Boolean(m?.current) && m.current === ownerOf(f?.terminal);
+     let body;
+     if (!m) body = message("globe", "The browser", "Waiting for cockpit's hub.");
+     else if (!m.enabled) body = message("globe", "The Chromium side browser is off", "Turn it on in Cockpit settings: Side browser, Chromium.");
+     else if (!m.installed) body = message("arrow-down", "The Chromium side browser is not installed", "Run cockpit browser install in a terminal: it downloads Electron and agent-browser once.");
+-    else if (!f?.terminal) body = message("globe", "No session in front", "A browser belongs to an agent session: put one in front.");
++    else if (!f?.terminal) body = message("globe", "No terminal in this space", "A browser belongs to an agent or terminal: open one in this space first.");
+     else if (!m.docked) body = message("globe", "The browser is a window of its own", "Docking is off in Cockpit settings.", Button("web-open", { label: "Open a tab", onClick: () => this.open() }));
+     else if (!m.running || tabsOf(m, f.terminal) === 0) {
+-      body = message("globe", "No page open for this session", "Its agent opens one beside its work, or start with a new tab.", Button("web-new", { label: "New tab", onClick: () => this.open() }));
+-    } else if (!m.shown && mine && m.frame?.page) {
++      body = message("globe", "Opening a page…", "The browser is starting.");
++    } else if (state.placed === false) body = message("globe", "Move the pointer over this pane", "That tells the browser where to open.");
++    else if (!m.shown && mine && m.frame?.page && fits(shared(SIZE))) {
+       // The browser's window is hidden (the window moves, something covers it): its last frame stands in for it.
+       const rel = (file) => String(file).replace(`${appHome()}/`, "");
+       const height = shared(SIZE)?.height ?? 0;
+       body = v_flex()
+         .size_full()
+-        .child(image(rel(m.frame.toolbar)).w_full().h(76).flex_none())
+-        .child(image(rel(m.frame.page)).w_full().h(Math.max(0, height - 76)));
++        .child(image(rel(m.frame.page)).w_full().h(height).rounded(9));
+     } else body = div().size_full();
+     return div()
+       .id("web-slot")
+--- a/link.js
++++ b/link.js
+@@ -3,7 +3,7 @@
+ 
+ import { appHome, exec, window as win } from "herdr";
+ import { installOf, readConfig, optionOf } from "./config.js";
+-import { revealSlot } from "./slot.js";
++import { reveal } from "./tab.js";
+ import { APP } from "./mod.js";
+ 
+ /** What a click asks of cockpit: "side" for the side browser beside its terminal, else null to leave it to Herdr. */
+@@ -26,7 +26,7 @@
+   // Herdr starts a package's view once its block shows, and only that view docks the browser: the click brings it up.
+   if (APP && optionOf(config, "sideBrowser", "") === "chromium") {
+     try {
+-      revealSlot();
++      reveal(click.source.terminal);
+     } catch {}
+   }
+   const args = browseArgs(click, install);
+--- a/mod.json
++++ b/mod.json
+@@ -1,6 +1,5 @@
+ {
+-  "place": "right",
+-  "size": 640,
++  "place": "none",
+   "title": "Cockpit browser",
+   "focusable": true,
+   "link_handlers": [
+@@ -8,5 +7,16 @@
+       "kind": "url",
+       "pattern": "(?i)^https?://"
+     }
++  ],
++  "palette": [
++    {
++      "title": "Browser",
++      "command": "tab.new",
++      "args": {
++        "mod": "cockpit-browser",
++        "name": "Browser"
++      },
++      "words": "web page chromium cockpit url"
++    }
+   ]
+ }

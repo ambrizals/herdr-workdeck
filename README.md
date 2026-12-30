@@ -118,7 +118,7 @@ Click **Setup check** at the bottom of the sidebar. It looks for the programs be
 | Drawings (Excalidraw) | `node` 22.13 or later. Pick Drawing in the + menu to download it (about 32 MB), then [connect your agents](#draw-with-excalidraw-and-your-agents) |
 | YouTube Music | macOS and Google Chrome, with *Allow JavaScript from Apple Events* on |
 | FigCraft (interface designs) | `node` 18 or later. Pick FigCraft in the + menu to download it, then connect your agents: see [its guide](mods/workdeck-figcraft/README.md). It opens in your normal browser |
-| Browser in the + menu | the [Cockpit](https://github.com/quaresc/cockpit) browser mod, not included. The row is hidden without it |
+| Browser in the + menu | the [Cockpit](https://github.com/quaresc/cockpit) browser, not included, and [the add-on for it](extras/cockpit-browser/README.md) (macOS). The row is hidden without it |
 
 ## Design with FigCraft and your agents
 
@@ -163,7 +163,7 @@ Draw flows and sketches in [Excalidraw](https://github.com/excalidraw/excalidraw
 
    > Read drawings/checkout.excalidraw and add a refund step after shipping.
 
-In the drawings list, **From the database diagram** turns the tables open in DB Explorer into a drawing. Drawings open in a Herdr tab when you have the Cockpit browser, otherwise in your normal browser. More in [the full guide](mods/workdeck-draw/README.md).
+In the drawings list, **From the database diagram** turns the tables open in DB Explorer into a drawing. Drawings open in a Herdr tab when you have the [Cockpit browser](extras/cockpit-browser/README.md), otherwise in your normal browser. More in [the full guide](mods/workdeck-draw/README.md).
 
 ## Edit databases
 

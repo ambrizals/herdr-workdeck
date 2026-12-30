@@ -7,7 +7,7 @@
 The live mods are called my-*; here they are workdeck-*, so that installing never meets a mod of the
 same name. Saved state (data/, shared.json, view.json) is never read.
 """
-import json, os, re, shutil, sys
+import difflib, json, os, re, shutil, sys
 from pathlib import Path
 
 HOME = Path(os.environ.get("HERDR_APP_HOME") or Path.home() / ".config/herdr-app")
@@ -67,6 +67,22 @@ def walk(node):
             yield from walk(x)
 
 
+def cockpit():
+    """What this layout changes in Cockpit's browser mod: files of its own, and a patch for three of Cockpit's."""
+    src, out = HOME / "mods/cockpit-browser", REPO / "extras/cockpit-browser"
+    if not (src / "mod.json.orig").exists():
+        return
+    (out / "files").mkdir(exist_ok=True)
+    for name in ("tab.js", "pages.js", "ctl.mjs", "pages.test.mjs", "placed.test.mjs"):
+        (out / "files" / name).write_text(rename((src / name).read_text()))
+    shutil.copy2(src / "patch-shell.py", out / "patch-shell.py")
+    text = ""
+    for name in ("web.js", "link.js", "mod.json"):
+        old, new = (src / f"{name}.orig").read_text(), rename((src / name).read_text())
+        text += "".join(difflib.unified_diff(old.splitlines(True), new.splitlines(True), f"a/{name}", f"b/{name}"))
+    (out / "changes.patch").write_text(text)
+
+
 def main():
     for d in ("mods", "layouts"):
         shutil.rmtree(REPO / d, ignore_errors=True)
@@ -109,6 +125,7 @@ def main():
     plugin = Path.home() / ".config/kilo/plugin/herdr-status.js"
     if plugin.exists():
         shutil.copy2(plugin, REPO / "extras/kilo/herdr-status.js")
+    cockpit()
     print(f"{len(list((REPO / 'mods').iterdir()))} mods written to {REPO / 'mods'}")
 
 
