@@ -360,6 +360,11 @@ export default class Spaces extends View {
     if (gone && ++this.missing < 3) return; // seen missing three times in a row
     this.missing = 0;
     const was = this.stored("earlier", {}), { closed, earlier } = H.step(this.last, now, was);
+    // The closed tabs of each workspace, for its page. The first time: the conversations that were remembered before.
+    const had = shared("space.closed") ?? Object.fromEntries(Object.entries(was).map(([id, list]) => [id, list.map((x) => ({ ...x, terminal: null, at: null }))]));
+    let shut = H.shut(this.last, now, had, Date.now());
+    for (const e of closed) { e.shut = shut[e.id] ?? []; const { [e.id]: _gone, ...rest } = shut; shut = rest; }
+    if (shut !== shared("space.closed") && JSON.stringify(shut) !== JSON.stringify(shared("space.closed"))) setShared("space.closed", shut);
     this.last = now;
     if (closed.length) {
       const colors = this.colors ?? {};
@@ -417,6 +422,9 @@ export default class Spaces extends View {
         const opened = new Set(session ? [session] : e.tabs.map((x) => x.session));
         const rest = H.talks(e).filter((x) => !opened.has(x.session)), earlier = this.stored("earlier", {});
         if (rest.length) this.keep("earlier", { ...earlier, [space]: [...(earlier[space] ?? []), ...rest] });
+        // Its closed tabs come along, without what was opened again just now.
+        const shut = (e.shut ?? []).filter((x) => !x.session || !opened.has(x.session)), map = shared("space.closed") ?? {};
+        if (shut.length) setShared("space.closed", { ...map, [space]: [...(map[space] ?? []), ...shut].slice(0, 40) });
         this.keep("history", this.stored("history", []).filter((x) => x.id !== id));
       } catch (err) { notify({ title: `${e.name} couldn't be opened again`, body: String(err?.message ?? err), level: "error" }); } finally { this.reopening = false; }
       cx.notify();

@@ -575,8 +575,23 @@ export default class TopBar extends View {
       .child(div().flex_none().max_w(260).truncate().text_color(t.dim).child([space?.name, shared("space.branch")].filter(Boolean).join("  ·  ")));
   }
 
+  // While the text of a closed tab is read there: its name, and what can be done with it.
+  readBar(t, pad, read) {
+    const space = spaces().find((s) => s.id === shared("space.page").space), m = read.at ? Math.max(0, Math.floor((Date.now() - read.at) / 60000)) : null;
+    const act = (id, label, main) => h_flex().id(`read-${id}`).flex_none().h(26).px(10).items_center().rounded(7).text_size(12).font_medium().cursor_pointer().bg(main ? t.ansi6 : t.foreground.slice(0, 7) + "0f").text_color(main ? t.background : t.foreground).hover((s) => s.opacity(0.88))
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => run(`workdeck-space-page.${id}`)).child(label);
+    const icon = read.icon ? (read.tint ? svg(read.icon).size(14).text_color(t.foreground) : image(read.icon).size(14)) : svg("mods/workspace-chrome/terminal.svg").size(14).text_color(t.muted);
+    return h_flex().id("tabs-root").size_full().min_w(0).px(14).pl(Math.max(14, pad)).gap(9).items_center().bg(t.chrome).border_b(1).border_color(t.border)
+      .on_size_change(({ width }) => { this.barWidth = this.width = width; })
+      .child(act("back", `‹  ${space?.name ?? "Back"}`)).child(icon.flex_none()).child(div().min_w(0).truncate().text_size(12.8).font_medium().text_color(t.foreground).child(read.title))
+      .child(div().flex_none().px(9).h(20).flex().items_center().rounded(10).bg(t.working.slice(0, 7) + "1f").text_size(11.5).text_color(t.working).child(m === null ? "Closed" : m < 1 ? "Closed just now" : m < 60 ? `Closed ${m}m ago` : m < 1440 ? `Closed ${Math.floor(m / 60)}h ago` : `Closed ${Math.floor(m / 1440)}d ago`))
+      .child(div().flex_1()).child(act("find", "Find")).child(act("copy", "Copy all")).child(act("again", read.action, true));
+  }
+
   // Over a space's page (workdeck-space-page): search, and a new space.
   pageBar(t, pad) {
+    const read = shared("space.page")?.read;
+    if (read) return this.readBar(t, pad, read);
     return h_flex().id("tabs-root").size_full().min_w(0).px(14).pl(Math.max(14, pad)).gap(12).items_center().bg(t.chrome).border_b(1).border_color(t.border)
       .on_size_change(({ width }) => { this.barWidth = this.width = width; }).child(div().flex_1())
       .child(h_flex().id("page-search").w(340).h(26).pl(10).pr(8).items_center().rounded(8).bg(t.foreground.slice(0, 7) + "0a").border(1).border_color(t.border).cursor_pointer().hover((s) => s.bg(t.hover))

@@ -4,8 +4,9 @@
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import * as herdrAll from "herdr";
-import { spaces, panes, terminals, run, theme, shared, setShared, layout, openOverlay, home, appHome, exec } from "herdr";
+import { spaces, panes, terminals, run, theme, shared, setShared, layout, openOverlay, home, appHome, exec, props, closeOverlay, nextCommand } from "herdr";
 import { card, follow, waiting, ago, LABEL } from "./page.js";
+import { Closed, menuView, readKey } from "./closed-view.js";
 import { startModDrag, trackDragMove, finishJsDrag, recentlyDragged, clearJsDrag } from "./drag.js";
 
 const MARK = { ansi6: "#22a99a", ansi3: "#e3814f", ansi4: "#5b8def", ansi5: "#8b7cf6", ansi2: "#3fae6a", ansi1: "#d9649a" };
@@ -18,7 +19,10 @@ export default class SpacePage extends View {
   init(_props, cx) {
     this.handle = cx.focus_handle();
     this.at = 0;
+    if (props()?.menu) { if (!checking()) this.handle.focus(); return; } // the menu of a closed tab
+    this.closed = new Closed(this);
     if (checking()) return;
+    cx.spawn(async (cx) => { for (;;) { const c = await nextCommand(); if (c === "focus") this.handle.focus(); else this.closed.act(c, this.model(shared("space.page")), cx); } });
     cx.timer.every(100, (cx) => this.tick(cx));
   }
   tick(cx) {
@@ -34,15 +38,15 @@ export default class SpacePage extends View {
     const key = page ? `${page.space} ${page.tab}` : null;
     if (key !== this.shown) { this.shown = key; this.at = 0; this.until = Date.now() + 1200; cx.notify(); }
     // At once when it opens. Later a popup may have it, and when that closes Herdr gives it to the hidden terminal: back here.
-    if (page && Date.now() < this.until) { if (!this.handle.is_focused()) this.handle.focus(); else if (page.tab !== undefined) this.until = 0; }
-    else if (page && !this.handle.is_focused() && herdrAll.window()?.active && !this.asking && Date.now() - (this.askedAt ?? 0) > 200) {
+    if (page && Date.now() < this.until && !this.closed.typing) { if (!this.handle.is_focused()) this.handle.focus(); else if (page.tab !== undefined) this.until = 0; }
+    else if (page && !this.closed.typing && !this.handle.is_focused() && herdrAll.window()?.active && !this.asking && Date.now() - (this.askedAt ?? 0) > 200) {
       this.asking = true;
       exec("/bin/sh", ["-c", 'HERDR_APP_HOME="$1" exec "$(command -v herdr-app || echo "$HOME/.local/bin/herdr-app")" status', "sh", appHome()], { timeout: 3000 })
         .then((r) => { if (shared("space.page") && !JSON.parse(r.stdout).overlays.some((x) => x !== "toast" && x !== "workdeck-toast")) this.handle.focus(); }, () => {}).catch(() => {})
         .finally(() => { this.asking = false; this.askedAt = Date.now(); });
     }
     // Only a change of what it shows draws it again.
-    if (page) { const now = JSON.stringify(this.model(page)); if (now !== this.drawn) { this.drawn = now; cx.notify(); } }
+    if (page) { const m = this.model(page); this.closed.tick(m, cx); const now = JSON.stringify(m); if (now !== this.drawn) { this.drawn = now; cx.notify(); } }
   }
   model(page) {
     const w = spaces().find((s) => s.id === page?.space);
@@ -52,7 +56,7 @@ export default class SpacePage extends View {
     const cards = (w.tabs ?? []).map((x) => card(x, own, { asks, labels, pages: shared("cockpit.web.titles") ?? {}, since: shared("agents.since") ?? {} }));
     const at = own.find((p) => p.cwd), blocked = cards.find((c) => c.status === "blocked");
     const ask = asks[0] ? { pane: asks[0].pane, who: own.find((p) => p.pane === asks[0].pane)?.program?.name ?? "An agent", text: asks[0].text, more: asks.length - 1 } : blocked ? { pane: blocked.pane, who: blocked.kind, text: blocked.title, more: 0 } : null;
-    return { id: w.id, name: w.name || "Space", folder: at?.cwd || w.folder, branch: at?.branch ?? "", cards, ask, own: (shared("space.windows")?.ids ?? []).includes(w.id), minute: Math.floor(Date.now() / 60000) };
+    return { id: w.id, name: w.name || "Space", folder: at?.cwd || w.folder, branch: at?.branch ?? "", cards, ask, machine: w.machine ?? null, open: own.map((p) => p.terminal).filter(Boolean), own: (shared("space.windows")?.ids ?? []).includes(w.id), minute: Math.floor(Date.now() / 60000) };
   }
   // Its terminal comes in front; for a space with a window of its own, there.
   open(m, pane) {
@@ -67,6 +71,8 @@ export default class SpacePage extends View {
     this.open({ ...m, own: false }, null);
   }
   key(e, m, cols, cx) {
+    if (e.key === "escape" && this.closed.escape(m, cx)) return cx.stop_propagation();
+    if (this.closed.typing || readKey()) return;
     const n = m.cards.length, step = { left: -1, right: 1, up: -cols, down: cols }[e.key];
     if (step) this.at = Math.max(0, Math.min(n - 1, this.at + step));
     else if (e.key === "enter") return this.open(m, m.cards[this.at]?.pane ?? null);
@@ -101,11 +107,13 @@ export default class SpacePage extends View {
       .child(h_flex().child(this.pill(t, c.status)));
   }
   render() {
+    if (props()?.menu) return menuView(this, props().menu, () => closeOverlay(props().overlay));
     const t = theme(), page = shared("space.page"), m = checking() ? null : this.model(page), root = v_flex().id("space-page").size_full().min_h(0).bg(t.background).track_focus(this.handle)
       .on_size_change(({ width }, cx) => { if (width !== this.width) { this.width = width; cx.notify(); } });
     if (!m) return root;
     const cols = (this.width ?? 800) > 1250 ? 3 : (this.width ?? 800) > 560 ? 2 : 1, color = (shared("space.colors") ?? {})[m.id] ?? "ansi6";
     const rows = Array.from({ length: Math.ceil(m.cards.length / cols) }, (_x, r) => m.cards.slice(r * cols, r * cols + cols));
+    if (page.read) return root.on_key_down((e, cx) => this.key(e, m, cols, cx)).child(v_flex().flex_1().min_h(0).p(12).child(this.closed.reader(t)));
     return root.on_key_down((e, cx) => this.key(e, m, cols, cx))
       .on_mouse_down("left", () => this.handle.focus())
       .on_mouse_move((e) => trackDragMove(herdrAll, e, Date.now()))
@@ -126,6 +134,7 @@ export default class SpacePage extends View {
           .child(div().text_size(11).text_color(t.dim).child("Drag a tab onto another space to move it")))
         .children(rows.map((r, n) => h_flex().flex_none().gap(10).items_start().children(r.map((c, k) => this.card(t, m, c, n * cols + k))).children(Array.from({ length: cols - r.length }, () => div().flex_1()))))
         .child(h_flex().id("page-new").flex_none().h(34).items_center().justify_center().rounded(10).border(1).border_color(t.border).cursor_pointer().text_size(12).text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground))
-          .on_click(() => (m.own ? run("tab.new", { space: m.id, focus: false }) : run("mod.open", { name: "workdeck-new-menu" }))).child("+  New tab in this space")));
+          .on_click(() => (m.own ? run("tab.new", { space: m.id, focus: false }) : run("mod.open", { name: "workdeck-new-menu" }))).child("+  New tab in this space"))
+        .when(!m.machine, (el) => el.child(this.closed.list(t, m, (this.width ?? 800) > 560))));
   }
 }

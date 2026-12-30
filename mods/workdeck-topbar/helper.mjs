@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 
 const ME = fileURLToPath(import.meta.url), HERE = path.dirname(ME), MODS = path.dirname(HERE);
 const DATA = path.join(path.dirname(MODS), "data", "workdeck-topbar"), STATE = path.join(DATA, "helper.json");
-const FILES = [ME, ...["workdeck-topbar/fill.mjs", "workdeck-pane-controls/context.mjs", "workdeck-pane-controls/claude-subs.mjs", "workdeck-asks/asks.mjs", "workdeck-spaces/sessions.mjs"].map((x) => path.join(MODS, x))];
+const FILES = [ME, ...["workdeck-topbar/fill.mjs", "workdeck-pane-controls/context.mjs", "workdeck-pane-controls/claude-subs.mjs", "workdeck-asks/asks.mjs", "workdeck-spaces/sessions.mjs", "workdeck-spaces/closed.mjs"].map((x) => path.join(MODS, x))];
 const IDLE = 3 * 60_000, LIMIT = 15_000;
 const NAME = /^\w[\w.-]{0,63}$/;
 /** What the files are now; another answer later means they changed. */
@@ -38,8 +38,8 @@ const within = (work, ms) => { let t; return Promise.race([work, new Promise((_,
 const state = () => { try { return JSON.parse(fs.readFileSync(STATE, "utf8")); } catch { return null; } };
 
 async function serve() {
-  const [{ contexts }, { asks }, { sessions }, { fill }] = await Promise.all([import("../workdeck-pane-controls/context.mjs"), import("../workdeck-asks/asks.mjs"), import("../workdeck-spaces/sessions.mjs"), import("./fill.mjs")]);
-  const jobs = { context: (o) => contexts(o.names, fileOf(o.file)), asks: (o) => asks(o.names), sessions: (o) => sessions(o.names), fill: async (o) => { await fill(fileOf("fill"), o.names); return {}; } };
+  const [{ contexts }, { asks }, { sessions }, { fill }, { closed }] = await Promise.all([import("../workdeck-pane-controls/context.mjs"), import("../workdeck-asks/asks.mjs"), import("../workdeck-spaces/sessions.mjs"), import("./fill.mjs"), import("../workdeck-spaces/closed.mjs")]);
+  const jobs = { context: (o) => contexts(o.names, fileOf(o.file)), asks: (o) => asks(o.names), sessions: (o) => sessions(o.names), closed: (o) => closed(o.names), fill: async (o) => { await fill(fileOf("fill"), o.names); return {}; } };
   const token = crypto.randomBytes(16).toString("hex"), mine = stamp(), lane = lanes();
   let used = Date.now(), busy = 0;
   const server = http.createServer((req, res) => {

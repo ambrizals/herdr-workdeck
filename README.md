@@ -73,6 +73,7 @@ Browse a cluster, and select several resources to scale or delete.
 ## Spaces
 
 - **Click a space** to see its page: a question that waits for you, and its tabs as cards. Click a card, or use the arrow keys and Enter, to open its terminal. Esc goes back.
+- **Closed tabs** are on that page too, under the open ones: agents and terminals, by day, with a search. **Read** shows the text a tab had, **Continue** opens an agent's conversation again, and **Open again** starts a new terminal in the same folder without running the old command. Right-click a row to copy its text or remove it.
 - **Filter the list** with *All*, *Needs you* and *Running*.
 - **Open in separate window**, on the page or in the right-click menu, gives a space a window of its own. Closing that window, or **Move back**, returns it. Nothing running stops.
 - In a separate window, `ctrl-cmd-s` or a click on the space's name brings the main window forward. Point at the top bar for its buttons.
@@ -193,6 +194,7 @@ Mods run with your permissions. These reach outside their own folder:
 - **Drawings**: downloads Excalidraw's packages from npm when you press Download, and checks each against a fixed checksum. A small server on this computer only, with a key in its address, reads and saves `.excalidraw` files in the project. Sending a drawing to an agent uses the clipboard. `connect.mjs` changes your agents' settings, only when you run it, and keeps copies.
 - **Setup check**: asks each program for its version, and `gh` whether you are signed in, after each start. You can turn the start check off on its page. An install command runs only when you click it, in a terminal tab.
 - **Helper**: one small Node.js program reads context, cost, subagents, questions and session names for the bars and lists. It listens only on this computer (`127.0.0.1`), needs a key that only your user can read, and ends after 3 minutes without questions. Without it, the mods start a program for each look.
+- **Closed tabs**: Workdeck remembers the name, folder, time and conversation id of the last 40 closed agents and terminals of each space. It doesn't save their text. That comes from Herdr, which seems to keep it for about a day.
 - **FigCraft and Drawings** each run a server on this computer while a page is open. It ends about 10 minutes after the last page is closed.
 - **YT Music**: a small background script controls the YouTube Music tab in Chrome.
 

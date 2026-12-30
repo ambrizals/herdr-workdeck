@@ -35,3 +35,10 @@ test("another machine's or an unknown agent has no conversation", () => {
   assert.equal(H.agentOf(pane("a", "t1", "codex")), null);
   assert.equal(H.snap(space("s", ["api"]), [pane("api", "t2", "claude-code")], known, "/w").tabs[0].session, null);
 });
+test("closed tabs are remembered for the page of their workspace", () => {
+  const less = H.snap(space("s1", ["b"]), ps, known, "/w/app"), a = H.shut([s], [less], {}, 7);
+  assert.deepEqual(a.s1.map((x) => [x.terminal, x.title, x.agent, x.session, x.at]), [["t1", "Fix login", "claude", "c1", 7]]);
+  const b = H.shut([less], [H.snap(space("s1", []), ps, known, "/w/app")], a, 9);
+  assert.deepEqual(b.s1.map((x) => x.terminal).sort(), ["t1", "t2", "t3", ...b.s1.map((x) => x.terminal).filter((x) => !["t1", "t2", "t3"].includes(x))].sort());
+  assert.equal(H.shut([s], [H.snap(space("s2", ["api", "b"]), ps, known, "/w/app")], a, 9), a);
+});

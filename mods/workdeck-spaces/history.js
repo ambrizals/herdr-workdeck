@@ -1,6 +1,6 @@
 // Closed workspaces, kept so they can be opened again as they were: name, color, place, tabs and the
 // conversations of their agents (Claude Code, OpenCode, Kilo Code). Nothing here runs or draws anything.
-const KEEP = 20, TALKS = 6;
+const KEEP = 20, TALKS = 6, SHUT = 40;
 const RESUME = { claude: "--resume", opencode: "--session", kilo: "--session" };
 const MODS = ["kube", "workdeck-db-explorer", "cockpit-browser"]; // tabs that open without being told what to show
 const clean = (f) => (f && f.length > 1 ? f.replace(/\/+$/, "") : f || "");
@@ -12,7 +12,8 @@ export const titleOf = (title) => String(title ?? "").replace(/^(OC|OpenCode|Kil
 export function snap(s, panes, sessions, folder) {
   const tabs = (s.tabs ?? []).flatMap((tab) => panes.filter((p) => p.tab === tab.id).map((p) => {
     const agent = agentOf(p), known = agent && sessions[p.terminal]?.agent === agent ? sessions[p.terminal].id : null;
-    return { name: tab.named ? tab.name : "", mod: p.mod ?? null, folder: clean(p.cwd) || clean(folder), agent, session: known, title: agent ? titleOf(p.title) : "" };
+    return { name: tab.named ? tab.name : "", mod: p.mod ?? null, folder: clean(p.cwd) || clean(folder), agent, session: known, title: agent ? titleOf(p.title) : "",
+      ...(p.terminal && !p.terminal.includes("/") && !p.mod ? { terminal: p.terminal, label: p.title === p.terminal ? "" : p.title ?? "", ...(p.app ? { program: p.program?.name ?? null, icon: p.program?.icon ?? null, tint: Boolean(p.program?.tint) } : {}) } : {}) };
   }));
   return { id: s.id, name: s.name, named: Boolean(s.named), index: s.index, folder: clean(folder), tabs };
 }
@@ -30,6 +31,18 @@ export function step(before, now, earlier) {
     else if (ended.length) next = { ...next, [old.id]: only([...ended, ...(next[old.id] ?? [])]).slice(0, TALKS) };
   }
   return { closed, earlier: next };
+}
+/** The closed tabs of each workspace, newest first, for its page (workdeck-space-page/closed.js). Only names, folders and
+ *  times: the text stays with Herdr's core. A tab that was moved is still open, and so isn't here. */
+export function shut(before, now, kept, at) {
+  const open = new Set(now.flatMap((s) => s.tabs.flatMap((x) => [x.terminal, x.session])).filter(Boolean));
+  let next = kept;
+  for (const old of before) {
+    const gone = old.tabs.filter((x) => x.terminal && !open.has(x.terminal) && !(x.session && open.has(x.session)))
+      .map(({ terminal, name, title, label, agent, session, folder, program, icon, tint }) => ({ terminal, name, title: title || label, agent, session, folder, program, icon, tint, at }));
+    if (gone.length) next = { ...next, [old.id]: [...gone, ...(next[old.id] ?? []).filter((y) => !gone.some((x) => x.terminal === y.terminal || (x.session && x.session === y.session)))].slice(0, SHUT) };
+  }
+  return next;
 }
 /** The conversations of a closed workspace: the ones that were open, then those that ended before. */
 export const talks = (e) => only([...e.tabs, ...(e.earlier ?? [])]).slice(0, TALKS);
