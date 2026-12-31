@@ -2,7 +2,7 @@
 const RANK = { blocked: 4, working: 3, done: 2, idle: 1 };
 export const LABEL = { blocked: "Needs you", working: "Running", done: "Done", idle: "Idle" };
 const base = (path) => (path ?? "").replace(/\/+$/, "").split("/").pop();
-const KINDS = { "cockpit-browser": "Browser", "workdeck-db-explorer": "DB Explorer", kube: "Kubernetes", "workdeck-setup-check": "Setup check", "file-editor": "Files", "git-diff": "Changes", "better-changes": "Changes", "file-explorer": "Files" };
+const KINDS = { "workdeck-tests": "Tests", "cockpit-browser": "Browser", "workdeck-db-explorer": "DB Explorer", kube: "Kubernetes", "workdeck-setup-check": "Setup check", "file-editor": "Files", "git-diff": "Changes", "better-changes": "Changes", "file-explorer": "Files" };
 
 /** The questions of a space's agents that still wait. */
 export const waiting = (asks, gone, panes) => { const own = new Set(panes.map((p) => p.pane)); return (asks ?? []).filter((a) => own.has(a.pane) && !(gone ?? []).includes(a.id)); };
@@ -23,7 +23,9 @@ export function card(tab, panes, { asks = [], pages = {}, since = {}, labels = {
   else if (drawing) line = "Excalidraw";
   else if (diagram) line = "draw.io";
   else if (page?.url) { try { line = new URL(page.url).host; } catch { line = page.url; } }
-  return { tab: tab.id, pane: lead.pane, kind, title, line, status, more: own.length - 1, at: since[lead.terminal]?.at ?? 0, program: lead.program ?? null, mod: lead.mod ?? null };
+  // Tests has its own icon: given as the program's, which the page draws tinted.
+  const tests = lead.mod === "workdeck-tests";
+  return { tab: tab.id, pane: lead.pane, kind, title, line, status, more: own.length - 1, at: since[lead.terminal]?.at ?? 0, program: tests ? { icon: "mods/workdeck-tests/icons/tests.svg", tint: true } : lead.program ?? null, mod: tests ? null : lead.mod ?? null };
 }
 
 /** What becomes of the page as the window moves on: {space, tab} stays, or null to leave it. `at` is what is in front. */

@@ -9,6 +9,7 @@ import { cancelModDrag, clearJsDrag, trackDragMove, finishJsDrag, recentlyDragge
 import { pieces } from "./meter.js";
 import { view as show, leave } from "./view.js";
 import { dbBar } from "./db-bar.js";
+import { openTests, testsBar } from "./tests-bar.js";
 import { ask, share } from "./helper.js";
 import { isOff, openModule, tellOff } from "./modules.js"; // the parts someone turned off
 const BAR = 42; // this bar's height in the layout
@@ -145,6 +146,7 @@ export default class TopBar extends View {
         if (asked === "drawings" && isOff("draw")) { tellOff("draw"); continue; }
         if (asked === "designs" && isOff("figcraft")) { tellOff("figcraft"); continue; }
         if (asked === "diagrams" && isOff("diagram")) { tellOff("diagram"); continue; }
+        if (asked === "tests") { openTests(); continue; }
         if (drawCommand(asked, cx) || diagramCommand(asked, cx)) continue;
         if (asked === "designs" || asked?.startsWith("designs:")) openDesigns(asked === "designs" ? null : decodeURIComponent(asked.slice(8))).catch((e) => herdrAll.notify({ title: "Couldn't open FigCraft", body: String(e?.message ?? e), level: "error" }));
         else if (asked === "outside") openOutside("https://www.google.com").catch((e) => herdrAll.notify({ title: "Couldn't open your browser", body: String(e?.message ?? e), level: "error" }));
@@ -714,7 +716,7 @@ export default class TopBar extends View {
     const only = shared("space.windows")?.only;
     if (p?.mod === "cockpit-browser" && !this.away && !checking()) cx.spawn(async () => this.stepAside()); // at once, not at the next look
     if (shared("space.page") && !only) return this.pageBar(t, lightsPadding);
-    const tools = p && (view || ["cockpit-browser", "workdeck-db-explorer", "kube", "workdeck-setup-check"].includes(p.mod) || this.fileOf(p)); // these need their bar
+    const tools = p && (view || ["cockpit-browser", "workdeck-db-explorer", "kube", "workdeck-setup-check", "workdeck-tests"].includes(p.mod) || this.fileOf(p)); // these need their bar
     if (only && !sideOpen && !this.sideBusy && !this.over && !tools) return this.quiet(t, p, space, lightsPadding);
     return h_flex().id("tabs-root").when(Boolean(only), (el) => el.on_hover((on, cx) => { if (!on) { this.over = false; cx.notify(); } })).on_size_change(({ width }) => { this.barWidth = width; globalThis[Symbol.for("workdeck-topbar.width")] = width; }).size_full().min_w(0).px(12).pl(Math.max(14, lightsPadding)).gap(3).items_center().text_size(12)
       .bg(t.chrome).border_b(1).border_color(t.border)
@@ -726,6 +728,7 @@ export default class TopBar extends View {
         .children(!p ? this.waiting(t) : this.fileOf(p) ? [this.fileBar(t, p, this.fileOf(p))] : p.mod === "cockpit-browser" ? [drawingOf(shared("cockpit.web.front")) ? drawBar(this, t, shared("cockpit.web.front"), drawingOf(shared("cockpit.web.front"))) : diagramOf(shared("cockpit.web.front")) ? diagramBar(this, t, shared("cockpit.web.front"), diagramOf(shared("cockpit.web.front"))) : designOf(shared("cockpit.web.front")) ? this.designBar(t) : this.browserBar(t)]
           : p.mod === "workdeck-db-explorer" && shared("workdeck-db-explorer.top")?.[p.pane] ? [dbBar(this, t, p, shared("workdeck-db-explorer.top")[p.pane])]
           : p.mod === "workdeck-setup-check" ? [checkBar(this, t)]
+          : p.mod === "workdeck-tests" && shared("workdeck-tests.top")?.[space?.id] ? [testsBar(this, t, shared("workdeck-tests.top")[space.id])]
           : p.mod === "kube" && shared("kube.top")?.[p.pane] ? [this.kubeBar(t, p, shared("kube.top")[p.pane])] : view ? [this.back(t, view), this.subagents(t, p, view)].filter(Boolean) : [this.title(t, p), this.usage(t, p), this.subagents(t, p)].filter(Boolean)))
       .when(Boolean(p), (el) => el
         .when(Boolean(canMove), (el) => el.child(this.button(t, "top-move", own("move-space"), "Move to another workspace", () =>

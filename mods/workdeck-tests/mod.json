@@ -1,0 +1,5 @@
+{
+  "place": "none",
+  "title": "Tests",
+  "palette": [{ "title": "Tests", "command": "workdeck-topbar.tests", "args": {}, "words": "test cases k6 playwright api ui" }]
+}

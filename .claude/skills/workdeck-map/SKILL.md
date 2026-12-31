@@ -16,7 +16,7 @@ Each folder in `mods/` is one mod. `mod.json` describes it and `main.js` draws i
 | Top bar | `workdeck-topbar`: the one bar for every page and tab |
 | Centre, when a space is clicked | `workdeck-space-page`: tabs as cards, the Git row (`facts-view.js`, `facts.js`), and History (`closed-view.js`, `closed.js`) |
 | Whether a space opens its page or its tab | `workdeck-spaces/choose.js`, `pick()` in its `main.js` |
-| Tabs that aren't terminals | `file-editor`, `git-diff`, `workdeck-db-explorer`, `kube`, `workdeck-figcraft`, `workdeck-draw`, `workdeck-diagram`, `workdeck-setup-check` |
+| Tabs that aren't terminals | `file-editor`, `git-diff`, `workdeck-db-explorer`, `kube`, `workdeck-figcraft`, `workdeck-draw`, `workdeck-diagram`, `workdeck-tests`, `workdeck-setup-check` |
 | Panel on the right | `file-explorer`, `git-panel`, `branch-pr`, `branch-issue`, `workdeck-asks` (Inbox) |
 | Menus and small windows | `workdeck-new-menu` (+), `workdeck-menu`, `workdeck-side-menu`, `workdeck-rename`, `workdeck-toast` |
 
@@ -36,6 +36,7 @@ Each folder in `mods/` is one mod. `mod.json` describes it and `main.js` draws i
 | Database engines and SQL | `workdeck-db-explorer/logic.js`, `catalog.js`, `ddl.js`, `edit.js`; running it in `connect.js` |
 | Production protection | `workdeck-db-explorer/guard.js` |
 | Agents drawing designs or diagrams | `workdeck-figcraft`, `workdeck-draw` (Excalidraw) and `workdeck-diagram` (draw.io): `connect.mjs`, `mcp.sh`, `agent/guide.md` |
+| Test cases, and running them with k6 and Playwright | `workdeck-tests/tests.mjs` (commands), `run.mjs`, `save.mjs`; its top bar is `workdeck-topbar/tests-bar.js` |
 
 ## How data moves
 

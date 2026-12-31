@@ -74,6 +74,20 @@ Detailed diagrams in draw.io: database designs, UML, data flow. An agent made th
 
 ![A shop database drawn in draw.io, with keys and relations](screenshots/drawio.png)
 
+### Tests
+
+API tests with k6 and UI tests with Playwright, from one list of cases kept in your project. Overview shows what passed and what needs attention.
+
+![Overview of a project's tests](screenshots/tests-overview.png)
+
+A case has its steps, test data and expected results, with its script beside it.
+
+![A test case and its script](screenshots/tests-cases.png)
+
+After a run you see expected and actual values, and for a UI test also the page and what it asked the API.
+
+![A run with a failed UI test](screenshots/tests-runs.png)
+
 ### Setup check
 
 What Workdeck needs, what you have, and the command for the rest. Nothing is installed without your click.
@@ -144,6 +158,7 @@ Scroll down in **Setup check** to **Parts of Workdeck**. You can turn off DB Exp
 | DB Explorer | Docker for databases in containers, `psql` for saved Postgres connections, Python 3 for SQLite files |
 | Drawings (Excalidraw) | `node` 22.13 or later. Pick Drawing in the + menu to download it (about 32 MB), then [connect your agents](#draw-with-excalidraw-and-your-agents) |
 | Diagrams (draw.io) | `node` 22.13 or later. Pick Diagram in the + menu to download it (56 MB), then [connect your agents](#detailed-diagrams-with-drawio-and-your-agents) |
+| Tests | `node` 22.13 or later, [k6](https://grafana.com/docs/k6/latest/set-up/install-k6/) for API cases, and `@playwright/test` in the project for UI cases |
 | YouTube Music | macOS and Google Chrome, with *Allow JavaScript from Apple Events* on |
 | FigCraft (interface designs) | `node` 18 or later. Pick FigCraft in the + menu to download it, then connect your agents: see [its guide](mods/workdeck-figcraft/README.md). It opens in your normal browser |
 | Browser in the + menu | the [Cockpit](https://github.com/quaresc/cockpit) browser, not included, and [the add-on for it](extras/cockpit-browser/README.md) (macOS). The row is hidden without it |
@@ -213,6 +228,29 @@ For database designs, UML, data flow and detailed architecture there is [draw.io
 
 Agents use Excalidraw for quick sketches and draw.io for the rest. A very small model may still choose the wrong one: name `@diagram` then. More in [the full guide](mods/workdeck-diagram/README.md).
 
+## Test your API and pages
+
+Pick **Tests** in the **+** menu and press **Set up tests**. That adds a `tests/` folder to the project of the space:
+
+| In `tests/` | What |
+|---|---|
+| `config.yaml` | Environments, each with a UI address and an API address of its own, and sign-ins |
+| `cases/` | The test cases, one file per feature |
+| `api/`, `ui/` | Your k6 scripts and Playwright tests |
+
+- **Scripts:** a case describes the steps and expected results. You or an agent write its k6 or Playwright script; Tests runs it.
+- **Order:** a case can need another one first, such as signing in, and use a value from it. If that one fails, the case is blocked and not run.
+- **Test data:** fixed or random values. A failed case can run again with the same values.
+- **Passwords** don't belong in these files. Write `$CUSTOMER_PASSWORD` there and keep the value in an environment variable, or in the macOS Keychain. This asks for it:
+
+  ```sh
+  security add-generic-password -s "workdeck-tests:<project folder>" -a "CUSTOMER_PASSWORD" -w
+  ```
+
+- **Protection:** an environment marked `run: never`, such as production, can't be run.
+
+Tests run on your computer, not on GitHub. Results stay there too, outside the project. There is no screen for sign-ins yet: edit `config.yaml`. The file format is in [the full guide](mods/workdeck-tests/README.md).
+
 ## Edit databases
 
 - **Rows:** double-click a cell to change it. Add, duplicate and delete rows, then **Save**. All of it is saved, or nothing. If someone else changed a row meanwhile, you see both values.
@@ -236,6 +274,7 @@ Mods run with your permissions. These reach outside their own folder:
 - **DB Explorer**: runs `docker exec`, `psql` or Python against the databases you choose. It writes only while editing is on, which it is from the start for a database labelled Local.
 - **Drawings**: downloads Excalidraw's packages from npm when you press Download, and checks each against a fixed checksum. A small server on this computer only, with a key in its address, reads and saves `.excalidraw` files in the project. Sending a drawing to an agent uses the clipboard. `connect.mjs` changes your agents' settings, only when you run it, and keeps copies.
 - **Diagrams**: downloads draw.io from its own repository on GitHub when you press Download, at one fixed commit, and checks every file against a fixed checksum. The page can't reach the internet. A small server on this computer only, with a key in its address, reads and saves `.drawio` files in the project. `connect.mjs` changes your agents' settings, only when you run it, and keeps copies.
+- **Tests**: runs the k6 scripts and Playwright tests of your project against the environment you choose, only when you press a Run button. It reads a password from the Keychain only when a run needs it, and removes known secrets from saved results. A screenshot of a failed page is kept as it was.
 - **Setup check**: asks each program for its version, and `gh` whether you are signed in, after each start. You can turn the start check off on its page. An install command runs only when you click it, in a terminal tab.
 - **Helper**: one small Node.js program reads context, cost, subagents, questions and session names for the bars and lists. It listens only on this computer (`127.0.0.1`), needs a key that only your user can read, and ends after 3 minutes without questions. Without it, the mods start a program for each look.
 - **History**: read only, from `~/.claude/projects` and the OpenCode and Kilo Code databases in `~/.local/share`. The list needs titles, folders, times, models and costs; a conversation's text is read when you open or copy it. Of a very long one only the newest part is shown. Nothing is copied or sent, and hiding a row doesn't delete the conversation.

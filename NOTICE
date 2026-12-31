@@ -61,4 +61,4 @@ is not in this repository; changes.patch and patch-shell.py hold lines of it, an
 In every changed copy, names of the mods it refers to were changed to workdeck-*.
 Everything else, by the author of this repository: workdeck-asks, workdeck-balance,
 workdeck-diagram, workdeck-draw, workdeck-figcraft, workdeck-panel-ghost, workdeck-panel-toggle, workdeck-setup-check, workdeck-side-menu, workdeck-sub-list,
-workdeck-subagents, workdeck-yt-queue, scripts/ and extras/.
+workdeck-subagents, workdeck-tests, workdeck-yt-queue, scripts/ and extras/.

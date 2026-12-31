@@ -21,7 +21,7 @@ A dark workspace for running several coding agents at once. The left sidebar lis
 - **Status**: a space shows Running in yellow, Needs you in red, Done in blue, or Idle. A tab's card shows the same for its agent, with how long it has run.
 - **Context pill**: colors separate reading, writing and running commands. Hovering dims the bar and shows the tokens used over it. Clicking opens Agent Usage.
 - **Subagents** are listed in the tab's card with status and time. Their context and cost count in the top bar. Clicking one opens it.
-- **Tabs** can be pinned from their card. **+** offers a terminal, DB Explorer, Kubernetes, FigCraft, Drawing (Excalidraw), Diagram (draw.io) and the installed agents.
+- **Tabs** can be pinned from their card. **+** offers a terminal, DB Explorer, Kubernetes, FigCraft, Drawing (Excalidraw), Diagram (draw.io), Tests and the installed agents.
 - **Drawing, Diagram, DB Explorer and Setup check** put their title, state and buttons in the top bar. No page has a header of its own.
 - **Parts that can be turned off** are listed in Setup check (shared `modules.off`). A part that is off is left out of the + menu and the panel tabs. Agent status and the Inbox always stay on.
 - **DB Explorer** groups its list by type. Changes wait for Save, and what may run depends on the connection: Local, Staging or Production.
@@ -49,7 +49,7 @@ root (row)
 ```
 
 - **Blocks**: `workdeck-chrome` (twice, the second with `props: { "footer": true }`), `workdeck-balance`, `workdeck-spaces`, `workdeck-agents`, `yt-music`, `workdeck-topbar`, `file-explorer`, `git-panel`, `branch-pr`, `branch-issue`, `workdeck-asks`, and `workdeck-panel-toggle`, which is only an 8px gap.
-- **Opened as tabs or popups**: `file-editor`, `git-diff`, `better-changes`, `workdeck-db-explorer`, `kube`, `agent-usage`, `workdeck-figcraft`, `workdeck-draw`, `workdeck-diagram`, `workdeck-setup-check`, `workdeck-new-menu`, `workdeck-side-menu`, `workdeck-sub-list`, `workdeck-subagents`, `workdeck-yt-queue`, `workdeck-menu`, `workdeck-rename`. `workdeck-panel-ghost` draws the panel's slide. `workdeck-toast` shows notifications.
+- **Opened as tabs or popups**: `file-editor`, `git-diff`, `better-changes`, `workdeck-db-explorer`, `kube`, `agent-usage`, `workdeck-figcraft`, `workdeck-draw`, `workdeck-diagram`, `workdeck-tests`, `workdeck-setup-check`, `workdeck-new-menu`, `workdeck-side-menu`, `workdeck-sub-list`, `workdeck-subagents`, `workdeck-yt-queue`, `workdeck-menu`, `workdeck-rename`. `workdeck-panel-ghost` draws the panel's slide. `workdeck-toast` shows notifications.
 - **Separate windows**: `workdeck-spaces/own.sh` and `own.mjs` start them, in `~/.config/herdr-app-windows`.
 - **Used by others**: `workdeck-pane-controls/context.mjs` reads context, cost and subagents. `editor-links` opens file links from terminals.
 - **Shipped with Herdr**: `workspace-status`, `picker`, `menu`, `machine-add`, `worktree`.

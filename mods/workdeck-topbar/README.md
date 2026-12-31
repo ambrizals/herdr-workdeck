@@ -21,6 +21,7 @@
 | `design-tab.js` | FigCraft in a tab of its own: a page of the Browser tab (mods/cockpit-browser), from the server in this folder |
 | `design-full.js` | When this bar is hidden for a FigCraft tab, which has its own header. Known before the page has loaded, so the bar doesn't flash |
 | `drag.js` | Dual-engine cross-surface drag (Workspace / Tab / Pane) + edge auto-scroll |
+| `tests-bar.js` | Tests (mods/workdeck-tests): its views, the environment with its two addresses, Run and Stop |
 | `diagram-tab.js` | Diagrams (mods/workdeck-diagram): the same for draw.io, with its versions and what to do when a file changed on both sides |
 | `draw-tab.js` | Drawings (mods/workdeck-draw): a page of the Browser tab, and what the top bar shows for it |
 | `file-tab.js` | Opens files and diffs in tabs of their own, for the Files and Git panels, the diff's edit button and links in terminals |

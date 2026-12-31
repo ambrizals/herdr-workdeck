@@ -13,7 +13,7 @@ from pathlib import Path
 HOME = Path(os.environ.get("HERDR_APP_HOME") or Path.home() / ".config/herdr-app")
 REPO = Path(__file__).resolve().parent.parent
 MINE = ["topbar", "agents", "spaces", "asks", "balance", "db-explorer", "diagram", "draw", "figcraft", "new-menu", "pane-controls",
-        "panel-ghost", "panel-toggle", "setup-check", "side-menu", "sub-list", "space-page", "subagents", "toast", "yt-queue"]
+        "panel-ghost", "panel-toggle", "setup-check", "side-menu", "sub-list", "space-page", "subagents", "tests", "toast", "yt-queue"]
 NAMES = {f"my-{x}": f"workdeck-{x}" for x in MINE}
 NAMES |= {"herdbook-menu": "workdeck-menu", "herdbook-rename": "workdeck-rename"}
 CHROME = "my-chrome"  # from Herdr's workspace-chrome, under a name of its own: Herdr puts its own files back

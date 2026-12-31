@@ -15,7 +15,7 @@ Each folder is one Herdr mod: `mod.json` describes it, `main.js` draws it. Its R
 | [workdeck-draw](workdeck-draw/README.md) | Drawings | Excalidraw drawings in a tab, for you and your agents |
 | [workdeck-figcraft](workdeck-figcraft/README.md) | FigCraft for Herdr | FigCraft interface designs in a tab, for you and your agents |
 | [workdeck-menu](workdeck-menu/README.md) | Menus | The right-click menus of spaces, tabs and terminals |
-| [workdeck-new-menu](workdeck-new-menu/README.md) | The + menu | What opens from +: terminals, agents, DB Explorer, Kubernetes, FigCraft, Drawing, Diagram and Browser |
+| [workdeck-new-menu](workdeck-new-menu/README.md) | The + menu | What opens from +: terminals, agents, DB Explorer, Kubernetes, FigCraft, Drawing, Diagram, Tests and Browser |
 | [workdeck-pane-controls](workdeck-pane-controls/README.md) | Terminal buttons and context | The buttons in the corner of a terminal, and the reader of context use, cost and model |
 | [workdeck-panel-ghost](workdeck-panel-ghost/README.md) | Panel transition | A picture of the right panel that slides while the real one opens or closes |
 | [workdeck-panel-toggle](workdeck-panel-toggle/README.md) | Gap | The empty gap beside the main area and the right panel |
@@ -26,6 +26,7 @@ Each folder is one Herdr mod: `mod.json` describes it, `main.js` draws it. Its R
 | [workdeck-spaces](workdeck-spaces/README.md) | Spaces | The list of spaces in the sidebar, closed spaces, and spaces in a window of their own |
 | [workdeck-sub-list](workdeck-sub-list/README.md) | Subagent list | The list behind the subagents button in the top bar |
 | [workdeck-subagents](workdeck-subagents/README.md) | Subagent history | What a subagent was asked, thought, ran and said |
+| [workdeck-tests](workdeck-tests/README.md) | Tests | Test cases of a project in a tab: write them, run them with k6 and Playwright, see the results |
 | [workdeck-toast](workdeck-toast/README.md) | Messages | The short messages that appear over the window |
 | [workdeck-topbar](workdeck-topbar/README.md) | Top bar | The one bar at the top: title, context, cost and buttons of whatever is in front, and the tabs of the right panel |
 | [workdeck-yt-queue](workdeck-yt-queue/README.md) | Music queue | The YouTube Music queue, opened from the player in the sidebar |
