@@ -121,7 +121,7 @@ export default class TopBar extends View {
       if (had && had !== INBOX) run("layout.select", { stack: "panel-body", child: had }); else run("layout.hide", { id: "panel" });
     };
     cx.timer.every(1500, (cx) => this.asks.look(cx, back));
-    cx.timer.every(200, () => this.stepAside());
+    cx.timer.every(200, (cx) => this.stepAside(cx));
     watchDiagram(cx);
     share();
     // OpenCode's and Kilo's windows filled to the border (fill.mjs): told when one stops working, and undone once it has gone.
@@ -399,15 +399,14 @@ export default class TopBar extends View {
   }
 
   // A FigCraft tab has its own header: this bar is away while one is in front (design-full.js).
-  stepAside() {
+  stepAside(cx) {
     const front = shared("cockpit.web.front");
     if (designOf(front)) this.wakeDesign(front);
     const tab = spaces().find((s) => s.active)?.tabs.find((x) => x.active)?.id, shown = panes().filter((p) => p.tab === tab), web = shown.find((p) => p.mod === "cockpit-browser");
     const design = web && hasDesign({ page: shared("cockpit.web.titles")?.[web.pane], last: shared("cockpit.web.last")?.[web.pane], opened: opened.at, now: Date.now(), isDesign: designOf }), w = herdrAll.window?.();
     const away = design ? barAway({ design, pane: web.pane, shown: shown.map((p) => p.pane), page: shared("space.page"), only: shared("space.windows")?.only, buttons: w?.buttons, sidebarHidden: find(layout(), "sidebar")?.hidden }) : false;
-    this.away = away;
-    // Compared with the layout, not with the last look: workdeck-spaces shows the bar again when Herdr starts.
-    if (Boolean(find(layout(), "tabs")?.hidden) !== away) run(away ? "layout.hide" : "layout.show", { id: "tabs" });
+    if (this.away !== away) { this.away = away; cx?.notify(); } // drawn again, it folds or comes back (fold)
+    if (find(layout(), "tabs")?.hidden) run("layout.show", { id: "tabs" }); // hidden, it would hear no key
   }
   // After a restart of the computer the page is back before its server is.
   wakeDesign(page) {
@@ -563,11 +562,11 @@ export default class TopBar extends View {
       .child(typeof icon === "string" && icon.endsWith(".svg") ? svg(icon).size(14) : icon);
   }
 
-  // A split: this bar goes to nothing and the sidebar gets its own strip (split-menu.js); else the other way round.
+  // A split, or a FigCraft tab: this bar goes to nothing and the sidebar gets its own strip (split-menu.js); else the other way round.
   fold(cx, p) {
     if (shared("space.windows")?.only) return false; // a space's own window leaves the main window's sizes alone
     const root = layout();
-    const yes = folds({ panes: p ? panes().filter((x) => x.tab === p.tab) : [], header: find(root, "main")?.content?.pane?.header?.content?.mod === "workdeck-topbar", spacePage: Boolean(shared("space.page")), buttons: Boolean(window()?.buttons), sidebar: !find(root, "sidebar")?.hidden });
+    const yes = Boolean(this.away) || folds({ panes: p ? panes().filter((x) => x.tab === p.tab) : [], header: find(root, "main")?.content?.pane?.header?.content?.mod === "workdeck-topbar", spacePage: Boolean(shared("space.page")), buttons: Boolean(window()?.buttons), sidebar: !find(root, "sidebar")?.hidden });
     for (const [id, px] of [["tabs", yes ? 0 : BAR], ["side-head", yes ? SIDE_HEAD : 0]]) {
       const node = find(root, id);
       if (node?.content?.mod === "workdeck-topbar" && (node.size?.px ?? 0) !== px) cx.spawn(async (cx) => { await cx.sleep(1); run("layout.resize", { id, px }); });
@@ -663,7 +662,7 @@ export default class TopBar extends View {
     const split = Boolean(p) && panes().filter((x) => x.tab === p.tab).length > 1 && !panes().some((x) => x.tab === p.tab && x.zoomed) && find(layout(), "main")?.content?.pane?.header?.content?.mod === "workdeck-topbar";
     const canMove = this.has.menu && p && (Boolean(p.terminal) || (herdrAll.commands?.() ?? []).some((c) => c.name === "pane.move" && (c.args ?? []).some((a) => a.name === "space")));
     const only = shared("space.windows")?.only;
-    if (p?.mod === "cockpit-browser" && !this.away && !checking()) cx.spawn(async () => this.stepAside()); // at once, not at the next look
+    if (p?.mod === "cockpit-browser" && !this.away && !checking()) cx.spawn(async (cx) => this.stepAside(cx)); // at once, not at the next look
     const shown = p ? panes().filter((x) => x.tab === p.tab) : [];
     const fold = this.fold(cx, p);
     if (fold) { this.popups?.sync(cx, null); this.usageNow = null; return div().id("tabs-root").size_full(); }

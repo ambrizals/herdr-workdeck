@@ -51,7 +51,7 @@ You can try the easy tools in a terminal too: `node simple.mjs draw designs/hi.f
 
 ## Good to know
 
-- **One header:** FigCraft has its own, so Herdr's top bar is hidden while a design is alone in its tab. The bar and its buttons for the design are there when the tab is split or the left sidebar is hidden.
+- **One header:** FigCraft has its own, so Herdr's top bar folds away while a design is alone in its tab. The right sidebar keeps its own tabs above it, and ⌃⌘G opens and closes it. The bar and its buttons for the design are there when the tab is split or the left sidebar is hidden.
 - **Tab or browser:** with the Browser tab installed, the small switch on the FigCraft row in the **+** menu says where designs open: `tab`, or `browser` for your own (Safari, Edge, or whichever you have set). With the top bar showing, its arrow button opens the design in front there once.
 - **Saving is automatic**, about three seconds after your last change, because agents read the file. The top bar, when it shows, says "Saving…" or "Saved".
 - **An agent's change shows up by itself** when it saves. If you changed something at the same time, you are asked: keep yours, load theirs, or save yours as a copy.

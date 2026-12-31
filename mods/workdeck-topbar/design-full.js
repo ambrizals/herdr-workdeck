@@ -1,5 +1,5 @@
-// A FigCraft tab has a header of its own, so Herdr's top bar steps aside while one is in front (block "tabs" of the
-// layout). It stays where something else needs it: the window's own buttons, or the traffic lights over the page.
+// A FigCraft tab has a header of its own, so Herdr's top bar folds to nothing while one is in front, as in a split
+// (main.js `fold`): the right sidebar keeps its tabs, in the strip above it. The bar stays where something else needs it: the window's own buttons, or the traffic lights over the page.
 /** Whether a Browser pane has a design, known before its page is there: from its page now, else the one it had (kept
  *  over a restart), else because FigCraft was opened a moment ago and this pane has no page yet. */
 export function hasDesign({ page, last, opened, now, isDesign }) {

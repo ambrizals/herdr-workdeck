@@ -99,11 +99,11 @@
      const message = (icon, title, text, action) =>
        v_flex()
          .size_full()
-@@ -259,23 +274,24 @@
+@@ -259,23 +274,25 @@
          .child(div().text_size(TEXT.base).text_color(k.foreground).child(title))
          .child(div().text_size(TEXT.sm).text_color(k.mutedFg).text_center().child(text))
          .when(Boolean(action), (e) => e.child(action));
-+    if (m?.shown) state.shownSize = shared(SIZE);
++    if (m?.shown && !tab.sliding()) { state.shownSize = shared(SIZE); this.dragged = false; }
      const mine = Boolean(m?.current) && m.current === ownerOf(f?.terminal);
      let body;
      if (!m) body = message("globe", "The browser", "Waiting for cockpit's hub.");
@@ -117,18 +117,35 @@
 -    } else if (!m.shown && mine && m.frame?.page) {
 +      body = message("globe", "Opening a page…", "The browser is starting.");
 +    } else if (state.placed === false) body = message("globe", "Move the pointer over this pane", "That tells the browser where to open.");
-+    else if (!m.shown && mine && m.frame?.page && fits(shared(SIZE))) {
++    else if (!m.shown && mine && m.frame?.page && (this.dragged || fits(shared(SIZE)))) {
        // The browser's window is hidden (the window moves, something covers it): its last frame stands in for it.
        const rel = (file) => String(file).replace(`${appHome()}/`, "");
-       const height = shared(SIZE)?.height ?? 0;
+-      const height = shared(SIZE)?.height ?? 0;
++      // While an edge is dragged it keeps the size it was taken at, and the pane cuts it off.
++      const was = this.dragged ? state.shownSize : null, height = (was ?? shared(SIZE))?.height ?? 0;
        body = v_flex()
          .size_full()
 -        .child(image(rel(m.frame.toolbar)).w_full().h(76).flex_none())
 -        .child(image(rel(m.frame.page)).w_full().h(Math.max(0, height - 76)));
-+        .child(image(rel(m.frame.page)).w_full().h(height).rounded(9));
++        .child((was ? image(rel(m.frame.page)).flex_none().self_start() : image(rel(m.frame.page)).w_full()).h(height).rounded(9));
      } else body = div().size_full();
      return div()
        .id("web-slot")
+@@ -286,7 +303,13 @@
+       .on_size_change((size, cx) => {
+         // Written once the frame is drawn: the shared store is not changed from inside a layout pass.
+         const now = { width: size.width, height: size.height };
+-        cx.spawn(async () => setShared(SIZE, now));
++        const at = Date.now(), dragged = tab.dragging(this.sized, now, at);
++        this.sized = { ...now, at };
++        if (dragged) this.dragged = true;
++        cx.spawn(async () => {
++          setShared(SIZE, now);
++          if (dragged) tab.hold(at);
++        });
+         cx.notify();
+       })
+       .on_mouse_move((event, cx) => event.bounds && (this.measured(event), cx.notify()))
 --- a/link.js
 +++ b/link.js
 @@ -3,7 +3,7 @@
