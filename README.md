@@ -207,6 +207,8 @@ Draw interface designs in [FigCraft](https://github.com/storytold/figcraft), or 
 
    > Open designs/login.figcraft and add a "Forgot password?" link under the button.
 
+In OpenCode and Kilo, **designer** has eight easy tools and also works on small models. For components, styles and unusual layouts, choose **designer-pro**: it has all of FigCraft's tools and needs a strong model.
+
 The agent tools are set up for macOS only so far. FigCraft opens in your normal browser. Saving, conflicts, earlier versions and exports are explained in [the full guide](mods/workdeck-figcraft/README.md).
 
 ## Draw with Excalidraw and your agents
