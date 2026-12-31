@@ -11,9 +11,9 @@ export const MARK = "<!-- e2e-agents:";
 const role = (n) => fs.readFileSync(path.join(HERE, "roles", `${n}.md`), "utf8").trim();
 
 export const DESCRIPTIONS = {
-  e2e: "Plans and leads end-to-end tests with the project's Tests feature (API cases with k6, UI cases with Playwright): finds what is covered, asks the user which cases to add, has them written, runs them and reports. Use when the user asks to test a feature or flow, to run the end-to-end tests, or what is not tested.",
+  e2e: "Plans and leads end-to-end tests with the project's Tests feature (API cases with k6, UI cases with Playwright): finds what is covered, sets up what must be started first, asks the user which cases to add, has them written, runs them and reports. Use when the user asks to test a feature or flow, to run the end-to-end tests, or what is not tested.",
   "e2e-scope": "Read only. Compares the project's routes, pages and API (or a branch's changes) with the existing end-to-end test cases: what is covered, what is missing or out of date, and a few suggested new cases with their risk and source lines. Writes nothing.",
-  "e2e-writer": "Writes and runs the end-to-end test cases the user has agreed to (case file, k6 script or Playwright test), shows that each can fail, and reports findings. Writes only in tests/. Do not use it for cases the user has not agreed to.",
+  "e2e-writer": "Writes and runs the end-to-end test cases the user has agreed to (case file, k6 script or Playwright test) and the agreed startup steps, shows that each can fail, and reports findings. Writes only in tests/. Do not use it for cases the user has not agreed to.",
 };
 
 /** Where each tool differs: how to ask, and how to call the other two. */
@@ -37,7 +37,7 @@ export function body(tool, name) {
     ? [role("lead"), `## In this tool\n\n- ${TOOL[tool].ask}\n- ${TOOL[tool].call}`, role("rules"), role("command"), role("files"), role("scope"), role("writer")]
     : name === "e2e-scope"
       ? ["# e2e-scope\n\nYou are given a project folder and what to look at, often with the output of Tests' `state` command. You have no shell: work from the files.", role("scope"), role("files"), role("rules")]
-      : ["# e2e-writer\n\nYou implement end-to-end test cases that the user has agreed to, and run them. You cannot ask the user: when you need a yes, stop and say for what.", role("writer"), role("command"), role("files"), role("rules")];
+      : ["# e2e-writer\n\nYou implement end-to-end test cases and startup steps that the user has agreed to, and run the cases. You cannot ask the user: when you need a yes, stop and say for what.", role("writer"), role("command"), role("files"), role("rules")];
   return parts.join("\n\n") + "\n";
 }
 
@@ -60,10 +60,20 @@ export function shellRules(name) {
   add("ask", "run*--env *");
   add("allow", "run*--env local", "run*--env local *", "add '*", "add <<'JSON'*", "new-feature '*", "new-feature <<'JSON'*", "confirm*");
   add("ask", "init*", "save*", "remove*");
+  startupRules(add);
   // A redirection is part of the command a rule sees: without these, an allowed command could write any file.
   add("deny", "state*>*", "check*>*", "list*>*", "run*>*", "confirm*>*", ...["add", "new-feature"].flatMap((c) => [`${c} '*'*>*`, `${c} <<'JSON' >*`]));
   if (name === "e2e") rules.push(["git status --porcelain", "allow"], ["git merge-base *", "allow"], ["git diff --name-only*", "allow"], ["git diff*--output*", "deny"], ["git *>*", "deny"]);
   return rules;
+}
+/** `startup`: exact commands, so that nothing can be added to them. Only `output` takes a name, and it may hold nothing a shell acts on. */
+function startupRules(add) {
+  const starts = ["startup start", "startup start --for api", "startup start --for ui"];
+  add("allow", "startup", "startup --json", "startup find", "startup find --json", "startup output *", ...starts, "startup stop");
+  add("ask", "startup*--env *");
+  add("allow", "startup --env local", "startup --env local --json", "startup --json --env local", "startup output * --env local", "startup stop --env local");
+  add("allow", ...starts.map((c) => `${c} --env local`), "startup start --env local --for api", "startup start --env local --for ui");
+  add("deny", ...[";", "&", "|", ">", "<", "$", "`", "\n"].map((c) => `startup*${c}*`));
 }
 const EDIT = [["*", "deny"], ["tests/*", "allow"], ["playwright.config.js", "allow"], ["playwright.config.ts", "allow"], ["playwright.config.mjs", "allow"], ["tests/config.yaml", "ask"], ["tests/config.local.yaml", "deny"]];
 const READ = [["*", "allow"], ["*.env", "deny"], ["*.env.*", "deny"]];

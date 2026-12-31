@@ -31,7 +31,7 @@ export function needsByCase(project) {
 
 /**
  * Every name the files use, in the order they are met: { name, uses: [{ kind, label, file }], cases: [ids] }. kind is
- * "signin" (a sign-in's body), "header" or "data".
+ * "signin" (a sign-in's body), "header", "data" or "startup" (the env of a startup step).
  */
 export function usedNames(project) {
   const names = new Map();
@@ -47,6 +47,9 @@ export function usedNames(project) {
   }
   for (const c of project.cases) {
     for (const n of secretNames(JSON.stringify({ data: c.data, rows: c.rows }))) of(n).uses.push({ kind: "data", label: `Data of ${c.id}`, file: c.file });
+  }
+  for (const [env, e] of Object.entries(project.config.environments)) {
+    for (const step of e.start ?? []) for (const n of secretNames(Object.values(step.env ?? {}).join("\n"))) of(n).uses.push({ kind: "startup", label: `Startup "${step.name}" on ${env}`, file: step.file ?? CONFIG });
   }
   for (const [id, need] of needsByCase(project)) for (const n of need.names) of(n).cases.push(id);
   return [...names.values()];

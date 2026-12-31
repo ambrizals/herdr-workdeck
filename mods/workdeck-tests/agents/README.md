@@ -4,9 +4,9 @@ Three agents for Claude Code, OpenCode and Kilo Code that work with [Tests](../R
 
 | Agent | What it does |
 |---|---|
-| `e2e` | Plans and leads. Looks at what is there, has the gaps found, **asks you** which cases to add, has them written, runs them, reports. Works as your main agent or called by another agent. |
+| `e2e` | Plans and leads. Looks at what is there, has the gaps found, proposes what must be started first, **asks you** which cases and startup steps to add, has them written, runs them, reports. Works as your main agent or called by another agent. |
 | `e2e-scope` | Read only. Compares routes, pages, API or a branch's changes with the existing cases, and suggests a few new ones with their risk and source lines. |
-| `e2e-writer` | Writes and runs only the cases you agreed to, shows that each can fail, and reports where the app is wrong. |
+| `e2e-writer` | Writes and runs only the cases (and startup steps) you agreed to, shows that each can fail, and reports where the app is wrong. |
 
 ## Before you start
 
@@ -48,6 +48,11 @@ As your main agent (`claude --agent e2e`; in OpenCode and Kilo pick `e2e` with T
 - "write a test that an empty cart is refused"
 - "run the order tests"
 - "why did the last run fail?"
+- "set up what has to run before the tests"
+
+## Startup
+
+This is optional: if you start your app yourself, you don't need it, and the agents don't insist. A project can list in `tests/config.yaml` the commands a run starts first (database, test data, backend, frontend); see [Tests](../README.md). The agents propose steps from `startup find`, write only the ones you agree to, and start them only through Tests. **A new or changed command runs only after you allow it in Herdr: Tests, Startup.** The agents stop there and wait for you.
 
 From another agent: "use the e2e agent to check the order pages", or `@e2e` where the tool has it. `e2e` cannot ask you when it was called: it returns a numbered list, and the calling agent asks you. Answer with the numbers.
 
@@ -88,14 +93,14 @@ The files name no model: each agent uses the one you use. To fix one, add a line
 
 They do: read the project, run the Tests commands, write in `tests/` (and `playwright.config.*` when it is missing), send real requests to the `local` environment.
 
-They do not: use another environment unless you name it, or one marked `run: never`; read or ask for a password, or open `.env`; install anything without asking; commit or push; change the app's code; change a check to make it pass.
+They do not: use another environment unless you name it, or one marked `run: never`; read or ask for a password, or open `.env`; install anything without asking; commit or push; change the app's code; change a check to make it pass; allow a startup command; start or stop the app's servers except through Tests, kill a process or free a port.
 
 How far each tool holds them to it:
 
 | | OpenCode and Kilo | Claude Code |
 |---|---|---|
 | Writing | only `tests/` and `playwright.config.*`; `tests/config.yaml` asks; `config.local.yaml` never | a hook on Edit and Write does the same. Shell commands follow your own permission settings |
-| Shell | only the Tests commands (and for `e2e` a few reading `git` commands); `init`, `save`, `remove` and another environment ask | your own permission settings |
+| Shell | only the Tests commands (and for `e2e` a few reading `git` commands); `init`, `save`, `remove` and another environment ask. `startup`, `startup find`, `output`, `start` and `stop` run without asking for `local` |  your own permission settings |
 | `e2e-scope` | cannot edit or run anything | only Read, Grep and Glob |
 
 These are guard rails, not a sandbox: a test script is a program, and running tests runs it. Your settings are added to these; `--auto` or a bypass mode answers the questions for you. Look at the changes in `tests/` before you commit them.
@@ -107,9 +112,20 @@ In Claude Code, to stop being asked for each Tests command, add to your `setting
   "Bash(sh \"/home/you/.config/herdr-app/mods/workdeck-tests/tests.sh\" state *)",
   "Bash(sh \"/home/you/.config/herdr-app/mods/workdeck-tests/tests.sh\" check)",
   "Bash(sh \"/home/you/.config/herdr-app/mods/workdeck-tests/tests.sh\" list)",
-  "Bash(sh \"/home/you/.config/herdr-app/mods/workdeck-tests/tests.sh\" secrets)"
+  "Bash(sh \"/home/you/.config/herdr-app/mods/workdeck-tests/tests.sh\" secrets)",
+  "Bash(sh \"/home/you/.config/herdr-app/mods/workdeck-tests/tests.sh\" startup)",
+  "Bash(sh \"/home/you/.config/herdr-app/mods/workdeck-tests/tests.sh\" startup --json)",
+  "Bash(sh \"/home/you/.config/herdr-app/mods/workdeck-tests/tests.sh\" startup find)",
+  "Bash(sh \"/home/you/.config/herdr-app/mods/workdeck-tests/tests.sh\" startup find --json)",
+  "Bash(sh \"/home/you/.config/herdr-app/mods/workdeck-tests/tests.sh\" startup output *)",
+  "Bash(sh \"/home/you/.config/herdr-app/mods/workdeck-tests/tests.sh\" startup start)",
+  "Bash(sh \"/home/you/.config/herdr-app/mods/workdeck-tests/tests.sh\" startup start --env local)",
+  "Bash(sh \"/home/you/.config/herdr-app/mods/workdeck-tests/tests.sh\" startup stop)",
+  "Bash(sh \"/home/you/.config/herdr-app/mods/workdeck-tests/tests.sh\" startup stop --env local)"
 ] } }
 ```
+
+The `startup` lines name the local environment only, so another one still asks. The one exception: `startup output *` also reads the output of another environment (it changes nothing).
 
 ## Files
 

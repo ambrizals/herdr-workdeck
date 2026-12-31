@@ -4,6 +4,7 @@ import * as api from "./api.js";
 import { casesOf, missingIn, runAsked, trimLineEnds } from "./secret-model.js";
 import { SecretField } from "./secret-input.js";
 import { askAllow, askDelete, newWindow, safeWindow, setWindow } from "./secrets-dialogs.js";
+import { askStartup } from "./startup-dialogs.js";
 
 export const secretsActions = {
   /** Looks up which names are set. Entries are looked up, not read. */
@@ -98,7 +99,7 @@ export const secretsActions = {
     cx.spawn(async (cx) => {
       const asked = runAsked(args);
       let plan = null;
-      try { plan = await api.secrets(this.folder, "plan", { environment: asked.env, ids: asked.ids, feature: asked.feature }); } catch { /* the run says what is wrong */ }
+      try { plan = await api.secrets(this.folder, "plan", { environment: asked.env, ids: asked.ids, feature: asked.feature, noStart: args.includes("--no-start") }); } catch { /* the run says what is wrong */ }
       this.checkingRun = false;
       // --failed and the like are not planned: the run itself checks.
       if (!plan?.ok) return this.start(args, cx, true);
@@ -107,11 +108,16 @@ export const secretsActions = {
         await this.loadSecrets(cx);
         return cx.notify();
       }
-      if (!plan.ask) return this.start(args, cx, true);
-      askAllow(this, plan, async (cx) => {
-        await api.secrets(this.folder, "allow", { environment: plan.environment });
-        this.start(args, cx, true);
-      }, cx);
+      const go = (args, cx) => {
+        if (!plan.ask) return this.start(args, cx, true);
+        askAllow(this, plan, async (cx) => {
+          await api.secrets(this.folder, "allow", { environment: plan.environment });
+          this.start(args, cx, true);
+        }, cx);
+      };
+      // Startup commands that are new or have changed: shown first. Nothing starts without a yes.
+      if (plan.start) return askStartup(this, { environment: plan.environment, steps: plan.start }, { allow: (cx) => go(args, cx), without: (cx) => go([...args, "--no-start"], cx) }, cx);
+      go(args, cx);
     });
   },
 

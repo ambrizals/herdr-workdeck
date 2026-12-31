@@ -9,7 +9,8 @@ export const CONFIG = "tests/config.yaml", LOCAL = "tests/config.local.yaml", CA
 const ID = /^[A-Za-z0-9_.-]+$/, KEY = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"];
 const KEYS = {
-  environment: ["ui", "api", "apis", "run"],
+  environment: ["ui", "api", "apis", "run", "after_run", "start"],
+  start: ["name", "service", "task", "ready", "in", "env", "wait", "for"],
   sign_in: ["request", "body", "take", "send", "ui_case"],
   file: ["feature", "cases"],
   case: ["id", "title", "description", "type", "script", "signed_in_as", "login", "data", "needs", "steps", "rows"],
@@ -48,7 +49,95 @@ function unknownKeys(map, allowed, file, where, problems) {
   for (const k of Object.keys(map)) if (!allowed.includes(k)) problems.push({ file, message: `${where}: unknown setting "${k}" (allowed: ${allowed.join(", ")})` });
 }
 
-function checkEnvironments(envs, file, problems) {
+/** A step's name: it is typed into commands, so only letters, digits, spaces and . _ - (see README, "Startup"). */
+export const STEP_NAME = /^[A-Za-z0-9][A-Za-z0-9 ._-]{0,39}$/;
+export const WAIT = 60;
+
+/** `ready` as written, read: { type: "port", port } | { type: "http", url } | { type: "text", text }, or null when it is none of them. */
+export function readyOf(text) {
+  const t = String(text ?? "").trim();
+  const port = /^port (\d{1,5})$/.exec(t);
+  if (port) return Number(port[1]) >= 1 && Number(port[1]) <= 65535 ? { type: "port", port: Number(port[1]) } : null;
+  if (/^text \S/.test(t)) return { type: "text", text: t.slice(5).trim() };
+  return isAddress(t) ? { type: "http", url: t } : null;
+}
+
+/**
+ * The startup steps of an environment: the shared file's list, changed by the local file's. A local step with the
+ * name of a shared one changes its fields; another name is a new step at the end. Each step remembers the file of
+ * each field, so a problem names the right file.
+ */
+export function mergeStart(base, local) {
+  const out = [];
+  for (const [list, file] of [[base, CONFIG], [local, LOCAL]]) {
+    if (!Array.isArray(list)) continue;
+    for (const raw of list) {
+      const hit = file === LOCAL && isMap(raw) ? out.find((s) => isMap(s.raw) && s.raw.name === raw.name) : null;
+      if (hit) { hit.raw = { ...hit.raw, ...raw }; for (const k of Object.keys(raw)) hit.from[k] = LOCAL; }
+      else out.push({ raw, file, from: isMap(raw) ? Object.fromEntries(Object.keys(raw).map((k) => [k, file])) : {} });
+    }
+  }
+  return out;
+}
+
+/** Checks the steps of one environment; returns them normalised (a step with a problem is left out). */
+function checkStart(root, env, steps, problems) {
+  const out = [], names = new Set();
+  steps.forEach(({ raw, file, from }, i) => {
+    const at = `environment ${env}: start step ${i + 1}${isMap(raw) && typeof raw.name === "string" ? ` (${raw.name})` : ""}`;
+    let bad = false;
+    const fail = (key, m) => { bad = true; problems.push({ file: from[key] ?? file, message: `${at}: ${m}` }); };
+    if (!isMap(raw)) return fail(null, "must be a map with name: and service: or task:");
+    for (const k of Object.keys(raw)) if (!KEYS.start.includes(k)) fail(k, `unknown setting "${k}" (allowed: ${KEYS.start.join(", ")})`);
+    if (typeof raw.name !== "string" || !STEP_NAME.test(raw.name)) fail("name", "name is required: letters, digits, spaces and . _ - only, starting with a letter or digit, at most 40 characters");
+    else if (names.has(raw.name)) fail("name", "this name is used twice; names must be unique in the environment");
+    else names.add(raw.name);
+    const text = (v) => (["string", "number", "boolean"].includes(typeof v) && String(v).trim() !== "" ? String(v) : null);
+    const kind = raw.service !== undefined && raw.task === undefined ? "service" : raw.task !== undefined && raw.service === undefined ? "task" : null;
+    if (!kind) fail(raw.task !== undefined ? "task" : "service", "needs exactly one of service: (keeps running) or task: (runs and ends)");
+    const command = kind ? text(raw[kind]) : null;
+    if (kind && command === null) fail(kind, `${kind} must be a command`);
+    else if (command !== null && /[\r\n\0]/.test(command)) fail(kind, `${kind} must be one line`);
+    let ready = null;
+    if (kind === "service") {
+      ready = readyOf(raw.ready);
+      if (!ready) fail("ready", 'a service needs ready: "port 5432", an http or https address, or "text <words in its output>"');
+    } else if (kind === "task" && raw.ready !== undefined) fail("ready", "a task has no ready: it is ready when it ends with code 0");
+    let dir = "";
+    if (raw.in !== undefined) {
+      if (typeof raw.in !== "string" || path.isAbsolute(raw.in) || raw.in.split(/[\\/]/).includes("..")) fail("in", "in must be a folder inside the project");
+      else {
+        dir = path.normalize(raw.in).replace(/[\\/]+$/, "");
+        if (dir === ".") dir = "";
+        if (leavesProject(root, dir)) fail("in", `in: ${raw.in} leaves the project through a link`);
+      }
+    }
+    const env_ = {};
+    if (raw.env !== undefined) {
+      if (!isMap(raw.env)) fail("env", "env must be a map of name to value");
+      else for (const [k, v] of Object.entries(raw.env)) {
+        if (!KEY.test(k)) fail("env", `env name "${k}" must be a plain word`);
+        else if (v !== null && typeof v === "object") fail("env", `env ${k} must be text`);
+        else if (/[\r\n\0]/.test(String(v ?? ""))) fail("env", `env ${k} must be one line`);
+        else env_[k] = String(v ?? "");
+      }
+    }
+    if (raw.wait !== undefined && !(Number.isInteger(raw.wait) && raw.wait >= 1 && raw.wait <= 3600)) fail("wait", "wait must be a whole number of seconds, 1 to 3600");
+    if (raw.for !== undefined && !["api", "ui"].includes(raw.for)) fail("for", 'for must be "api" or "ui"; leave it out for both');
+    if (!bad) out.push({ name: raw.name, kind, command, in: dir, env: env_, ready, readyText: kind === "service" ? String(raw.ready).trim() : null, wait: raw.wait ?? WAIT, for: raw.for ?? null, file, local: Object.entries(from).filter(([, f]) => f === LOCAL).map(([k]) => k) });
+  });
+  return out;
+}
+
+/** Whether a folder of the project is really somewhere else (through a symbolic link). A folder that is not there is not. */
+export function leavesProject(root, dir) {
+  try {
+    const top = fs.realpathSync(root), real = fs.realpathSync(path.join(root, dir));
+    return real !== top && !real.startsWith(top + path.sep);
+  } catch { return false; }
+}
+
+function checkEnvironments(envs, file, problems, root = null, starts = new Map()) {
   if (!isMap(envs) || Object.keys(envs).length === 0) { problems.push({ file, message: "environments: needs at least one environment" }); return {}; }
   for (const [name, e] of Object.entries(envs)) {
     if (!isMap(e)) { problems.push({ file, message: `environment ${name}: must be a map` }); continue; }
@@ -59,6 +148,9 @@ function checkEnvironments(envs, file, problems) {
       else for (const [n, a] of Object.entries(e.apis)) if (!isAddress(a)) problems.push({ file, message: `environment ${name}: apis.${n} must be an http or https address` });
     }
     if (e.run !== undefined && !["never", "always"].includes(e.run)) problems.push({ file, message: `environment ${name}: run must be "never" or "always"` });
+    if (e.after_run !== undefined && !["keep", "stop"].includes(e.after_run)) problems.push({ file, message: `environment ${name}: after_run must be "keep" or "stop"` });
+    if (e.start !== undefined && e.start !== null && !Array.isArray(e.start)) problems.push({ file, message: `environment ${name}: start must be a list of steps` });
+    e.start = checkStart(root, name, starts.get(name) ?? mergeStart(e.start, null), problems);
   }
   return envs;
 }
@@ -202,6 +294,7 @@ export function loadProject(root, { texts = null } = {}) {
   const base = read(root, CONFIG, texts);
   problems.push(...base.problems);
   let merged = base.value;
+  const starts = new Map();
   if (texts ? Object.hasOwn(texts, LOCAL) : fs.existsSync(path.join(root, LOCAL))) {
     const local = read(root, LOCAL, texts);
     problems.push(...local.problems);
@@ -211,8 +304,16 @@ export function loadProject(root, { texts = null } = {}) {
       }
     }
     if (merged && local.value) merged = merge(merged, local.value);
+    // Lists are replaced by a merge; the startup steps are joined by name instead.
+    if (isMap(local.value?.environments)) for (const [name, e] of Object.entries(local.value.environments)) {
+      if (!isMap(e) || e.start === undefined) continue;
+      if (e.start !== null && !Array.isArray(e.start)) problems.push({ file: LOCAL, message: `environment ${name}: start must be a list of steps` });
+      const shared = base.value?.environments?.[name]?.start;
+      starts.set(name, mergeStart(shared, e.start));
+      if (isMap(merged?.environments?.[name])) merged.environments[name] = { ...merged.environments[name], start: shared };
+    }
   }
-  const envs = checkEnvironments(merged?.environments, CONFIG, problems);
+  const envs = checkEnvironments(merged?.environments, CONFIG, problems, root, starts);
   if (merged) for (const k of Object.keys(merged)) if (!["environments", "sign_ins"].includes(k)) problems.push({ file: CONFIG, message: `unknown top-level setting "${k}"` });
   const signs = checkSignIns(merged?.sign_ins, CONFIG, problems);
 
@@ -260,6 +361,6 @@ export function loadProject(root, { texts = null } = {}) {
     if (!fs.existsSync(path.join(root, c.script))) problems.push({ file: c.file, message: `case ${c.id}: script ${c.script} does not exist` });
   }
   if (cases.some((c) => c.type === "api") && !fs.existsSync(path.join(root, LIB))) problems.push({ file: LIB, message: "missing: run node tests.mjs init in this project" });
-  const secrets = [...new Set([...Object.values(signs).flatMap((s) => s.secrets), ...cases.flatMap((c) => secretNames(JSON.stringify({ data: c.data, rows: c.rows })))])];
+  const secrets = [...new Set([...Object.values(signs).flatMap((s) => s.secrets), ...Object.values(envs).flatMap((e) => (isMap(e) ? e.start ?? [] : []).flatMap((s) => secretNames(Object.values(s.env).join("\n")))), ...cases.flatMap((c) => secretNames(JSON.stringify({ data: c.data, rows: c.rows })))])];
   return { problems, config: { environments: envs, sign_ins: signs }, cases, secrets };
 }

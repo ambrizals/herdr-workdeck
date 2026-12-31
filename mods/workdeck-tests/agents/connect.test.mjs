@@ -197,3 +197,25 @@ test("renamed to workdeck-tests, the texts, permissions and installer still agre
   assert.match(h.get(`${DIRS.kilo}/e2e.md`), new RegExp(`mods/${other}/tests\\.sh`));
   h.go("claude", "opencode", "kilo", "--undo");
 });
+
+test("an older installed version is backed up and updated, and undo leaves nothing", () => {
+  // The older version: these agents without any line about startup, installed by the same installer.
+  const root = tmp("older "), mod = path.join(root, path.basename(path.dirname(HERE)));
+  fs.cpSync(HERE, path.join(mod, "agents"), { recursive: true });
+  const old = [];
+  for (const app of Object.keys(DIRS)) for (const n of NAMES) {
+    old.push(made(app, n).split("\n").filter((l) => !/startup/i.test(l)).join("\n"));
+    fs.writeFileSync(path.join(mod, "agents", app, `${n}.md`), old.at(-1));
+  }
+  const h = setup(path.join(mod, "agents")), before = h.snapshot();
+  assert.equal(h.go("claude", "opencode", "kilo").code, 0);
+  const env = { ...process.env, CONNECT_HOME: h.home };
+  const now = (...args) => spawnSync(process.execPath, [path.join(HERE, "connect.mjs"), "claude", "opencode", "kilo", ...args], { env, encoding: "utf8" });
+  const update = now();
+  assert.equal(update.status, 0, update.stdout);
+  assert.equal(update.stdout.match(/ updated /g).length, 9);
+  for (const [app, dir] of Object.entries(DIRS)) for (const n of NAMES) assert.equal(h.get(`${dir}/${n}.md`), made(app, n));
+  assert.deepEqual(h.backups().sort(), old.sort());
+  assert.equal(now("--undo").status, 0);
+  assert.deepEqual(h.snapshot(), before);
+});

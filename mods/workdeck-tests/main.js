@@ -17,6 +17,10 @@ import { runsActions } from "./runs-actions.js";
 import { AddWindow } from "./add-window.js";
 import { secretsActions } from "./secrets-actions.js";
 import { secretsPage, stoppedCard } from "./secrets-view.js";
+import { startupActions } from "./startup-actions.js";
+import { askStartup } from "./startup-dialogs.js";
+import { readStartup } from "./startup-model.js";
+import { startupPage } from "./startup-view.js";
 
 const TOP = "workdeck-tests.top"; // { space: what the top bar draws for that space's Tests tab }
 
@@ -50,6 +54,9 @@ export default class Tests extends View {
     this.scriptText = null;
     this.scriptState = "none";
     this.secrets = null;
+    this.boot = null; // the startup steps of the chosen environment, with their state
+    this.stepDraft = null;
+    this.starting = null;
     this.stopped = null;
     this.visible = true;
     this.codeScroll = VirtualListScrollHandle.new();
@@ -79,8 +86,7 @@ export default class Tests extends View {
     this.closed = true;
     this.dialog?.onClose?.();
     this.watching?.cancel();
-    const dir = this.running?.dir;
-    if (dir) await api.stop(dir).then(() => api.forget(dir)).catch(() => {});
+    for (const dir of [this.running?.dir, this.starting?.dir]) if (dir) await api.stop(dir).then(() => api.forget(dir)).catch(() => {});
   }
 
   stored(key) { try { const v = localStorage.getItem(`${key}:${this.folder}`); return v === null ? null : JSON.parse(v, (_k, x) => (x === "\u0000none" ? undefined : x)); } catch { return null; } }
@@ -106,7 +112,8 @@ export default class Tests extends View {
           this.data = data;
           // With no case yet, the first one is written in Cases.
           if (!data.empty && !data.cases.length) this.view = "cases";
-          if (!data.empty && this.view !== "cases" && this.view !== "secrets") await this.loadRuns(cx);
+          if (!data.empty && this.view === "startup") this.loadStartup(cx);
+          else if (!data.empty && this.view !== "cases" && this.view !== "secrets") await this.loadRuns(cx);
           if (!data.empty) {
             this.reconcile();
             await this.readScript();
@@ -394,6 +401,7 @@ export default class Tests extends View {
     if (what === "run-failed") return this.rerun("failed", cx);
     if (what === "run-all") return this.rerun("all", cx);
     if (what === "new-secret") return this.newSecret(cx);
+    if (what === "stop-all") return this.stopSteps(null, cx);
     if (what === "views") return this.viewsMenu(cx);
     if (what !== "run-case" && what !== "run-feature") return;
     if (this.view !== "cases") return;
@@ -415,7 +423,7 @@ export default class Tests extends View {
   /** The views as a menu, for a narrow top bar. */
   viewsMenu(cx) {
     const n = this.unset().length;
-    this.menu = { at: { x: 6, y: 4 }, width: 180, items: [["overview", "Overview"], ["cases", "Cases"], ["runs", "Runs"], ["secrets", "Secrets"]]
+    this.menu = { at: { x: 6, y: 4 }, width: 180, items: [["overview", "Overview"], ["cases", "Cases"], ["runs", "Runs"], ["startup", "Startup"], ["secrets", "Secrets"]]
       .map(([key, label]) => ({ label, hint: key === "secrets" && n ? String(n) : "", checked: this.view === key, run: (cx) => this.setView(key, cx) })) };
     cx.notify();
   }
@@ -426,7 +434,7 @@ export default class Tests extends View {
     const items = this.data.environments.map((e) => ({
       label: e.name, checked: e.name === chosen, disabled: !e.allowed,
       sub: [`UI ${e.ui ?? "-"}`, `API ${e.api ?? "-"}`, ...Object.entries(e.apis).map(([n, a]) => `${n} ${a}`), ...(e.allowed ? [] : [e.why])].join("\n"),
-      run: (cx) => { this.env = e.name; this.store("env", e.name); cx.notify(); },
+      run: (cx) => { this.env = e.name; this.store("env", e.name); if (this.view === "startup") { this.stepDraft = null; this.loadStartup(cx); } cx.notify(); },
     }));
     this.menu = { env: true, at: null, items, width: 320 };
     cx.notify();
@@ -434,21 +442,28 @@ export default class Tests extends View {
 
   /** `checked`: the secrets the run needs have been looked at (checkRun), so it starts. */
   start(args, cx, checked = false) {
+    this.startedOnly = null;
     if (this.running) return;
     if (!checked) return this.checkRun(args, cx);
-    const now = this.running = { dir: api.runDir(), done: 0, total: 0, current: null, order: [], stopping: false };
+    const at = args.indexOf("--env");
+    const now = this.running = { dir: api.runDir(), done: 0, total: 0, current: null, order: [], stopping: false, env: at >= 0 ? args[at + 1] : "local", startup: null };
     // The Runs view follows the run.
     if (this.view === "runs") { this.runPage = "live"; this.runCase = null; this.runFilter = "all"; }
     this.live = {};
     this.runMessage = null;
     cx.notify();
     cx.spawn(async (cx) => {
-      let e = null;
+      let e = null, seen = null, second = 0;
       try {
         await api.start(this.data.folder, now.dir, args);
         for (;;) {
           const r = await api.look(now.dir);
+          // Nothing new was said: nothing is drawn again, but for the seconds of a step that is starting.
+          const tick = Math.floor(Date.now() / 1000);
+          if (r.events === seen && r.alive && !(tick !== second && now.startup?.some((s) => s.state === "starting"))) continue;
+          seen = r.events; second = tick;
           e = M.readEvents(r.events);
+          now.startup = readStartup(r.events).steps;
           const was = now.current;
           Object.assign(now, { done: e.done, total: e.total, current: e.current, order: e.order });
           // While the live page shows the case that was running, it goes on to the next one.
@@ -457,18 +472,35 @@ export default class Tests extends View {
           cx.notify();
           if (e.end || !r.alive) break;
         }
-        if (e.end?.code === 2) this.runMessage = { title: "Nothing was run", lines: this.data.problems.length ? ["Fix the problems in the test files first."] : String(e.end.message ?? "").split("\n").filter(Boolean) };
+        if (e.end?.code === 2 && e.end.permission) { /* asked below */ }
+        else if (e.end?.code === 2 && e.end.file) {
+          // A step did not start. Runs shows the run and Startup shows the step; elsewhere it is said here.
+          if (this.view !== "runs" && this.view !== "startup") this.runMessage = { title: "The run did not begin", lines: String(e.end.message ?? "").split("\n").filter((l) => /did not start|^ {4}/.test(l)).slice(0, 8) };
+        }
+        else if (e.end?.code === 2) this.runMessage = { title: "Nothing was run", lines: this.data.problems.length ? ["Fix the problems in the test files first."] : String(e.end.message ?? "").split("\n").filter(Boolean) };
         else if (!e.end && now.stopping) this.runMessage = { ok: true, title: `Run stopped after ${e.done} of ${e.total}.`, lines: ["The results of a stopped run are not kept."] };
         else if (!e.end) this.runMessage = { title: "The run ended early", lines: (await api.errorsOf(now.dir)).split("\n").slice(-6) };
       } catch (err) { this.runMessage = { title: "The run could not start", lines: [String(err?.message ?? err)] }; }
       await api.forget(now.dir).catch(() => {});
       for (const [id, s] of Object.entries(this.live)) if (s === "running") delete this.live[id];
       this.running = null;
+      if (now.startup) cx.spawn(async (cx) => { await this.loadStartup(cx); await this.showFailed(cx); });
+      if (e?.end?.permission) this.askAgain(args, e.end.permission, cx);
       if (e?.end?.file) { await this.load(cx); this.live = {}; if (this.view === "overview") await this.loadRuns(cx); }
       if (this.view === "runs" && this.runPage === "live") {
         if (e?.end?.file) { await this.loadRuns(cx); this.openRun(e.end.file.replace(/^.*\//, ""), cx); } else this.runPage = "list";
       }
       cx.notify();
+    });
+  }
+
+  /** A run said that startup commands wait for the person: they are shown, and with a yes the run starts again. */
+  askAgain(args, names, cx) {
+    cx.spawn(async (cx) => {
+      await this.loadStartup(cx);
+      const steps = (this.boot?.steps ?? []).filter((s) => names.includes(s.name)).map((s) => ({ name: s.name, kind: s.kind, command: s.command, in: s.in, env: s.env, file: s.file, was: s.changed ?? null }));
+      if (!steps.length) { this.runMessage = { title: "Nothing was run", lines: [`Startup needs your permission: ${names.join(", ")}. Allow them in Startup.`] }; return cx.notify(); }
+      askStartup(this, { environment: this.boot.environment, steps }, { allow: (cx) => this.start(args, cx, true), without: (cx) => this.start([...args, "--no-start"], cx, true) }, cx);
     });
   }
 
@@ -489,12 +521,13 @@ export default class Tests extends View {
       const bad = page === "run" && this.runData ? this.runData.cases.filter((c) => c.status !== "passed").length : 0;
       state = {
         key: this.space, ready: true, view: this.view, page,
-        all: page === "runs" || page === "overview" ? { off: (env?.allowed ? null : env?.why ?? "No environment") ?? M.whyNotCases(this.data.cases, this.data.tools), count: this.data.cases.length } : null,
+        all: page === "runs" || page === "overview" || page === "startup" ? { off: (env?.allowed ? null : env?.why ?? "No environment") ?? M.whyNotCases(this.data.cases, this.data.tools), count: this.data.cases.length } : null,
         again: page === "run" ? { off: this.rerunOff("again"), bad, badOff: bad ? this.rerunOff("failed") : null } : null,
         env: env && { name: env.name, ui: M.shortAddress(env.ui), api: M.shortAddress(env.api), ok: env.allowed, why: env.why },
         feature: d ? this.data.features.find((f) => f.file === this.meta.file)?.feature ?? this.meta.feature ?? null : null,
         caseReady: Boolean(d) && !this.meta.isNew, off: this.offRuns(),
         unset: this.unset().length,
+        startup: page === "startup" ? { on: this.stepsShown().filter((s) => s.state === "running" || s.state === "starting").length, stopping: Boolean(this.stoppingSteps), busy: Boolean(this.starting) } : null,
         run: this.running && { done: this.running.done, total: this.running.total, current: this.running.current, stopping: this.running.stopping },
       };
     }
@@ -514,6 +547,9 @@ export default class Tests extends View {
     const tab = space?.tabs.find((x) => x.active)?.id;
     const visible = space?.id === this.space && panes().some((p) => p.tab === tab && p.mod === "workdeck-tests");
     if (visible && !this.visible && this.data) cx.timer.after(0, (cx) => { this.load(cx); });
+    // Another environment was chosen while Startup is shown: its steps are read.
+    const env = this.view === "startup" && this.data && !this.data.empty ? this.environment()?.name : null;
+    if (env && this.boot?.environment !== env && !this.bootReading && this.bootAsked !== env) { this.bootAsked = env; cx.timer.after(0, (cx) => { this.loadStartup(cx); }); }
     this.visible = visible;
   }
 
@@ -564,7 +600,7 @@ export default class Tests extends View {
     this.editorWidth = size.width - listWidth;
     if (this.view !== "cases") {
       const inner = { width: size.width, height: size.height };
-      const page = this.view === "overview" ? overview(this, t, inner) : this.view === "secrets" ? secretsPage(this, t, inner) : this.runPage !== "list" ? runPage(this, t, inner) : runsList(this, t, inner);
+      const page = this.view === "overview" ? overview(this, t, inner) : this.view === "secrets" ? secretsPage(this, t, inner) : this.view === "startup" ? startupPage(this, t, inner) : this.runPage !== "list" ? runPage(this, t, inner) : runsList(this, t, inner);
       root.child(v_flex().size_full().min_h(0).child(this.banners(t)).child(page));
       if (this.stopped) root.child(stoppedCard(this, t));
       if (this.dialog) root.child(drawDialog(this, t, size));
@@ -633,4 +669,4 @@ export default class Tests extends View {
   }
 }
 
-Object.assign(Tests.prototype, runsActions, secretsActions);
+Object.assign(Tests.prototype, runsActions, secretsActions, startupActions);

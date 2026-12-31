@@ -107,7 +107,7 @@ test("wrong input is refused with the line number", () => {
   fails("a: !!str 1\n", 1, /tags/);
   fails("a: |\n  text\n", 1, /block text/);
   fails("a: >\n  text\n", 1, /block text/);
-  fails("a: { x: 1 }\n", 1, /flow maps/);
+  fails("- { x: 1 }\n", 1, /maps in \{ \}/);
   fails("a: [1, 2]\n", 1, /flow lists/);
   fails("a: 1\na: 2\n", 2, /duplicate key "a"/);
   fails("a: 1\nb: 2\na: 3\n", 3, /duplicate key "a"/);
@@ -132,4 +132,13 @@ test("the key __proto__ is refused with its line number, at any depth", () => {
   fails("a: 1\n__proto__: 2\n", 2, /__proto__/);
   fails("a:\n  __proto__: x\n", 2, /__proto__/);
   fails("items:\n  - __proto__: x\n", 2, /__proto__/);
+});
+
+test("a small map in { } on one line is read as the value of a key", () => {
+  assert.deepEqual(parse("env: { JWT_KEY: $JWT_KEY, PORT: 8080, NAME: \"a, b\" }  # note\nx: 1\n"), { env: { JWT_KEY: "$JWT_KEY", PORT: 8080, NAME: "a, b" }, x: 1 });
+  assert.deepEqual(parse("env: {}\n"), { env: {} });
+  assert.deepEqual(parse("env: { URL: http://localhost:8080/x }\n"), { env: { URL: "http://localhost:8080/x" } });
+  for (const [text, why] of [["a: { x: 1\n", /closed/], ["a: { x: { y: 1 } }\n", /another map/], ["a: { x: 1 } y\n", /after the closing/], ["a: { x: 1, x: 2 }\n", /duplicate/], ["a: { __proto__: 1 }\n", /__proto__/], ["a: { x 1 }\n", /colon/]]) {
+    assert.throws(() => parse(text), why, text);
+  }
 });

@@ -90,6 +90,60 @@ test("what each agent may do, by the last rule that matches", () => {
   assert.equal(claudeTools(frontmatter(read("claude/e2e-scope.md")).block).join(), "Read,Grep,Glob");
 });
 
+test("startup: the local commands run without a question, others ask, nothing can be added to them", () => {
+  const forms = [`sh "/h/a b/mods/${MODNAME}/tests.sh"`, `sh '/h/a b/mods/${MODNAME}/tests.sh'`, `sh /h/mods/${MODNAME}/tests.sh`];
+  const free = ["startup", "startup --json", "startup find", "startup find --json", "startup --env local", "startup --env local --json", "startup --json --env local",
+    "startup output Backend", 'startup output "Test data"', 'startup output "Test data" --env local',
+    "startup start", "startup start --env local", "startup start --for api", "startup start --for ui", "startup start --env local --for ui", "startup start --for api --env local",
+    "startup stop", "startup stop --env local", "run --no-start --json"];
+  const ask = ["startup --env staging", "startup start --env staging", "startup stop --env staging", "startup output Backend --env staging", "startup start --for api --env staging", "startup start --env staging --for ui"];
+  const tails = ["; rm -rf x", " && rm -rf x", " || rm x", " & rm x", " | sh", " > x", " 2>&1", " < x", " $(rm x)", " `rm x`", " ${X}", "\nrm x"];
+  for (const v1 of [false, true]) for (const agent of ["e2e", "e2e-writer"]) {
+    const may = (c) => effectFor(rules(agent, v1), [v1 ? "bash" : "shell"], c);
+    for (const f of forms) {
+      for (const c of free) assert.equal(may(`${f} ${c}`), "allow", c);
+      for (const c of ask) assert.equal(may(`${f} ${c}`), "ask", c);
+      for (const c of [...free.filter((x) => x.startsWith("startup")), ...ask]) for (const t of tails) assert.equal(may(`${f} ${c}${t}`), "deny", c + t);
+      for (const c of ["startup allow", "startup start Backend", "startup stop --all", "startup find --allow", "startup --env=staging", "startup output"]) assert.equal(may(`${f} ${c}`), "deny", c);
+    }
+    for (const c of ["npm run dev", "docker compose up db", "kill 1", "pkill node", "lsof -ti :8080 | xargs kill"]) assert.equal(may(c), "deny", c);
+  }
+});
+
+test("startup: the agents that run commands know the rules, and the read-only one stays so", () => {
+  for (const tool of TOOLS) {
+    for (const name of ["e2e", "e2e-writer"]) {
+      const text = read(`${tool}/${name}.md`);
+      for (const part of ["startup find", "startup start", "startup output", "Startup needs your permission", "Herdr: Tests, Startup", "Only Tests starts the app"]) assert.ok(text.includes(part), `${tool}/${name}: ${part}`);
+    }
+    assert.match(read(`${tool}/e2e-scope.md`), /services it needs running/);
+  }
+});
+
+// Needs the Tests mod to have the `startup` commands. Nothing is allowed here, so nothing can start, and the commands are `true` anyway.
+const STARTUP = /["'`]startup["'`]/.test(fs.readFileSync(path.join(MOD, "tests.mjs"), "utf8"));
+test("startup: Tests takes the commands and the config example of the texts", { skip: !STARTUP && "this Tests mod has no startup commands yet" }, () => {
+  const project = tmp("agents startup "), data = tmp("agents-startup-data-");
+  const env = { ...process.env, HERDR_APP_HOME: data, TESTS_DATA: data, TESTS_KEYCHAIN: "/usr/bin/false", JWT_KEY: "made-up-key" };
+  const run = (...args) => spawnSync("sh", [path.join(MOD, "tests.sh"), ...args], { cwd: project, env, encoding: "utf8", timeout: 50_000 });
+  assert.equal(run("init").status, 0);
+  fs.mkdirSync(path.join(project, "backend"));
+  const example = /```yaml\n([\s\S]*?)```/.exec(read("roles/files.md"))[1].replace(/(service|task): [^#\n]+/g, "$1: true ");
+  fs.writeFileSync(path.join(project, "tests/config.yaml"), `environments:\n  local:\n    api: http://localhost:8080\n${example}`);
+  const check = run("check");
+  assert.equal(check.status, 0, check.stdout);
+  for (const args of [["startup"], ["startup", "--json"], ["startup", "--env", "local"]]) {
+    const r = run(...args);
+    assert.equal(r.status, 0, r.stdout);
+    assert.ok(r.stdout.includes("Test data"), r.stdout);
+  }
+  assert.equal(run("startup", "find", "--json").status, 0);
+  const start = run("startup", "start", "--for", "api");
+  assert.match(start.stdout, /Startup needs your permission/);
+  assert.equal(run("startup", "output", "Test data").status, 0);
+  assert.equal(run("startup", "stop").status, 0);
+});
+
 test("Claude Code's write limit lets through only the tests of a project", () => {
   const root = tmp("hook "), p = path.join(root, "my shop");
   fs.mkdirSync(path.join(p, "tests/api"), { recursive: true });

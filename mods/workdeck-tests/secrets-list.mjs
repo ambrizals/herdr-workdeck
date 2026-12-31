@@ -1,5 +1,7 @@
 // What the screen and the agents are told about a project's secrets, and what a run would need. Keychain entries are
 // only looked up here, never read, so nothing is asked of the person and no value is in any answer.
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { loadProject } from "./config.mjs";
 import { lookUp, programOf } from "./keychain.mjs";
 import { choose, order } from "./order.mjs";
@@ -7,6 +9,9 @@ import { safety } from "./run.mjs";
 import { accountOf, oldServiceOf, serviceOf } from "./secrets.mjs";
 import { asksFor, readStore } from "./secrets-store.mjs";
 import { needsByCase, usedNames } from "./secrets-uses.mjs";
+import { kindsOf, neededSteps, permission, secretsOf, startupDirOf } from "./startup.mjs";
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 const inEnv = (env, name) => env[name] !== undefined && env[name] !== "";
 /** The environments a value can be for: the ones that may be run. */
@@ -59,13 +64,17 @@ export async function agentList(options) {
 }
 
 /** Before a run: which of the chosen cases' names have no value in this environment, and whether to ask first. */
-export async function planRun({ root, storeDir, environment, ids = [], feature, env = process.env, program = programOf(env) }) {
+export async function planRun({ root, storeDir, environment, ids = [], feature, noStart = false, env = process.env, program = programOf(env) }) {
   const project = loadProject(root);
   if (project.problems.length || !project.config.environments[environment]) return { ok: false };
   const pick = choose(project.cases, { ids, feature });
   if (pick.error || !pick.ids.length) return { ok: false };
   const plan = order(project.cases, pick.ids), needs = needsByCase(project);
-  const names = [...new Set(plan.flatMap((id) => [...(needs.get(id)?.names ?? [])]))];
+  // The startup steps this run would start need their secrets too; without them no case can run.
+  const steps = noStart ? [] : project.config.environments[environment].start ?? [];
+  const kinds = kindsOf(project.cases, project.config.sign_ins, plan);
+  const forStart = secretsOf(neededSteps(steps, kinds));
+  const names = [...new Set([...plan.flatMap((id) => [...(needs.get(id)?.names ?? [])]), ...forStart])];
   const service = serviceOf(root), missing = [];
   for (const name of names) {
     if (inEnv(env, name)) continue;
@@ -73,7 +82,10 @@ export async function planRun({ root, storeDir, environment, ids = [], feature, 
     if (await lookUp(program, service, name)) continue;
     missing.push(name);
   }
-  const waiting = plan.filter((id) => missing.some((n) => needs.get(id)?.names.has(n)));
+  const waiting = missing.some((n) => forStart.includes(n)) ? plan : plan.filter((id) => missing.some((n) => needs.get(id)?.names.has(n)));
   const what = feature ? project.cases.find((c) => plan.includes(c.id) && c.file.endsWith(`/${feature}.yaml`))?.feature ?? feature : ids.length === 1 ? ids[0] : null;
-  return { ok: true, environment, names, missing, total: plan.length, waiting, ask: names.length > 0 && asksFor(readStore(storeDir, root).ask, environment), what };
+  // The steps of this run that the person has not allowed yet, as they are written: the window asks about them.
+  const perm = permission(startupDirOf(HERE, env), root, environment, steps);
+  const start = neededSteps(steps, kinds).filter((s) => !perm.get(s.name).allowed).map((s) => ({ name: s.name, kind: s.kind, command: s.command, in: s.in, env: s.env, file: s.file, was: perm.get(s.name).was }));
+  return { ok: true, environment, names, missing, total: plan.length, waiting, ...(start.length ? { start } : {}), ask: names.length > 0 && asksFor(readStore(storeDir, root).ask, environment), what };
 }

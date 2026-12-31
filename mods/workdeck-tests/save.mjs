@@ -50,7 +50,7 @@ export function splitLines(text) {
 const G = (strs) => strs.map((body) => ({ body, eol: null }));
 
 /** The text of lines, with the file's line end on every line, and the original's last-line rule. */
-function joinLines(lines, original) {
+export function joinLines(lines, original) {
   const eol = original.includes("\r\n") ? "\r\n" : "\n";
   const fixed = lines.map((l) => ({ body: l.body, eol: l.eol || eol }));
   if (fixed.length) fixed[fixed.length - 1].eol = original.endsWith("\n") ? eol : "";
@@ -71,7 +71,7 @@ function scan(lines, starts) {
   for (const e of entries) { e.pre = lines.slice(prev, e.start); e.lines = lines.slice(e.start, e.end); prev = e.end; }
   return { entries, tail: lines.slice(prev) };
 }
-const keyAt = (body, indent) => {
+export const keyAt = (body, indent) => {
   if (indentOf(body) !== indent) return null;
   const m = KEY.exec(body.slice(indent));
   return m ? m[1] : null;
@@ -83,7 +83,7 @@ function lostIn(lines, msgs) {
 }
 
 /** The lines of a map's entries at one indent, changed to the new map. Lines of unchanged values are kept as they are. */
-function patchMap(lines, indent, oldMap, newMap, msgs) {
+export function patchMap(lines, indent, oldMap, newMap, msgs) {
   const keys = [];
   lines.forEach((l, i) => { if (keyAt(l.body, indent) !== null) keys.push(i); });
   const { entries, tail } = scan(lines, keys);
@@ -112,7 +112,7 @@ function patchEntry(e, indent, key, ov, nv, msgs) {
   return genKey(key, nv, indent);
 }
 
-function childIndent(child, dflt) {
+export function childIndent(child, dflt) {
   const first = child.find((l) => !isBlank(l.body) && !isComment(l.body));
   return first ? indentOf(first.body) : dflt;
 }

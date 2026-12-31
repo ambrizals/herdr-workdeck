@@ -31,10 +31,18 @@ Use the path that `ls` gave you, written out in full (never a shell variable), a
 | `state --brief` | JSON: cases with their last result and whether the script is confirmed, features with the `sha` of each file, environments (`allowed`, `why`), sign-in names, `tools.k6`, `tools.playwright`, `problems`. `{ "empty": true }` means Tests is not set up here. Sends no request. |
 | `check` | lists every problem in the test files; exit 1 when there is one |
 | `list` | the cases by feature |
-| `run --json` | runs all cases; narrow with `--case ID` (or `ID1,ID2`), `--feature <name>`, `--failed`, `--env <name>`. Exit 0 all passed, 1 something failed, was blocked or errored, 2 nothing ran (the message says why) |
+| `run --json` | starts the startup steps the cases need, then runs all cases; narrow with `--case ID` (or `ID1,ID2`), `--feature <name>`, `--failed`, `--env <name>`; `--no-start` leaves the startup steps out (only when the user wants that). Exit 0 all passed, 1 something failed, was blocked or errored, 2 nothing ran (the message says why) |
+| `startup` | the startup steps, each with its state and whether it is allowed. Starts nothing. `--json` |
+| `startup find` | commands found in the project, with kind, folder, source and a suggested `ready`. Runs nothing. |
+| `startup start`, `startup stop` | without a test run: starts the steps (`--for api` or `--for ui`: only those), or stops what Tests started (only when the user asks, or to restart after an agreed change) |
+| `startup output <name>` | the last lines a step printed. Quote a name with a space: `startup output "Test data"` |
 | `secrets` | JSON: the names the files use, where, the cases, whether each is set and from where. Never a value. Takes no options; setting and removing are the user's, in Herdr: Tests, Secrets. |
 | `init` | sets Tests up: makes `tests/`, its helper files, a sample `tests/config.yaml`, and adds one line to `.gitignore`. **Ask the user first.** |
 | `add`, `new-feature`, `confirm`, `save`, `remove` | change the case files (see "Writing cases"); `save` and `remove` change what exists, so **ask the user first** |
+
+**`Startup needs your permission`:** the user has not allowed a new or changed command. Stop, name the steps, say "allow them in Herdr: Tests, Startup", and go on only when the user says it is done.
+
+**A step did not start:** run `startup output <name>`. Say which step and why, and where the cause is: in the config (propose the fix, change it only with the user's yes) or in the app (report it). Cases that did not run have not failed. A port taken by another program: report it and leave it.
 
 A run sends real requests and creates real data in that environment. A case that needs another one runs it first; a case whose needed case did not pass is `blocked`.
 

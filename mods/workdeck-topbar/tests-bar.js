@@ -7,7 +7,7 @@ import * as herdrAll from "herdr";
 import { cancelModDrag, recentlyDragged } from "./drag.js";
 
 const OWN = "mods/workdeck-tests/icons/";
-const VIEWS = [["overview", "Overview"], ["cases", "Cases"], ["runs", "Runs"], ["secrets", "Secrets"]];
+const VIEWS = [["overview", "Overview"], ["cases", "Cases"], ["runs", "Runs"], ["startup", "Startup"], ["secrets", "Secrets"]];
 
 /** Opens the Tests tab of the shown space, or shows the one it has. */
 export function openTests() {
@@ -30,7 +30,7 @@ export function testsBar(bar, t, d) {
       .bg(off ? ink + "0a" : primary ? t.accent : ink + "14").text_color(off ? t.dim : primary ? t.accent_foreground : t.foreground).child(label);
     return off ? e : press(e, what).hover((s) => s.opacity(0.85));
   };
-  const narrow = room < 600;
+  const narrow = room < 680;
   const badge = (n) => div().flex_none().min_w(16).h(16).px(4).flex().items_center().justify_center().rounded(8).bg(t.ansi3).text_size(10).font_semibold().text_color(t.background).child(String(n));
   const env = d.env;
   const address = (kind, color, value) => h_flex().flex_none().gap(4).items_center().child(div().text_size(10).font_semibold().text_color(color).child(kind)).child(div().text_color(t.muted).child(value));
@@ -40,11 +40,11 @@ export function testsBar(bar, t, d) {
     .child(svg(`${OWN}tests.svg`).size(14).flex_none().text_color(t.foreground))
     .child(div().min_w(30).truncate().text_size(12.8).font_medium().text_color(t.foreground).child("Tests"))
     .child(narrow
-      // No room for four names: the one shown, and a menu with the others.
+      // No room for five names: the one shown, and a menu with the others.
       ? press(h_flex().id("tests-views").flex_none().h(27).px(9).gap(6).items_center().rounded(14).border_1().border_color(t.border).bg(ink + "0a").text_size(11.5).text_color(t.foreground)
         .child(VIEWS.find(([key]) => key === d.view)?.[1] ?? "Overview"), "views").when(d.unset > 0, (x) => x.child(badge(d.unset))).child(svg(`${OWN}down.svg`).size(11).flex_none().text_color(t.dim))
       : h_flex().flex_none().h(27).p(2).gap(1).items_center().rounded(8).bg(ink + "0a")
-        .children(VIEWS.map(([key, label]) => press(h_flex().id(`tests-view-${key}`).h_full().px(room > 620 ? 10 : 6).gap(6).items_center().rounded(6).text_size(11.5)
+        .children(VIEWS.map(([key, label]) => press(h_flex().id(`tests-view-${key}`).h_full().px(room > 720 ? 10 : 6).gap(6).items_center().rounded(6).text_size(11.5)
           .text_color(d.view === key ? t.foreground : t.muted).when(d.view === key, (x) => x.bg(ink + "1e")).child(label)
           .when(key === "secrets" && d.unset > 0, (x) => x.child(badge(d.unset))), `view-${key}`).hover((s) => s.text_color(t.foreground)))))
     .child(div().flex_1())
@@ -60,7 +60,8 @@ export function testsBar(bar, t, d) {
         .child(div().text_color(t.foreground).child(runs.stopping ? "Stopping…" : runs.total ? `${runs.done} of ${runs.total}` : "Starting…"))
         .when(room > 760 && Boolean(runs.current) && !runs.stopping, (x) => x.child(div().max_w(160).truncate().text_color(t.dim).child(runs.current))))
       .child(button("tests-stop", "Stop", "stop", "Stop the run: k6, Playwright and the browser", false, runs.stopping)))
-    .when(!runs && (d.page === "runs" || d.page === "overview") && Boolean(d.all), (el) => el.child(button("tests-run-all", "Run all", "run-all", d.all.off ?? `Run all ${d.all.count} cases`, true, Boolean(d.all.off))))
+    .when(d.page === "startup" && Boolean(d.startup?.on) && room > 520, (el) => el.child(button("tests-stop-all", "Stop all", "stop-all", "Stop what Tests started on this environment", false, d.startup.stopping)))
+    .when(!runs && (d.page === "runs" || d.page === "overview" || d.page === "startup") && Boolean(d.all), (el) => el.child(button("tests-run-all", "Run all", "run-all", d.all.off ?? `Run all ${d.all.count} cases`, true, Boolean(d.all.off))))
     .when(d.page === "run" || d.page === "live", (el) => el.child(button("tests-all-runs", room > 620 ? "‹ All runs" : "‹", "all-runs", "Back to the list of runs", false, false)))
     .when(!runs && d.page === "run" && Boolean(d.again), (el) => el
       .when(d.again.bad > 0 && room > 500, (x) => x.child(button("tests-run-failed", `Run not passed ${d.again.bad}`, "run-failed", d.again.badOff ?? "Run the cases that did not pass", false, Boolean(d.again.badOff))))

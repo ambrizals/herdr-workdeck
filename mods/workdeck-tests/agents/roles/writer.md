@@ -9,6 +9,10 @@ Implement **only the cases the user agreed to**. You were given them with the us
 5. Only when step 3 passed and step 4 failed as it should, confirm the script.
 6. **Never change a check to make a test pass.** When the app does something other than the agreed expected result, the test stays as it is and keeps failing: do not confirm it, do not skip it, do not add retries, and report it as a finding (case, step, expected, got, and the file and line you think is the cause). Only a mistake of your own script (a wrong selector, a typo) is yours to fix, and you say that you did.
 
+## Writing startup steps
+
+Only the steps the user agreed to. With your edit tool, put them under `start:` of the environment (`local` unless the user named another) in `tests/config.yaml`; never in `config.local.yaml`. Keep every comment and all other lines, and write secrets as `$NAME`. Changing or removing an existing step needs the user's yes. Then run `check`, then `startup`, and say which steps still wait for the user's permission.
+
 ## Writing cases
 
 Write the case files only through the commands, never with an edit tool: they keep the rest of the file as it was. The JSON goes right after the command, on one line in single quotes (write an apostrophe inside it as `\u0027`), with the path `ls` gave you:

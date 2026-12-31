@@ -1,4 +1,4 @@
-// The command: node tests.mjs init|check|list|run|secrets, inside a project that has tests/config.yaml. Exit 0 all passed, 1 something failed, 2 nothing could run.
+// The command: node tests.mjs init|check|list|run|secrets|startup, inside a project that has tests/config.yaml. Exit 0 all passed, 1 something failed, 2 nothing could run.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -6,17 +6,20 @@ import { CASES, CONFIG, LIB, loadProject } from "./config.mjs";
 import { run } from "./run.mjs";
 import { projectState } from "./state.mjs";
 import { saveCase, addCase, removeCase, newFeature } from "./save.mjs";
+import { saveStartup } from "./startup-save.mjs";
 import { fingerprint, confirm as confirmCase } from "./fingerprint.mjs";
 import { defaultDataDir } from "./results.mjs";
 import { KEEP, listRuns, oldRuns, removeRuns, runDetail } from "./runs.mjs";
 import { inspect } from "./playwright.mjs";
 import { agentList } from "./secrets-list.mjs";
 import { storeDirOf } from "./secrets-store.mjs";
+import { startupCommand, stateStartup } from "./startup-cli.mjs";
+import { noteApp, startupDirOf } from "./startup.mjs";
 
 /** The commands that print one JSON object, and read their input as JSON: the argument after the command, else standard input (save and the rest). */
-const JSON_COMMANDS = ["secrets", "playwright", "state", "save", "add", "remove", "new-feature", "confirm", "runs", "run-detail", "remove-runs"];
+const JSON_COMMANDS = ["secrets", "playwright", "state", "save", "add", "remove", "new-feature", "confirm", "runs", "run-detail", "remove-runs", "startup-save"];
 
-const TAKES_JSON = ["save", "add", "remove", "new-feature", "confirm"];
+const TAKES_JSON = ["save", "add", "remove", "new-feature", "confirm", "startup-save"];
 /** The input as JSON: the argument, else standard input; a bad input is returned as { __error }. */
 function readInput(given) {
   try { return JSON.parse(given ?? fs.readFileSync(0, "utf8")); } catch (e) { return { __error: e.message }; }
@@ -25,7 +28,12 @@ function readInput(given) {
 async function jsonCommand(root, o) {
   const out = (obj, code = obj.ok === false ? 1 : 0) => ({ code, lines: [JSON.stringify(obj)] });
   const dataDir = o.data ?? defaultDataDir(HERE, root);
-  if (o.command === "state") return out(projectState(root, { dataDir, brief: o.brief, cache: NPM_CACHE }), 0);
+  if (o.command === "state") {
+    const state = projectState(root, { dataDir, brief: o.brief, cache: NPM_CACHE });
+    // Only a project with startup steps hears of them: without `start:` the answer is what it always was.
+    const startup = state.empty ? null : await stateStartup(root, HERE, o.env);
+    return out(startup ? { ...state, startup } : state, 0);
+  }
   if (o.command === "playwright") return out(playwrightOf(root), 0);
   if (o.command === "runs") return out({ ok: true, runs: listRuns(dataDir), results: dataDir });
   if (o.command === "run-detail") {
@@ -41,6 +49,7 @@ async function jsonCommand(root, o) {
   if (o.command === "secrets") return out(await agentList({ root, storeDir: storeDirOf(HERE) }), 0);
   const input = o.command === "confirm" && /^[\w.-]+$/.test(o.input ?? "") ? { id: o.input } : readInput(o.input);
   if (input.__error) return out({ ok: false, reason: "invalid", messages: [`the input is not JSON: ${input.__error}`] }, 2);
+  if (o.command === "startup-save") return out(saveStartup({ root, ...input }));
   if (o.command === "save") return out(saveCase({ root, file: input.file, id: input.id, next: input.next, seen: input.seen }));
   if (o.command === "add") return out(addCase({ root, file: input.file, next: input.next, seen: input.seen, after: input.after ?? null }));
   if (o.command === "remove") return out(removeCase({ root, file: input.file, id: input.id, seen: input.seen }));
@@ -73,10 +82,15 @@ environments:
 
 /** Reads the options: --env, --feature, --case (repeatable or comma-separated), --failed, --same-values, --json, --project, --data. */
 export function parseArgs(argv) {
-  const o = { command: null, ids: [], json: false, events: false, brief: false, failed: false, skipMissing: false, env: undefined, feature: undefined, sameValues: undefined, project: undefined, data: undefined };
+  const o = { command: null, ids: [], json: false, events: false, brief: false, failed: false, skipMissing: false, noStart: false, sub: null, name: undefined, for: undefined, step: undefined, wait: undefined, lines: undefined, env: undefined, feature: undefined, sameValues: undefined, project: undefined, data: undefined };
   const args = [...argv];
   o.command = args.shift() ?? null;
   if (o.command === "run-detail" && args.length && !args[0].startsWith("--")) o.file = args.shift();
+  if (o.command === "startup" && args.length && !args[0].startsWith("--")) {
+    o.sub = args.shift();
+    if (!["find", "start", "stop", "output"].includes(o.sub)) throw new Error(`unknown startup command ${o.sub}`);
+    if (o.sub === "output") { if (!args.length || args[0].startsWith("--")) throw new Error("startup output needs the name of a step"); o.name = args.shift(); }
+  }
   if (TAKES_JSON.includes(o.command) && args.length && !args[0].startsWith("--")) o.input = args.shift();
   const need = (flag) => { const v = args.shift(); if (v === undefined || v.startsWith("--")) throw new Error(`${flag} needs a value`); return v; };
   while (args.length) {
@@ -86,6 +100,10 @@ export function parseArgs(argv) {
     else if (a === "--brief") o.brief = true;
     else if (a === "--failed") o.failed = true;
     else if (a === "--skip-missing") o.skipMissing = true;
+    else if (a === "--no-start") o.noStart = true;
+    else if (a === "--for") { o.for = need(a); if (!["api", "ui"].includes(o.for)) throw new Error("--for needs api or ui"); }
+    else if (a === "--step") o.step = need(a);
+    else if (a === "--wait" || a === "--lines") { const n = Number(need(a)); if (!Number.isInteger(n) || n < 1) throw new Error(`${a} needs a whole number`); o[a.slice(2)] = n; }
     else if (a === "--env") o.env = need(a);
     else if (a === "--feature") o.feature = need(a);
     else if (a === "--same-values") o.sameValues = need(a);
@@ -161,31 +179,36 @@ function list(root, o) {
 async function runCommand(root, o) {
   // With --events, one JSON line per event as it happens (nothing else is printed by the run's own lines).
   const onEvent = o.events ? (e) => process.stdout.write(`${JSON.stringify(e)}\n`) : undefined;
-  const r = await run({ root, here: HERE, env: o.env, ids: o.ids, feature: o.feature, failed: o.failed, skipMissing: o.skipMissing, sameValues: o.sameValues, dataDir: o.data, onEvent, owner: Number(process.env.TESTS_OWNER_PID) || null });
+  const r = await run({ root, here: HERE, env: o.env, ids: o.ids, feature: o.feature, failed: o.failed, skipMissing: o.skipMissing, noStart: o.noStart, sameValues: o.sameValues, dataDir: o.data, onEvent, owner: Number(process.env.TESTS_OWNER_PID) || null });
   if (o.events) {
     // When nothing could run, the reason goes with the end event: the other lines are not printed.
-    onEvent({ event: "end", code: r.code, file: r.file, ...(r.code === 2 ? { message: r.lines.join("\n") } : {}) });
+    onEvent({ event: "end", code: r.code, file: r.file, ...(r.code === 2 ? { message: r.lines.join("\n") } : {}), ...(r.permission ? { permission: r.permission } : {}) });
     return { code: r.code, lines: [] };
   }
   if (o.json) return { code: r.code, lines: [JSON.stringify(r.result ?? { error: r.lines.join("\n") }, null, 2)] };
   return { code: r.code, lines: r.lines };
 }
 
+const USAGE = "Usage: node tests.mjs init|check|list|run|secrets|startup [--env local] [--feature orders] [--case ORD-004] [--failed] [--skip-missing] [--no-start] [--same-values <run>] [--json]";
+
 /** Runs one command; returns { code, lines } (the caller prints them). */
 export async function main(argv, cwd = process.cwd()) {
   let o;
-  try { o = parseArgs(argv); } catch (e) { return { code: 2, lines: [e.message, "Usage: node tests.mjs init|check|list|run|secrets [--env local] [--feature orders] [--case ORD-004] [--failed] [--skip-missing] [--same-values <run>] [--json]"] }; }
+  try { o = parseArgs(argv); } catch (e) { return { code: 2, lines: [e.message, USAGE] }; }
   const root = findProject(cwd, o.project);
+  // The Tests tab says which process the app is: services that are kept stop when it is gone.
+  if (Number(process.env.TESTS_OWNER_PID)) noteApp(startupDirOf(HERE), Number(process.env.TESTS_OWNER_PID));
   try {
     if (o.command === "init") return init(root);
     if (o.command === "check") return check(root, o);
     if (o.command === "list") return list(root, o);
     if (o.command === "run") return await runCommand(root, o);
+    if (o.command === "startup") return await startupCommand(root, o, HERE);
     if (JSON_COMMANDS.includes(o.command)) return await jsonCommand(root, o);
   } catch (e) {
     return { code: 2, lines: [e.message] };
   }
-  return { code: 2, lines: ["Usage: node tests.mjs init|check|list|run|secrets [--env local] [--feature orders] [--case ORD-004] [--failed] [--skip-missing] [--same-values <run>] [--json]"] };
+  return { code: 2, lines: [USAGE] };
 }
 
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url))) {

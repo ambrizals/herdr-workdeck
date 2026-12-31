@@ -6,8 +6,9 @@ Runs a project's tests from `tests/`: API cases with k6, UI cases with Playwrigh
 node tests.mjs init                          # copies tests/lib/case.js, makes a sample config, ignores config.local.yaml
 node tests.mjs check                         # reads and checks every file; lists all problems
 node tests.mjs list [--json]                 # the cases, by feature
-node tests.mjs run [--env local] [--feature orders] [--case ORD-004] [--failed] [--same-values <run>] [--skip-missing] [--json]
+node tests.mjs run [--env local] [--feature orders] [--case ORD-004] [--failed] [--same-values <run>] [--skip-missing] [--no-start] [--json]
 node tests.mjs secrets                       # JSON: the names, where they are used, set or not; never a value
+node tests.mjs startup [find|start|stop|output <name>] [--env local] [--for api|ui] [--json]   # see "Startup"
 ```
 
 Exit codes: 0 all passed, 1 something failed, was blocked or errored, 2 nothing could run (bad files, unknown or refused environment, no k6, nothing selected). `check` exits 1 when it finds problems. A signal stops the run at once, after stopping its running child: SIGINT exits 130, SIGTERM 143, SIGHUP 129; the private folder is deleted.
@@ -21,6 +22,7 @@ The views, remembered per space:
 - Overview (first): cases, passed, failed (blocked and error named), needs update; each feature with its bar and a run button; what needs attention; the last 12 runs.
 - Cases: the list, the editor of one case and its script, with the case's part marked.
 - Runs: earlier runs and one run (cases, steps, checks, values, what a failed UI case saw), following a run live; run again, run what did not pass, run with the same values, add made-up values to the list, remove old runs.
+- Startup (after Runs): what runs before the tests on the chosen environment, and the form of one step. See "Startup".
 
 A project with no case yet starts in Cases.
 
@@ -28,7 +30,7 @@ For driving the tab from a script: `workdeck-tests.do:<space>:press:<id>` presse
 
 ## Secrets
 
-Files, results and agents have only the name, `$NAME`. A person sets the value in the Secrets view (the fourth one): Set, Replace, Remove and "New secret".
+Files, results and agents have only the name, `$NAME`. A person sets the value in the Secrets view (the last one): Set, Replace, Remove and "New secret".
 
 - Kept in the Mac's Keychain: service `workdeck-tests:<folder name>:<8 letters from a hash of the folder's real path>`, account `NAME` (all environments) or `NAME@environment`. A run takes the environment variable `NAME` first, then the one for its environment, then the one for all. A run started in a terminal can have other environment variables than the app.
 - Two folders with one name do not share values, and a moved or copied folder starts with none. An entry under the old service (`workdeck-tests:<folder name>`) is not used until "Use it here" is pressed.
@@ -37,6 +39,67 @@ Files, results and agents have only the name, `$NAME`. A person sets the value i
 - "Ask me before each run that uses it" is off for `local` and suggested for other environments. When it is on, the tab asks first, and a run from a terminal stops before anything is sent.
 - The Overview shows a plain password, token or key found in `config.yaml` or a case, with "Move to Secrets". A value that was committed must be changed too.
 - These are guard rails: a program running under your account, a test script among them, can read what you can.
+
+## Startup
+
+Optional. A project without `start:` works exactly as before: no line, count, banner or field anywhere says anything about startup. With steps, a run first starts what the tests need, waits until each is ready, and afterwards keeps or stops it.
+
+```yaml
+environments:
+  local:
+    ui: http://localhost:3000
+    api: http://localhost:8080
+    after_run: keep            # keep (default) or stop
+    start:                     # in order; each waits until the one above is ready
+      - name: Database         # letters, digits, spaces and . _ - ; at most 40; unique in the environment
+        service: docker compose up db     # keeps running. Exactly one of service or task
+        ready: port 5432       # services only: "port N", an http(s) address, or "text <words in its output>"
+      - name: Test data
+        task: npm run db:seed  # runs and ends; ready when it ends with code 0
+        in: backend            # a folder inside the project (not through a link that leaves it)
+      - name: Backend
+        service: npm run dev
+        in: backend
+        env: { JWT_KEY: $JWT_KEY }        # $NAME is a secret
+        ready: http://localhost:8080/health
+        wait: 60               # seconds, default 60
+      - name: Frontend
+        service: npm run dev
+        in: frontend
+        ready: http://localhost:3000
+        for: ui                # api or ui: only for those cases
+```
+
+`tests/config.local.yaml` may change `after_run` and the settings of a step (matched by name) or add steps. `check` reports every mistake with its file and step.
+
+The rules:
+
+- Order of a run: secrets and safety checks, permission, a look at what already answers, the rest one by one, sign-ins, cases, then `after_run`. An environment with `run: never` starts nothing, and nothing is sent to it.
+- A service whose ready check already answers is used as it is ("was running") and never stopped or restarted. A task runs in every run. Only the steps the chosen cases need run (`for`).
+- Permission: a command runs only after a person allowed it in the Tests tab. It is remembered in `data/my-tests-startup/` for exactly this folder, environment, name, kind, command, folder and env. Any change asks again, also one through `config.local.yaml`. No command of `tests.mjs` can allow: the tab sends what it showed to `startup-allow.mjs` over a local address with a one-time word. The runner checks again and starts exactly what was allowed. The question shows a command as it is; line breaks and invisible characters are written as codes.
+- Ready checks. An address: one GET without a body, redirects not followed, 1.5 s at most; any answer below 500 counts as ready. A port: a connection to 127.0.0.1 or ::1, nothing is sent. A text: the words in the step's output (such a service is never "was running").
+- A port that is open but does not pass the address check before the start: the step fails and names the program (from `lsof`). Tests leaves it alone.
+- If a step fails: later steps do not start, no case runs, none counts as failed, earlier results stay, and the exit code is 2. The run is saved with `cases: []`, `startup` and `not_begun`. What this run had started is stopped, unless `after_run: keep` is written in the file. A step that is not ready in time is stopped too.
+- A keeper (`startup-keeper.mjs`, one per project and environment) holds the services, so they outlive the run. Each command is `/bin/sh -c` in its own process group. Tests stops only what it started: the whole group, after checking the process number and its start time. Never by name or port.
+- Kept services stop with Stop, or when Herdr closes (the keeper watches the app). A start from a terminal belongs to Herdr while Herdr is open, else to the shell that ran it. A keeper that was killed leaves `state.json`: the next `startup stop` or start stops what it left, each process checked. A run that is killed while a step starts: the keeper stops that step.
+- Output goes line by line into `logs/<name>.log` with secret values as dots, also in other forms such as base64. A file is cut at 1 MB (the older half goes); the output of the start before is kept as `.1`. A secret reaches the command as an environment variable, never as an argument.
+- A signal to `run` or `startup start` stops the step that is starting, then exits with 130, 143 or 129 as before. With `after_run: stop`, what the run started is stopped too.
+
+The commands. None of them can allow a command.
+
+- `startup [--env local] [--json]`: the steps with their state and `allowed`, and whether the environment's addresses answer (`Address  ui  http://localhost:3000  answers`). Starts nothing. Exit 0, also with no steps.
+- `startup find [--json]`: commands found in `package.json` scripts and compose files, in the project's folder and one or two folders deep, each with a suggested `ready`. Only reads.
+- `startup start [--env local] [--for api|ui] [--step <name>] [--wait <seconds>]`: starts without tests. Exit 2 when permission is needed or a step fails.
+- `startup stop [--env local] [--step <name>]`: stops what Tests started. Exit 0, also when nothing ran.
+- `startup output <name> [--env local] [--lines 40]`: the last lines of a step. Exit 0 for a step that never ran; 2 for an unknown name.
+- `run` starts the steps by itself; `run --no-start` leaves them out and tests what is there. The tab offers the same as "Run without startup".
+- `state` and a saved run have `startup: { steps: [{ name, kind, state, seconds, message }] }` only when there are steps. States: `was_running`, `running`, `finished`, `starting`, `waiting`, `not_needed`, `not_allowed`, `failed`, `off`. `state` sends no request; `state --brief` adds one `line` (how many steps, how many need permission).
+
+The view: the steps top to bottom with their state, "Try it" (start without tests), "+ Add" (by hand, or from what `startup find` found), and "After a run". The form of a step saves into `tests/config.yaml` and keeps comments (`startup-save.mjs`); a step of `config.local.yaml` is shown but changed in that file. With no step the view says it is optional. Runs shows "Getting ready" at the head of a run, and a run that did not begin.
+
+Limits: permission is a guard rail, as a program under your account could write the file that remembers it. A service that puts itself in another process group or session can escape a stop. `text` checks see only what the command prints. "Was running" trusts whatever answers at the address. Results are kept by folder name, so two projects with one name share the Runs list (as before).
+
+`TESTS_STARTUP_DATA` changes the data folder; `TESTS_KEEPER_IDLE` (ms) how long an idle keeper stays.
 
 ## The project's files
 
@@ -96,7 +159,7 @@ On the space's page a part says which one is used. It is drawn only when the fol
 | `agents/connect.mjs` | Adds those agents to OpenCode, Kilo and Claude Code, and takes them out again |
 | `agents/build.mjs` | Makes the agent files of each tool from `agents/roles/` |
 | `tests.mjs` | The command: init, check, list, run, and what the screen calls |
-| `yaml.mjs` | Reads the small part of YAML the files use; refuses the rest with the line number |
+| `yaml.mjs` | Reads the small part of YAML the files use (a map in `{ }` on one line only as the value of a key); refuses the rest with the line number |
 | `config.mjs` | Reads and checks the config, the case files and the scripts, all problems at once |
 | `order.mjs` | Which cases run, and in which order, with what they need |
 | `data.mjs` | Random values from a seed |
@@ -107,6 +170,13 @@ On the space's page a part says which one is used. It is drawn only when the fol
 | `secrets-find.mjs`, `secrets-lines.mjs`, `secrets-write.mjs` | Plain passwords in the files; the lines a new secret adds; writing them |
 | `secret-model.js`, `secret-input.js` | The logic of the view with nothing drawn; the hidden field |
 | `secrets-view.js`, `secrets-dialogs.js`, `secrets-actions.js` | The Secrets view, its questions, and what it does |
+| `startup.mjs` | Startup for a run: permission, which steps are needed, ready checks, starting through the keeper, stopping, and the list with states |
+| `startup-keeper.mjs`, `startup-proc.mjs` | The process that holds the services and writes their output; telling a process by number and start time, and stopping its group |
+| `startup-cli.mjs`, `startup-find.mjs`, `startup-save.mjs` | The `startup` commands; commands found in a project; writing the steps into `tests/config.yaml` |
+| `startup-allow.mjs` | The only way to allow a command: one request from the tab |
+| `startup-model.js` | The logic of the view with nothing drawn: form and file, words of a state and a failure, the question |
+| `startup-view.js`, `startup-dialogs.js`, `startup-actions.js` | The Startup view and what it adds to Runs; its questions; what it does |
+| `startup-fixtures.mjs` | For the startup tests: a made-up project with tiny servers |
 | `fake-security.mjs` | A stand-in for `security`, for the tests |
 | `playwright.mjs` | Which Playwright and Chromium a project uses, and what would add either |
 | `add-window.js`, `add-model.js` | The window that adds Playwright or downloads Chromium |
@@ -214,5 +284,7 @@ Without `--events` nothing changes. With it, one JSON line per event as it happe
 {"event":"case","id":"ORD-001","state":"failed","ms":46}
 {"event":"end","code":1,"file":"/path/to/data/workdeck-tests/shop/2026-12-31T04-11-45-585Z_local_ff8c.json"}
 ```
+
+With startup steps there are also `{"event":"startup","steps":[...]}` lines (each step with its state; `since` and `wait` while it starts), and `end` has `permission: [names]` when commands wait for the person. `startup start --events` writes the same lines.
 
 `state` is `running`, `passed`, `failed`, `blocked` or `error` (the same words as the results). A case needed with `run: once` is reported under its own id; a case needed with `run: every` is not (it runs again inside the case that needs it). The example lines are illustrative, not a real run. `end` has the exit code and the result file (`null` when nothing ran); with exit code 2 it also has `message`, the reason. Secrets are hidden as everywhere else.

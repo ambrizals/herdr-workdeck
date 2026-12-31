@@ -39,6 +39,7 @@ Each folder in `mods/` is one mod. `mod.json` describes it and `main.js` draws i
 | Agents drawing designs or diagrams | `workdeck-figcraft`, `workdeck-draw` (Excalidraw) and `workdeck-diagram` (draw.io): `connect.mjs`, `mcp.sh`, `agent/guide.md`. The easy design tools for small models are `simple.mjs` and `parts.mjs` in `workdeck-figcraft` |
 | Secrets for tests | `workdeck-tests/secrets-*.mjs`, `keychain.mjs`; the hidden field is `secret-input.js` |
 | Test cases, and running them with k6 and Playwright | `workdeck-tests/tests.mjs` (commands), `run.mjs`, `save.mjs`; its top bar is `workdeck-topbar/tests-bar.js` |
+| Starting an app before its tests | `workdeck-tests/startup.mjs` (order, permission, ready checks), `startup-keeper.mjs` (holds the services), `startup-view.js` |
 | Agents that suggest, write and run test cases | `workdeck-tests/agents`: change `roles/*.md`, then run `build.mjs`; `connect.mjs` installs them |
 | Which Playwright a project uses | `workdeck-tests/playwright.mjs`, shown by `workdeck-space-page/playwright-part.js` |
 

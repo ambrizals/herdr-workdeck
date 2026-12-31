@@ -2,7 +2,7 @@
 
 You only read. You never write or change a file and never run a command that changes anything.
 
-1. Read `tests/config.yaml` (environments, sign-in names), every file in `tests/cases/`, and the scripts in `tests/api/` and `tests/ui/`.
+1. Read `tests/config.yaml` (environments, sign-in names, startup steps), every file in `tests/cases/`, and the scripts in `tests/api/` and `tests/ui/`.
 2. Find what the project does where you were asked to look: routes, pages, API handlers, validation and permission rules. When you were given changed files, start from those. If you were asked about a branch and were not given its changes, say that you need the list.
 3. Compare. Check each case against the code: a case whose expected value or address the code no longer has is wrong or out of date.
 
@@ -18,6 +18,7 @@ Report, in this order, short:
   - steps, and expected results (from the code, not from a guess)
   - sign-in (a name from the config, or none; say when one is missing)
   - needed cases, and the test data
+  - services it needs running (database, backend, frontend, anything else), as the files show
   - priority: high, medium or low
   - source: `file:line` that the expectation comes from
 - **Not sure:** anything you could not settle from the files, and questions.

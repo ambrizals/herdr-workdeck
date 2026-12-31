@@ -30,7 +30,7 @@ export async function handle(command, input, { root, env = process.env, storeDir
     const list = await listSecrets({ root, storeDir, env, program });
     return { ok: true, ...list, found: publicFindings(root, findAll(root, readStore(storeDir, root).notSecret)) };
   }
-  if (command === "plan") return planRun({ root, storeDir, env, program, environment: input.environment, ids: input.ids ?? [], feature: input.feature });
+  if (command === "plan") return planRun({ root, storeDir, env, program, environment: input.environment, ids: input.ids ?? [], feature: input.feature, noStart: Boolean(input.noStart) });
   if (command === "set") {
     const problem = checkTarget(root, input);
     if (problem) return bad(problem);

@@ -12,6 +12,7 @@ import { needsByCase } from "./secrets-uses.mjs";
 import { generate, newSeed } from "./data.mjs";
 import { inspect } from "./playwright.mjs";
 import { defaultDataDir, fileNameFor, gitFacts, latest, readRun, writeResult } from "./results.mjs";
+import { abortStartup, kindsOf, neededSteps, ownerOf, permissionLine, secretsOf, startUp, startupDirOf, startupLines, stopAfterRun } from "./startup.mjs";
 
 const MARK = "@@TESTS-CASE@@";
 const LIMIT = 4_000_000;
@@ -136,7 +137,7 @@ const STATUS_RANK = { passed: 0, failed: 1, error: 2 };
  * Runs the project's cases. Returns { code, lines, result, file }: code 0 when all passed, 1 when something failed,
  * blocked or errored, 2 when nothing could run. Every line and the result are free of secret values.
  * Options: root, env, ids, feature, failed, skipMissing, storeDir, sameValues, dataDir, here, keychain, k6, timeout, owner (a process id: when
- * that process is gone the run stops as for SIGTERM).
+ * that process is gone the run stops as for SIGTERM), noStart (the environment's startup steps are left out), startupDir.
  */
 export async function run(opts = {}) {
   const root = path.resolve(opts.root ?? process.cwd());
@@ -196,7 +197,11 @@ export async function run(opts = {}) {
   // The secrets: read now, so a missing one stops the run before the first request.
   secrets = createSecrets({ root, keychain: opts.keychain, environment: envName });
   const needs = needsByCase(loaded);
-  const names = new Set(plan.flatMap((id) => [...(needs.get(id)?.names ?? [])]));
+  // The startup steps this run needs (none when the environment has no `start:`, or with --no-start), and their secrets.
+  const startDir = opts.startupDir ?? startupDirOf(here ?? path.dirname(fileURLToPath(import.meta.url)));
+  const boot = !opts.noStart && (env.start ?? []).length ? { kinds: kindsOf(loaded.cases, signs, plan), ctl: {}, began: false } : null;
+  const bootNames = boot ? secretsOf(neededSteps(env.start, boot.kinds)) : [];
+  const names = new Set([...plan.flatMap((id) => [...(needs.get(id)?.names ?? [])]), ...bootNames]);
   // An environment can ask the person first: then only a run that they allowed on the screen goes on.
   const store = opts.storeDir ?? storeDirOf(here ?? path.dirname(fileURLToPath(import.meta.url)));
   if (names.size && asksFor(readStore(store, root).ask, envName) && !takeAllowance(store, root, envName)) return finish(2, [askMessage(envName), "Nothing ran."]);
@@ -204,6 +209,8 @@ export async function run(opts = {}) {
   for (const n of names) {
     try { values.set(n, await secrets.read(n)); } catch { missing.push(n); }
   }
+  const forStart = missing.filter((n) => bootNames.includes(n));
+  if (forStart.length) return finish(2, [...forStart.map(notSet), `Startup needs ${forStart.length === 1 ? "it" : "them"}. Or set the environment variable ${forStart.join(", ")}.`, "Nothing ran."]);
   if (missing.length && !opts.skipMissing) return finish(2, [...missing.map(notSet), `Or set the environment variable ${missing.join(", ")}.`, "Nothing ran."]);
   const lacking = (id) => missing.filter((n) => needs.get(id)?.names.has(n));
   const fill = (text) => String(text).replace(SECRET_REF, (_, n) => {
@@ -222,7 +229,15 @@ export async function run(opts = {}) {
     live.clear();
     fs.rmSync(privateDir, { recursive: true, force: true });
   };
-  const onSignal = (sig) => { cleanup(); process.exit(EXIT[sig]); };
+  const onSignal = (sig) => {
+    cleanup();
+    const leave = () => process.exit(EXIT[sig]);
+    // A step that is starting is not left half-started; with after_run: stop, what this run started goes too.
+    const all = env.after_run === "stop";
+    if (!boot || (!boot.ctl.current && !(all && boot.ctl.started?.length))) return leave();
+    setTimeout(leave, 8000);
+    abortStartup({ root, dir: startDir, envName, ctl: boot.ctl, all }).then(leave, leave);
+  };
   const signals = Object.keys(EXIT).map((sig) => [sig, () => onSignal(sig)]);
   for (const [sig, fn] of signals) process.on(sig, fn);
   const gone = (pid) => { try { process.kill(pid, 0); return false; } catch (e) { return e.code === "ESRCH"; } };
@@ -501,6 +516,34 @@ export async function run(opts = {}) {
       return r;
     }
 
+    // Startup: permission, a look at what already answers, then the rest one by one. Only then sign-ins and cases.
+    let startup = null;
+    if (boot) {
+      boot.began = true;
+      const up = await startUp({ root, dir: startDir, envName, env, kinds: boot.kinds, values, owner: ownerOf(startDir, opts.owner), emit: (e) => emit(secrets.hideData(e)), ctl: boot.ctl, keep: env.after_run === "keep" });
+      if (boot.ctl.stopped) await new Promise(() => {}); // a signal came: its handler ends the run
+      if (up.permission) return { ...finish(2, [permissionLine(up.permission)]), permission: up.permission };
+      startup = secrets.hideData({ steps: up.rows });
+      for (const l of startupLines(up.rows)) out(l);
+      if (!up.ok) {
+        // No case ran: none counts as failed, and the earlier results stay as they are.
+        const bad = startup.steps.find((r) => r.state === "failed");
+        const git = gitFacts(root);
+        const result = {
+          project: path.basename(root), environment: envName, addresses: address,
+          commit: git.commit, branch: git.branch, uncommitted: git.uncommitted,
+          started: started.toISOString(), duration_ms: Date.now() - t0, values_from: sameFrom,
+          selection: { ids: opts.ids ?? [], feature: opts.feature ?? null, failed: Boolean(opts.failed) },
+          counts: { passed: 0, failed: 0, blocked: 0, error: 0 }, cases: [], startup,
+          not_begun: { step: bad?.name ?? null, message: bad?.message ?? null, cases: plan.length },
+        };
+        const file = writeResult(dataDir, secrets.hideResult(result), started, envName);
+        out(`${bad?.name ?? "A step"} did not start, so ${plan.length} case${plan.length === 1 ? " was" : "s were"} not run. None of them counts as failed.`);
+        out(`Results: ${file}`);
+        return finish(2, [], result, file);
+      }
+    }
+
     // The saved UI sign-ins of the plan first: their ui_case runs once, so that the UI cases after it get its storage state.
     let stopped = false;
     try {
@@ -522,7 +565,7 @@ export async function run(opts = {}) {
       commit: git.commit, branch: git.branch, uncommitted: git.uncommitted,
       started: started.toISOString(), duration_ms: Date.now() - t0, values_from: sameFrom,
       selection: { ids: opts.ids ?? [], feature: opts.feature ?? null, failed: Boolean(opts.failed) },
-      counts, cases: results,
+      counts, cases: results, ...(startup ? { startup } : {}),
     };
     for (const r of results) {
       out(`${r.id.padEnd(10)} ${r.status.padEnd(8)} ${String(r.duration_ms).padStart(6)} ms  ${r.title}`);
@@ -552,7 +595,8 @@ export async function run(opts = {}) {
     return finish(code, [], result, file);
   } finally {
     clearInterval(watch);
-    for (const [sig, fn] of signals) process.off(sig, fn);
     cleanup();
+    if (boot?.began && env.after_run === "stop") await stopAfterRun({ root, dir: startDir, envName, names: boot.ctl.started ?? [] });
+    for (const [sig, fn] of signals) process.off(sig, fn);
   }
 }

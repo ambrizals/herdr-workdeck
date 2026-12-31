@@ -6,7 +6,7 @@ import path from "node:path";
 /** 2026-12-31T10-00-00-000Z_local_1a2b.json: the only names that are read as runs or removed. */
 export const RUN_FILE = /^\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-\d{3}Z_[^/\\]+_[0-9a-f]{4}\.json$/;
 const CACHE = "runs.cache";
-const VERSION = 1;
+const VERSION = 2;
 export const KEEP = 20;
 
 /** The names of the run files, newest first. */
@@ -33,6 +33,8 @@ export function summaryOf(file, r) {
     file, started: r.started ?? null, environment: r.environment ?? "", duration_ms: r.duration_ms ?? null, counts,
     total: (r.cases ?? []).length, what: whatRan(r), commit: r.commit ? String(r.commit).slice(0, 7) : null,
     branch: r.branch ?? null, uncommitted: r.uncommitted ?? null, ids: (r.cases ?? []).map((c) => c.id),
+    // A run that stopped in startup: no case ran, and none counts as failed.
+    ...(r.not_begun ? { not_begun: true } : {}),
   };
 }
 

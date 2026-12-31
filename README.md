@@ -104,6 +104,14 @@ After a run you see expected and actual values, and for a UI test also the page 
 
 ![Names of secrets, where they are used, and which one is missing](screenshots/tests-secrets.png)
 
+**Startup** is optional. It starts what the tests need, such as a database, test data, a backend and a frontend, in order, and waits until each one is ready. It asks you before it runs a command for the first time, and again when the command changes.
+
+![Startup: four steps, with the form and output of the backend](screenshots/tests-startup.png)
+
+A run then gets the app ready first. What is already running is used as it is.
+
+![A run that is getting ready: three steps done, the frontend is starting](screenshots/tests-startup-run.png)
+
 If a project has UI cases but no Playwright, its space's page says so and shows the command that adds it.
 
 ![The window that adds Playwright to a project](screenshots/playwright.png)
@@ -256,12 +264,13 @@ Pick **Tests** in the **+** menu and press **Set up tests**. That adds a `tests/
 
 | In `tests/` | What |
 |---|---|
-| `config.yaml` | Environments, each with a UI address and an API address of its own, and sign-ins |
+| `config.yaml` | Environments, each with a UI address and an API address of its own, what to start first, and sign-ins |
 | `cases/` | The test cases, one file per feature |
 | `api/`, `ui/` | Your k6 scripts and Playwright tests |
 
 - **Scripts:** a case describes the steps and expected results. You or an agent write its k6 or Playwright script; Tests runs it.
 - **Order:** a case can need another one first, such as signing in, and use a value from it. If that one fails, the case is blocked and not run.
+- **Startup (optional):** in **Tests**, **Startup**, press **Look at them** to pick commands found in the project, or **Add by hand**. If you start your app yourself, leave it empty, or choose **Run without startup**. Tests stops only what it started itself.
 - **Test data:** fixed or random values. A failed case can run again with the same values.
 - **Passwords** don't belong in these files. Write a name such as `$CUSTOMER_PASSWORD` there, and set its value in **Tests**, **Secrets**. It is kept in the macOS Keychain, and agents are only given the name. An environment variable of that name works too.
 - **Protection:** an environment marked `run: never`, such as production, can't be run.
@@ -316,7 +325,7 @@ Mods run with your permissions. These reach outside their own folder:
 - **DB Explorer**: runs `docker exec`, `psql` or Python against the databases you choose. It writes only while editing is on, which it is from the start for a database labelled Local.
 - **Drawings**: downloads Excalidraw's packages from npm when you press Download, and checks each against a fixed checksum. A small server on this computer only, with a key in its address, reads and saves `.excalidraw` files in the project. Sending a drawing to an agent uses the clipboard. `connect.mjs` changes your agents' settings, only when you run it, and keeps copies.
 - **Diagrams**: downloads draw.io from its own repository on GitHub when you press Download, at one fixed commit, and checks every file against a fixed checksum. The page can't reach the internet. A small server on this computer only, with a key in its address, reads and saves `.drawio` files in the project. `connect.mjs` changes your agents' settings, only when you run it, and keeps copies.
-- **Tests**: runs the k6 scripts and Playwright tests of your project against the environment you choose, only when you press a Run button. It reads a password from the Keychain only when a run needs it, and removes known secrets from saved results. A screenshot of a failed page is kept as it was.
+- **Tests**: runs the k6 scripts and Playwright tests of your project against the environment you choose, when you press a Run button or an agent you use runs its command. Startup commands come from the project's files and run with your account, only after you allowed each one in the Startup view. They stop when you press Stop or close Herdr. This is a guard rail: a program under your account could change what is remembered as allowed. It reads a password from the Keychain only when a run needs it, and removes known secrets from saved results. A screenshot of a failed page is kept as it was.
 - **Setup check**: asks each program for its version, and `gh` whether you are signed in, after each start. You can turn the start check off on its page. An install command runs only when you click it, in a terminal tab.
 - **Helper**: one small Node.js program reads context, cost, subagents, questions and session names for the bars and lists. It listens only on this computer (`127.0.0.1`), needs a key that only your user can read, and ends after 3 minutes without questions. Without it, the mods start a program for each look.
 - **History**: read only, from `~/.claude/projects` and the OpenCode and Kilo Code databases in `~/.local/share`. The list needs titles, folders, times, models and costs; a conversation's text is read when you open or copy it. Of a very long one only the newest part is shown. Nothing is copied or sent, and hiding a row doesn't delete the conversation.

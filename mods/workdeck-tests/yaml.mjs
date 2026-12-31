@@ -1,9 +1,9 @@
-// Reads the small part of YAML the test files use (maps, lists, plain and quoted text, numbers, true/false, comments); anything else fails with its line number.
+// Reads the small part of YAML the test files use (maps, lists, plain and quoted text, numbers, true/false, comments, a small map in { } on one line); anything else fails with its line number.
 export class YamlError extends Error {
   constructor(line, message) { super(`line ${line}: ${message}`); this.line = line; }
 }
 
-const UNSUPPORTED = { "|": "block text (|)", ">": "block text (>)", "&": "anchors (&)", "*": "aliases (*)", "!": "tags (!)", "[": "flow lists ([ ])", "{": "flow maps ({ })", "%": "directives (%)", "@": "reserved characters (@)", "`": "reserved characters (`)" };
+const UNSUPPORTED = { "|": "block text (|)", ">": "block text (>)", "&": "anchors (&)", "*": "aliases (*)", "!": "tags (!)", "[": "flow lists ([ ])", "{": "maps in { } (only allowed as the value of a key)", "%": "directives (%)", "@": "reserved characters (@)", "`": "reserved characters (`)" };
 const ESCAPES = { '"': '"', "\\": "\\", "/": "/", n: "\n", t: "\t", r: "\r" };
 
 /** Reads one YAML text. Returns the value (null for an empty text); throws YamlError with the line of the first problem. */
@@ -74,6 +74,10 @@ function map(L, i, indent) {
       if (nx && nx.indent > indent) { const [v, j] = block(L, i + 1, nx.indent); out[key] = v; i = j; }
       else if (nx && nx.indent === indent && isItem(nx.text)) { const [v, j] = list(L, i + 1, indent); out[key] = v; i = j; }
       else { out[key] = null; i++; }
+    } else if (rest[0] === "{") {
+      out[key] = flowMap(rest, ln.n);
+      i++;
+      if (i < L.length && L[i].indent > indent) throw new YamlError(L[i].n, "this line is indented under a value; a value must fit on one line");
     } else {
       out[key] = scalar(rest, ln.n);
       i++;
@@ -105,6 +109,46 @@ function list(L, i, indent) {
     }
   }
   return [out, i];
+}
+
+/**
+ * A small map on one line, as a key's value: `{ NAME: value, OTHER: "text" }`. Values are plain or quoted text, numbers,
+ * true or false; nothing nested.
+ */
+function flowMap(t, n) {
+  const out = {};
+  let i = 1;
+  const skip = () => { while (t[i] === " ") i++; };
+  const bad = (why) => new YamlError(n, `a map in { } ${why}`);
+  skip();
+  if (t[i] === "}") i++;
+  else for (;;) {
+    skip();
+    let key, value;
+    if (t[i] === '"' || t[i] === "'") { const q = quoted(t, i, n); key = q.value; i = q.end; }
+    else { const m = /^[^:,{}[\]\s]+/.exec(t.slice(i)); if (!m) throw bad("needs a name before each colon"); key = m[0]; i += m[0].length; }
+    skip();
+    if (t[i] !== ":") throw bad(`needs a colon after "${key}"`);
+    i++;
+    skip();
+    if (t[i] === '"' || t[i] === "'") { const q = quoted(t, i, n); value = q.value; i = q.end; }
+    else {
+      if (t[i] === "{" || t[i] === "[") throw bad("cannot hold another map or a list");
+      const m = /^[^,}]*/.exec(t.slice(i));
+      value = scalar(m[0].trim() || '""', n);
+      i += m[0].length;
+    }
+    if (key === "__proto__") throw new YamlError(n, 'the key "__proto__" is not allowed');
+    if (Object.hasOwn(out, key)) throw new YamlError(n, `duplicate key "${key}"`);
+    out[key] = value;
+    skip();
+    if (t[i] === ",") { i++; continue; }
+    if (t[i] === "}") { i++; break; }
+    throw bad("must be closed with } on the same line");
+  }
+  const tail = t.slice(i).trim();
+  if (tail !== "" && !tail.startsWith("#")) throw new YamlError(n, "text after the closing }");
+  return out;
 }
 
 /** Reads a quoted text starting at `at`; returns its value and the index after the closing quote. */

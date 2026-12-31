@@ -6,6 +6,7 @@ import { appHome } from "herdr";
 import { button, segments, mark, typeTag, tint, mono, notice } from "./ui.js";
 import { STATUS, shortAddress } from "./model.js";
 import { took, when, headline, verdict, countsOf, causes, findCase, groups, takersOf, withRow } from "./runs-model.js";
+import { gettingReady, notBegun } from "./startup-view.js";
 
 const code = (v) => (typeof v === "string" ? v : JSON.stringify(v));
 const dim = (t, s) => div().text_size(11).text_color(t.dim).child(s);
@@ -33,11 +34,12 @@ export function runsList(view, t, size) {
     const row = h_flex().w_full().h(40).px(14).gap(10).items_center().cursor_pointer().hover((s) => s.bg(t.hover)).border_b(1).border_color(tint(t.foreground, "10"));
     if (!r) return row.child(mark(t, "running")).child(col(96, "Now", t.foreground)).child(div().flex_1().min_w(0).text_size(12.5).child("A run is going"))
       .child(col(wide ? 250 : 200, view.running.total ? `${view.running.done} of ${view.running.total}` : "Starting…"));
-    return row.tooltip(`${r.what}: ${headline(r.counts)}`)
-      .child(mark(t, verdict(r.counts)))
+    const said = r.not_begun ? "Did not begin" : headline(r.counts);
+    return row.tooltip(`${r.what}: ${said}`)
+      .child(mark(t, r.not_begun ? "blocked" : verdict(r.counts)))
       .child(col(96, when(r.started), t.foreground))
       .child(div().flex_1().min_w(0).truncate().text_size(12.5).child(r.what))
-      .child(col(wide ? 250 : 200, headline(r.counts), t.foreground))
+      .child(col(wide ? 250 : 200, said, t.foreground))
       .when(wide, (x) => x.child(col(80, r.environment)).child(col(60, took(r.duration_ms)))
         .child(col(130, r.commit ? `${r.commit}${r.uncommitted ? ` + ${r.uncommitted} changed` : ""}` : "no Git", r.uncommitted ? t.ansi3 : t.muted)));
   };
@@ -74,13 +76,13 @@ function facts(view, t, run) {
   if (run.live) {
     const r = view.running;
     return h_flex().flex_none().gap(10).px(14).py(10).items_center().border_b(1).border_color(t.border)
-      .child(mark(t, "running", 16)).child(div().text_size(15).font_semibold().child(r?.total ? `Running, ${r.done} of ${r.total}` : "Starting…"));
+      .child(mark(t, "running", 16)).child(div().text_size(15).font_semibold().child(r?.startup && !r.done && !r.current ? `Getting ready for ${r.total || "the"} case${r.total === 1 ? "" : "s"}` : r?.total ? `Running, ${r.done} of ${r.total}` : "Starting…"));
   }
   const counts = run.counts ?? countsOf(run.cases);
   const files = run.uncommitted === null || run.uncommitted === undefined ? "no Git" : run.uncommitted ? `${run.uncommitted} not committed` : "All committed";
   return h_flex().flex_none().flex_wrap().gap(18).px(14).py(9).items_center().border_b(1).border_color(t.border)
-    .child(h_flex().flex_1().min_w(220).gap(10).items_center().child(mark(t, verdict(counts), 16))
-      .child(div().flex_1().min_w(0).whitespace_normal().text_size(15).font_semibold().child(`${view.runWhat}: ${headline(counts)}`)))
+    .child(h_flex().flex_1().min_w(220).gap(10).items_center().child(mark(t, run.not_begun ? "blocked" : verdict(counts), 16))
+      .child(div().flex_1().min_w(0).whitespace_normal().text_size(15).font_semibold().child(`${view.runWhat}: ${run.not_begun ? "did not begin" : headline(counts)}`)))
     .child(fact("Took", took(run.duration_ms)))
     .child(fact("Started", when(run.started)))
     .child(fact("Environment", run.environment))
@@ -242,9 +244,13 @@ export function runPage(view, t, size) {
   const c = run.live ? null : findCase(run.cases, view.runCase);
   const exists = c && view.data.cases.some((x) => x.id === c.id);
   const banner = run.live ? null : causeBanner(view, t, run);
+  // A run that stopped in startup has no case to show.
+  if (run.not_begun) return v_flex().flex_1().min_w(0).h_full().min_h(0).child(facts(view, t, run)).child(notBegun(view, t, run));
+  // While the run starts what it needs, that is its first part.
+  const boot = run.live && view.running?.startup && !view.running.done && !view.running.current ? view.running.startup : null;
   return v_flex().flex_1().min_w(0).h_full().min_h(0)
     .child(facts(view, t, run))
-    .child(banner ?? div())
+    .child(boot ? gettingReady(view, t, boot, size.width) : banner ?? div())
     .child(h_flex().flex_1().min_h(0).child(caseList(view, t, run, listWidth)).child(v_flex().flex_1().min_w(0).h_full().min_h(0)
       .child(detail(view, t, run, size.width - listWidth))
       .when(Boolean(c), (x) => x.child(h_flex().flex_none().flex_wrap().justify_end().min_h(46).px(12).py(8).gap(8).items_center().border_t(1).border_color(t.border)
