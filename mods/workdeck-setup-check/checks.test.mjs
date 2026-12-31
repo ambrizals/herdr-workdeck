@@ -95,6 +95,7 @@ test("parts that are off, and the programs only they need", () => {
   assert.deepEqual(C.switched([], "kube"), ["kube"]); assert.deepEqual(C.switched(["kube", "db"], "kube"), ["db"]); assert.deepEqual(C.switched([], "asks"), []);
   assert.equal(C.unneeded("gh", ["prs"]), false); assert.equal(C.unneeded("gh", ["prs", "issues"]), true);
   assert.equal(C.unneeded("node", C.MODULES.map((m) => m.id)), false); assert.equal(C.unneeded("kubectl", []), false);
+  assert.deepEqual(C.switched([], "tests"), ["tests"]);
   for (const m of C.MODULES) for (const id of m.uses) assert.ok(C.part(id), id);
 });
 test("check.sh finds programs in a made-up computer", () => {

@@ -146,7 +146,7 @@ export default class TopBar extends View {
         if (asked === "drawings" && isOff("draw")) { tellOff("draw"); continue; }
         if (asked === "designs" && isOff("figcraft")) { tellOff("figcraft"); continue; }
         if (asked === "diagrams" && isOff("diagram")) { tellOff("diagram"); continue; }
-        if (asked === "tests") { openTests(); continue; }
+        if (asked === "tests") { if (isOff("tests")) tellOff("tests"); else openTests(); continue; }
         if (drawCommand(asked, cx) || diagramCommand(asked, cx)) continue;
         if (asked === "designs" || asked?.startsWith("designs:")) openDesigns(asked === "designs" ? null : decodeURIComponent(asked.slice(8))).catch((e) => herdrAll.notify({ title: "Couldn't open FigCraft", body: String(e?.message ?? e), level: "error" }));
         else if (asked === "outside") openOutside("https://www.google.com").catch((e) => herdrAll.notify({ title: "Couldn't open your browser", body: String(e?.message ?? e), level: "error" }));

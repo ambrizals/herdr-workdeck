@@ -143,7 +143,7 @@ Click **Setup check** at the bottom of the sidebar. It looks for the programs be
 
 ### Turn off what you don't use
 
-Scroll down in **Setup check** to **Parts of Workdeck**. You can turn off DB Explorer, Kubernetes, FigCraft, Drawings, PRs, Issues and YouTube Music. A part that is off isn't in the **+** menu or the top bar, and its shortcut says that it is off. Tabs that are open stay, and nothing you saved is removed. It can still be in the `cmd-shift-p` list.
+Scroll down in **Setup check** to **Parts of Workdeck**. You can turn off DB Explorer, Kubernetes, FigCraft, Drawings, Diagrams, Tests, PRs, Issues and YouTube Music. A part that is off isn't in the **+** menu or the top bar, and its shortcut says that it is off. Tabs that are open stay, and nothing you saved is removed. It can still be in the `cmd-shift-p` list.
 
 ### Optional parts
 

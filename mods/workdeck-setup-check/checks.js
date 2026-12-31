@@ -33,6 +33,7 @@ export const MODULES = [
   { id: "figcraft", name: "FigCraft", about: "Interface designs, in the + menu", uses: ["figcraft"] },
   { id: "draw", name: "Drawings", about: "Excalidraw, in the + menu and its shortcut", uses: ["draw"] },
   { id: "diagram", name: "Diagrams", about: "draw.io, in the + menu", uses: ["drawio"] },
+  { id: "tests", name: "Tests", about: "Test cases with k6 and Playwright, in the + menu", uses: [] },
   { id: "prs", name: "PRs", about: "The panel on the right", uses: ["gh", "helper"] },
   { id: "issues", name: "Issues", about: "The panel on the right", uses: ["gh"] },
   { id: "music", name: "YouTube Music", about: "The player in the sidebar, and its background program", uses: ["chrome"] },

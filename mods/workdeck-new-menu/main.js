@@ -104,12 +104,12 @@ export default class NewMenu extends View {
   }
   render() {
     const t = theme(), off = new Set(shared("modules.off") ?? []); // turned off in Setup check
-    const db = !off.has("db"), kube = !off.has("kube"), fig = this.fig && !off.has("figcraft"), draw = this.draw && !off.has("draw"), diagram = this.diagram && !off.has("diagram");
+    const db = !off.has("db"), kube = !off.has("kube"), fig = this.fig && !off.has("figcraft"), draw = this.draw && !off.has("draw"), diagram = this.diagram && !off.has("diagram"), tests = !off.has("tests");
     const space = spaces().find(s => s.active);
     const startAgent = agent => run("tab.new", { space: space?.id, argv: agent.run });
     const installed = this.agents.filter(a => a.installed);
     const choices = this.failed ? installed : [...installed, ...this.agents.filter(a => !a.installed).slice(0, 2)];
-    return v_flex().min_h(0).w_full().h(Math.min(634, 237 + (db ? 31 : 0) + (kube ? 31 : 0) + (fig ? 31 : 0) + (draw ? 31 : 0) + (diagram ? 31 : 0) + Math.max(1, choices.length + (this.failed ? 1 : 0)) * 31)).bg(t.popover).p(5).text_size(12.8)
+    return v_flex().min_h(0).w_full().h(Math.min(634, 206 + (tests ? 31 : 0) + (db ? 31 : 0) + (kube ? 31 : 0) + (fig ? 31 : 0) + (draw ? 31 : 0) + (diagram ? 31 : 0) + Math.max(1, choices.length + (this.failed ? 1 : 0)) * 31)).bg(t.popover).p(5).text_size(12.8)
       .id("new-menu").track_focus(this.handle)
       .on_key_down((e) => {
         if (e.modifiers.control || e.modifiers.platform || e.modifiers.alt) return;
@@ -123,7 +123,7 @@ export default class NewMenu extends View {
         () => run("tab.new", { space: space?.id, mod: "workdeck-db-explorer", name: "DB Explorer" }), modShortcut("workdeck-db-explorer"))))
       .when(kube, el => el.child(this.row("kube", svg("mods/kube/icons/kube.svg").size(14).text_color(t.foreground), "Kubernetes",
         () => run("tab.new", { space: space?.id, mod: "kube", name: "Kubernetes" }), modShortcut("Kubernetes"))))
-      .when(!space?.machine, el => el.child(this.row("tests", svg("mods/workdeck-tests/icons/tests.svg").size(14).text_color(t.foreground), "Tests", () => run("workdeck-topbar.tests"))))
+      .when(tests && !space?.machine, el => el.child(this.row("tests", svg("mods/workdeck-tests/icons/tests.svg").size(14).text_color(t.foreground), "Tests", () => run("workdeck-topbar.tests"))))
       .when(this.web, el => el.child(this.row("browser", svg("mods/cockpit-browser/icons/globe.svg").size(14).text_color(t.foreground), "Browser",
         () => shared("web.opens")?.browser === "own" ? run("workdeck-topbar.outside") : run("tab.new", { space: space?.id, mod: "cockpit-browser", name: "Browser", props: { terminal: panes().find(p => p.focused)?.terminal ?? null } }), this.opens("browser", t))))
       .when(fig && !space?.machine, el => el.child(this.row("figcraft", svg("mods/workdeck-figcraft/icons/pen.svg").size(14).text_color(t.foreground), "FigCraft", () => run("workdeck-topbar.designs"), this.web ? this.opens("figcraft", t) : "in your browser")))
