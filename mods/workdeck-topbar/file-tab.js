@@ -10,6 +10,7 @@ import { panes, spaces, shared, setShared, run, notify } from "herdr";
 import { PINS, pinsOf } from "./pins.js";
 import { openDesigns } from "./design-tab.js";
 import { openDrawing } from "./draw-tab.js";
+import { openDiagram } from "./diagram-tab.js";
 
 const EDITOR = "file-editor", TREE = "file-explorer", DIFF = "git-diff", FROM = "file-editor.from";
 const SOON = 3000;
@@ -40,6 +41,7 @@ export const openFile = (cx) => one(cx, "workdeck-topbar.open-file", async (o) =
   if (!space || !o.path) return;
   if (/\.figcraft$/i.test(o.path) && !on) return openDesigns(o.path); // a design opens in FigCraft
   if (/\.excalidraw$/i.test(o.path) && !on) return openDrawing({ do: "open", folder: o.path.replace(/\/[^/]*$/, "") || "/", file: o.path }).catch((e) => notify({ title: "Couldn't open the drawing", body: String(e?.message ?? e), level: "error" }));
+  if (/\.drawio$/i.test(o.path) && !on) return openDiagram({ do: "open", folder: o.path.replace(/\/[^/]*$/, "") || "/", file: o.path }).catch((e) => notify({ title: "Couldn't open the diagram", body: String(e?.message ?? e), level: "error" }));
   const own = shared(`${EDITOR}.own`) ?? {}, shown = shared(`${EDITOR}.shown`) ?? {};
   const editorIn = (tab) => panes().find((p) => p.tab === tab && p.mod === EDITOR);
   const tabs = space.tabs.map((t) => t.id).filter(editorIn);

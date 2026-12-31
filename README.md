@@ -68,6 +68,12 @@ Excalidraw drawings, kept as files in your project. You draw, or an agent does. 
 
 ![An order flow drawn in Excalidraw](screenshots/drawing.png)
 
+### Diagrams
+
+Detailed diagrams in draw.io: database designs, UML, data flow. An agent made this one from a list of tables.
+
+![A shop database drawn in draw.io, with keys and relations](screenshots/drawio.png)
+
 ### Setup check
 
 What Workdeck needs, what you have, and the command for the rest. Nothing is installed without your click.
@@ -137,6 +143,7 @@ Scroll down in **Setup check** to **Parts of Workdeck**. You can turn off DB Exp
 | Kubernetes | `kubectl` |
 | DB Explorer | Docker for databases in containers, `psql` for saved Postgres connections, Python 3 for SQLite files |
 | Drawings (Excalidraw) | `node` 22.13 or later. Pick Drawing in the + menu to download it (about 32 MB), then [connect your agents](#draw-with-excalidraw-and-your-agents) |
+| Diagrams (draw.io) | `node` 22.13 or later. Pick Diagram in the + menu to download it (56 MB), then [connect your agents](#detailed-diagrams-with-drawio-and-your-agents) |
 | YouTube Music | macOS and Google Chrome, with *Allow JavaScript from Apple Events* on |
 | FigCraft (interface designs) | `node` 18 or later. Pick FigCraft in the + menu to download it, then connect your agents: see [its guide](mods/workdeck-figcraft/README.md). It opens in your normal browser |
 | Browser in the + menu | the [Cockpit](https://github.com/quaresc/cockpit) browser, not included, and [the add-on for it](extras/cockpit-browser/README.md) (macOS). The row is hidden without it |
@@ -186,6 +193,26 @@ Draw flows and sketches in [Excalidraw](https://github.com/excalidraw/excalidraw
 
 In the drawings list, **From the database diagram** turns the tables open in DB Explorer into a drawing. Drawings open in a Herdr tab when you have the [Cockpit browser](extras/cockpit-browser/README.md), otherwise in your normal browser. More in [the full guide](mods/workdeck-draw/README.md).
 
+## Detailed diagrams with draw.io and your agents
+
+For database designs, UML, data flow and detailed architecture there is [draw.io](https://github.com/jgraph/drawio), with 16 templates. Diagrams are `.drawio` files in your project. They save by themselves, and earlier versions are kept on your computer.
+
+1. **Download it.** Pick **Diagram** in the **+** menu and press **Download draw.io**. After that it works without internet or an account.
+2. **Connect your agents.** OpenCode and Kilo get a `diagram` subagent, the only one with these tools. Claude Code gets the tools and a short guide. It backs up each settings file it changes, and `--undo` takes it out again.
+
+   ```sh
+   node "${HERDR_APP_HOME:-$HOME/.config/herdr-app}/mods/workdeck-diagram/connect.mjs"
+   ```
+
+   If your main agent may call only some subagents, allow `diagram` there too.
+3. **Start a new agent session** and ask:
+
+   > @diagram Make a database design of this project from its migrations.
+
+   > @diagram Add a payments table to diagrams/shop.drawio that refers to orders.
+
+Agents use Excalidraw for quick sketches and draw.io for the rest. A very small model may still choose the wrong one: name `@diagram` then. More in [the full guide](mods/workdeck-diagram/README.md).
+
 ## Edit databases
 
 - **Rows:** double-click a cell to change it. Add, duplicate and delete rows, then **Save**. All of it is saved, or nothing. If someone else changed a row meanwhile, you see both values.
@@ -208,11 +235,12 @@ Mods run with your permissions. These reach outside their own folder:
 - **FigCraft**: downloads FigCraft's web version and command-line tool from its GitHub releases when you press Download, and checks them against fixed checksums. A small server on this computer only, with a key in its address, reads and saves `.figcraft` files. `connect.mjs` changes your agents' settings, only when you run it, and keeps copies.
 - **DB Explorer**: runs `docker exec`, `psql` or Python against the databases you choose. It writes only while editing is on, which it is from the start for a database labelled Local.
 - **Drawings**: downloads Excalidraw's packages from npm when you press Download, and checks each against a fixed checksum. A small server on this computer only, with a key in its address, reads and saves `.excalidraw` files in the project. Sending a drawing to an agent uses the clipboard. `connect.mjs` changes your agents' settings, only when you run it, and keeps copies.
+- **Diagrams**: downloads draw.io from its own repository on GitHub when you press Download, at one fixed commit, and checks every file against a fixed checksum. The page can't reach the internet. A small server on this computer only, with a key in its address, reads and saves `.drawio` files in the project. `connect.mjs` changes your agents' settings, only when you run it, and keeps copies.
 - **Setup check**: asks each program for its version, and `gh` whether you are signed in, after each start. You can turn the start check off on its page. An install command runs only when you click it, in a terminal tab.
 - **Helper**: one small Node.js program reads context, cost, subagents, questions and session names for the bars and lists. It listens only on this computer (`127.0.0.1`), needs a key that only your user can read, and ends after 3 minutes without questions. Without it, the mods start a program for each look.
 - **History**: read only, from `~/.claude/projects` and the OpenCode and Kilo Code databases in `~/.local/share`. The list needs titles, folders, times, models and costs; a conversation's text is read when you open or copy it. Of a very long one only the newest part is shown. Nothing is copied or sent, and hiding a row doesn't delete the conversation.
 - **Closed terminals**: Workdeck remembers the name, folder and time (and for agents the conversation id) of the last 40 closed ones of each space. It doesn't save their text. That comes from Herdr, which seems to keep it for about a day.
-- **FigCraft and Drawings** each run a server on this computer while a page is open. It ends about 10 minutes after the last page is closed.
+- **FigCraft, Drawings and Diagrams** each run a server on this computer while a page is open. It ends about 10 minutes after the last page is closed.
 - **YT Music**: a small background script controls the YouTube Music tab in Chrome.
 
 ## Changing it

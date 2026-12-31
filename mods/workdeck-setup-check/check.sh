@@ -90,6 +90,11 @@ draw)
   [ -f "$mods/workdeck-draw/mod.json" ] || { say hide 1; exit 0; }
   d="$data/workdeck-draw"; [ -d "$d" ] && say used 1; [ -f "$mods/workdeck-draw/setup.mjs" ] && say setup 1
   for f in "$d"/versions/*/ready.json; do [ -f "$f" ] && { say ready 1; size "$(dirname "$f")"; }; done;;
+drawio)
+  [ -f "$mods/workdeck-diagram/mod.json" ] || { say hide 1; exit 0; }
+  d="$data/workdeck-diagram"; [ -d "$d" ] && say used 1; [ -f "$mods/workdeck-diagram/setup.mjs" ] && say setup 1
+  v=$(sed -n 's/^ "version": "\([^"]*\)".*/\1/p' "$mods/workdeck-diagram/lock.json" 2>/dev/null | head -1); [ -d "$d/versions" ] && say some 1
+  [ -n "$v" ] && [ -f "$d/versions/$v/ready.json" ] && { say ready 1; say version "$v"; size "$d/versions/$v"; };;
 chrome)
   [ -n "$mac" ] && [ -f "$mods/yt-music/mod.json" ] || { say hide 1; exit 0; }
   for a in "$R/Applications/Google Chrome.app" "$HOME/Applications/Google Chrome.app"; do

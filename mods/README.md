@@ -11,10 +11,11 @@ Each folder is one Herdr mod: `mod.json` describes it, `main.js` draws it. Its R
 | [workdeck-balance](workdeck-balance/README.md) | Balance | What is left with each provider, at the bottom of the sidebar |
 | [workdeck-chrome](workdeck-chrome/README.md) | Window frame | The name and search at the top of the sidebar, and Settings, Setup check and Add machine at its foot |
 | [workdeck-db-explorer](workdeck-db-explorer/README.md) | DB Explorer | Browse and edit SQLite, Postgres and MySQL: rows, tables, types, a diagram, import and export |
+| [workdeck-diagram](workdeck-diagram/README.md) | Diagrams | Detailed draw.io diagrams in a tab, for you and your agents: database designs, UML, data flow |
 | [workdeck-draw](workdeck-draw/README.md) | Drawings | Excalidraw drawings in a tab, for you and your agents |
 | [workdeck-figcraft](workdeck-figcraft/README.md) | FigCraft for Herdr | FigCraft interface designs in a tab, for you and your agents |
 | [workdeck-menu](workdeck-menu/README.md) | Menus | The right-click menus of spaces, tabs and terminals |
-| [workdeck-new-menu](workdeck-new-menu/README.md) | The + menu | What opens from +: terminals, agents, DB Explorer, Kubernetes, FigCraft, Drawing and Browser |
+| [workdeck-new-menu](workdeck-new-menu/README.md) | The + menu | What opens from +: terminals, agents, DB Explorer, Kubernetes, FigCraft, Drawing, Diagram and Browser |
 | [workdeck-pane-controls](workdeck-pane-controls/README.md) | Terminal buttons and context | The buttons in the corner of a terminal, and the reader of context use, cost and model |
 | [workdeck-panel-ghost](workdeck-panel-ghost/README.md) | Panel transition | A picture of the right panel that slides while the real one opens or closes |
 | [workdeck-panel-toggle](workdeck-panel-toggle/README.md) | Gap | The empty gap beside the main area and the right panel |

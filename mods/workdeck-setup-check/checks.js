@@ -23,6 +23,7 @@ export const PARTS = [
   { id: "kubectl", group: "features", name: "kubectl", about: "Kubernetes", need: "Kubernetes needs it to talk to your clusters.", page: "https://kubernetes.io/docs/tasks/tools/", brew: brew("kubectl"), how: "kubectl version --client" },
   { id: "figcraft", group: "features", name: "FigCraft", about: "Interface designs", need: "Designs open in it.", how: "data/workdeck-figcraft" },
   { id: "draw", group: "features", name: "Excalidraw", about: "Drawings", need: "Drawings open in it.", how: "data/workdeck-draw" },
+  { id: "drawio", group: "features", name: "draw.io", about: "Diagrams", need: "Diagrams open in it.", how: "data/workdeck-diagram" },
   { id: "chrome", group: "features", name: "Google Chrome", about: "YouTube Music. Needs Allow JavaScript from Apple Events", need: "The YouTube Music player in the sidebar controls a Chrome tab.", page: "https://www.google.com/chrome/", brew: { ...brew("google-chrome", true), changes: "adds the Google Chrome app" }, how: "the Applications folder" },
 ];
 /** What can be turned off (shared "modules.off"), and the programs only it needs. Agents' status and the Inbox can't be: you would miss a question. */
@@ -31,6 +32,7 @@ export const MODULES = [
   { id: "kube", name: "Kubernetes", about: "The + menu and its shortcut", uses: ["kubectl"] },
   { id: "figcraft", name: "FigCraft", about: "Interface designs, in the + menu", uses: ["figcraft"] },
   { id: "draw", name: "Drawings", about: "Excalidraw, in the + menu and its shortcut", uses: ["draw"] },
+  { id: "diagram", name: "Diagrams", about: "draw.io, in the + menu", uses: ["drawio"] },
   { id: "prs", name: "PRs", about: "The panel on the right", uses: ["gh", "helper"] },
   { id: "issues", name: "Issues", about: "The panel on the right", uses: ["gh"] },
   { id: "music", name: "YouTube Music", about: "The player in the sidebar, and its background program", uses: ["chrome"] },
@@ -133,14 +135,14 @@ export function stateOf(id, facts, env = {}) {
     }
     case "psql": case "kubectl": return facts.path ? ready() : gone(used);
     case "python": return facts.standin ? apple : facts.path ? ready() : gone(used);
-    case "figcraft": case "draw": {
-      const mb = megabytes(facts.size), mod = id === "draw" ? "workdeck-draw" : "workdeck-figcraft";
+    case "figcraft": case "draw": case "drawio": {
+      const mb = megabytes(facts.size), mod = { draw: "workdeck-draw", drawio: "workdeck-diagram", figcraft: "workdeck-figcraft" }[id];
       if (facts.ready) return ready(mb ? `Downloaded, ${mb}` : "Downloaded", `${p.name}${v ? ` ${v}` : ""} is downloaded. ${p.need}`);
-      const command = id === "draw" && !facts.setup ? null : `sh ${at("workdeck-topbar/node.sh")} ${at(`${mod}/setup.mjs`)}`;
+      const command = id !== "figcraft" && !facts.setup ? null : `sh ${at("workdeck-topbar/node.sh")} ${at(`${mod}/setup.mjs`)}`;
       // Both download the first time they are opened, so nothing is broken before that.
       return { state: used ? "missing" : "off", label: facts.some ? "Newer version needed" : used ? "Not downloaded" : "Not used", action: used ? "Download" : "Set up",
         why: `${p.need} It isn't downloaded yet. Opening one from the + menu offers the download${command ? ", or get it now:" : "."}`,
-        fix: command ? { command, from: id === "draw" ? "npm's registry, checked" : "FigCraft's release on GitHub, checked", changes: `adds files in data/${mod}`, undo: `rm -r ${tilde(`${mods.replace(/\/mods$/, "")}/data/${mod}/${id === "draw" ? "versions" : "web"}`, env.home)}` } : null };
+        fix: command ? { command, from: { draw: "npm's registry, checked", drawio: "draw.io's own repository on GitHub, checked", figcraft: "FigCraft's release on GitHub, checked" }[id], changes: `adds files in data/${mod}`, undo: `rm -r ${tilde(`${mods.replace(/\/mods$/, "")}/data/${mod}/${id === "figcraft" ? "web" : "versions"}`, env.home)}` } : null };
     }
     case "chrome":
       if (!facts.path) return gone(Boolean(env.wanted?.chrome));
@@ -214,11 +216,11 @@ export function ago(at, now = Date.now()) {
 export function resultOf(id, r, { code = null, mac = true } = {}) {
   const p = part(id);
   if (r.state === "ready") {
-    const works = { kubectl: "The Kubernetes tab works now.", gh: "PRs and Issues work now.", psql: "Saved Postgres connections work now.", docker: "Databases in containers show now.", python: "SQLite files open now.", figcraft: "Designs open now.", draw: "Drawings open now.", kilo: "Restart Kilo Code to use the plugin." }[id] ?? p.need;
+    const works = { kubectl: "The Kubernetes tab works now.", gh: "PRs and Issues work now.", psql: "Saved Postgres connections work now.", docker: "Databases in containers show now.", python: "SQLite files open now.", figcraft: "Designs open now.", draw: "Drawings open now.", drawio: "Diagrams open now.", kilo: "Restart Kilo Code to use the plugin." }[id] ?? p.need;
     const v = versionIn(r.label);
     return { ok: true, title: id === "gh" ? "GitHub is signed in" : `${p.name} is ready`, body: `${v ? `Found version ${v}. ` : ""}${works}` };
   }
   if (code) return { ok: false, title: `The command stopped with code ${code}`, body: `${p.name}: ${r.label.toLowerCase()}. The terminal tab says why.` };
-  if (r.state === "missing" || r.state === "off") return { ok: false, find: !["figcraft", "draw", "helper", "chrome"].includes(id), title: ["figcraft", "draw"].includes(id) ? `${p.name} still isn't downloaded` : `Still can't find ${p.name}`, body: ["figcraft", "draw"].includes(id) ? "The terminal tab may say why." : `It may be in a folder Herdr doesn't look in${mac ? "" : " yet"}.` };
+  if (r.state === "missing" || r.state === "off") return { ok: false, find: !["figcraft", "draw", "drawio", "helper", "chrome"].includes(id), title: ["figcraft", "draw", "drawio"].includes(id) ? `${p.name} still isn't downloaded` : `Still can't find ${p.name}`, body: ["figcraft", "draw", "drawio"].includes(id) ? "The terminal tab may say why." : `It may be in a folder Herdr doesn't look in${mac ? "" : " yet"}.` };
   return { ok: false, title: `${p.name} still needs a step`, body: `${r.label}.` };
 }

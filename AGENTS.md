@@ -1,6 +1,6 @@
 # Workdeck, for coding agents
 
-Workdeck is a layout for the [Herdr](https://herdr.dev) desktop app: 33 mods (small JavaScript interfaces), a layout, keys, two Go helpers and add-ons for running Claude Code, OpenCode and Kilo Code side by side. There is no build step and nothing to install.
+Workdeck is a layout for the [Herdr](https://herdr.dev) desktop app: 34 mods (small JavaScript interfaces), a layout, keys, two Go helpers and add-ons for running Claude Code, OpenCode and Kilo Code side by side. There is no build step and nothing to install.
 
 **Each folder has a `README.md`** with its purpose, what to watch out for and what each file does. Read it before opening the code, and name the files you used from it. If it answers the question, you don't need to read more. `mods/README.md` lists every mod.
 

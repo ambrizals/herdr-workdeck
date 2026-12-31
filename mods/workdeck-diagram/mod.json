@@ -1,0 +1,1 @@
+{ "place": "none", "title": "Diagrams", "palette": [{ "title": "Diagrams", "command": "workdeck-topbar.diagrams", "args": {}, "words": "drawio draw.io diagram uml dfd architecture flowchart template" }] }

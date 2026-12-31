@@ -166,7 +166,7 @@ export default class SetupCheck extends View {
 
   dialog(t, p) {
     const id = p.install, part = C.part(id), r = S.row(id), fix = p.fix ?? r.fix, env = S.where(), close = () => closeOverlay(p.overlay);
-    const verb = p.fix ? "Link" : { docker: r.state === "step" ? "Start" : "Install", figcraft: "Download", draw: "Download" }[id] ?? (r.state === "old" ? "Update" : r.state === "step" ? "Fix" : "Install");
+    const verb = p.fix ? "Link" : { docker: r.state === "step" ? "Start" : "Install", figcraft: "Download", draw: "Download", drawio: "Download" }[id] ?? (r.state === "old" ? "Update" : r.state === "step" ? "Fix" : "Install");
     const why = p.fix ? "Herdr looks in a few folders only. This puts a link to your file in one of them:"
       : r.state === "wait" ? "Looking at this computer…" : r.state === "ready" ? r.why
       : fix?.from === "Homebrew" ? `${part.need} Homebrew is on this Mac, so this will do it:` : fix ? r.why

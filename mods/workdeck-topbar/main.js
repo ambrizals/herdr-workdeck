@@ -71,6 +71,7 @@ const KIND_COLORS = { read: "#5b9dff", write: "#3ecf8e", run: "#f0883e" };
 import { openFile, openDiff } from "./file-tab.js";
 import { checkBar } from "./check-bar.js"; // the setup check
 import { drawingOf, drawBar, drawCommand, watchDiagram } from "./draw-tab.js";
+import { diagramOf, diagramBar, diagramCommand } from "./diagram-tab.js";
 import { barAway, hasDesign } from "./design-full.js";
 import { designOf, opened, openOutside, openDesigns, press, wake, promptFor } from "./design-tab.js";
 
@@ -143,7 +144,8 @@ export default class TopBar extends View {
         if (asked?.startsWith("module:")) { openModule(asked.slice(7)); continue; } // the shortcuts of DB Explorer and Kubernetes
         if (asked === "drawings" && isOff("draw")) { tellOff("draw"); continue; }
         if (asked === "designs" && isOff("figcraft")) { tellOff("figcraft"); continue; }
-        if (drawCommand(asked, cx)) continue;
+        if (asked === "diagrams" && isOff("diagram")) { tellOff("diagram"); continue; }
+        if (drawCommand(asked, cx) || diagramCommand(asked, cx)) continue;
         if (asked === "designs" || asked?.startsWith("designs:")) openDesigns(asked === "designs" ? null : decodeURIComponent(asked.slice(8))).catch((e) => herdrAll.notify({ title: "Couldn't open FigCraft", body: String(e?.message ?? e), level: "error" }));
         else if (asked === "outside") openOutside("https://www.google.com").catch((e) => herdrAll.notify({ title: "Couldn't open your browser", body: String(e?.message ?? e), level: "error" }));
         else if (asked === "address") { this.address?.focus(); cx.notify(); }
@@ -402,7 +404,7 @@ export default class TopBar extends View {
   }
 
   // A Browser tab closed takes its page along, also when it was the last one and no copy of that mod is left to do it.
-  /** When a page was last in front and awake: after a while without one, its server ends (workdeck-draw, workdeck-figcraft). */
+  /** When a page was last in front and awake: after a while without one, its server ends (workdeck-draw, workdeck-diagram, workdeck-figcraft). */
   seePage() { const f = shared("cockpit.web.front"); if (f?.id && !f.asleep) (this.pageSeen ??= new Map()).set(f.id, Date.now()); }
   pageRested(id) { const at = this.pageSeen?.get(id); if (at === undefined || Date.now() - at < REST) return false; this.pageSeen.set(id, Date.now()); return true; }
   closePages(cx) {
@@ -721,7 +723,7 @@ export default class TopBar extends View {
       .on_mouse_up("left", (e, cx) => { if (finishJsDrag(herdrAll, cx, null, Date.now(), e?.position)) cx.notify(); })
       .child(h_flex().id("top-info").flex_1().min_w(0).h_full().gap(12).items_center().overflow_hidden()
         .on_size_change(({ width }, cx) => { if (width !== this.width) { this.width = width; cx.notify(); } })
-        .children(!p ? this.waiting(t) : this.fileOf(p) ? [this.fileBar(t, p, this.fileOf(p))] : p.mod === "cockpit-browser" ? [drawingOf(shared("cockpit.web.front")) ? drawBar(this, t, shared("cockpit.web.front"), drawingOf(shared("cockpit.web.front"))) : designOf(shared("cockpit.web.front")) ? this.designBar(t) : this.browserBar(t)]
+        .children(!p ? this.waiting(t) : this.fileOf(p) ? [this.fileBar(t, p, this.fileOf(p))] : p.mod === "cockpit-browser" ? [drawingOf(shared("cockpit.web.front")) ? drawBar(this, t, shared("cockpit.web.front"), drawingOf(shared("cockpit.web.front"))) : diagramOf(shared("cockpit.web.front")) ? diagramBar(this, t, shared("cockpit.web.front"), diagramOf(shared("cockpit.web.front"))) : designOf(shared("cockpit.web.front")) ? this.designBar(t) : this.browserBar(t)]
           : p.mod === "workdeck-db-explorer" && shared("workdeck-db-explorer.top")?.[p.pane] ? [dbBar(this, t, p, shared("workdeck-db-explorer.top")[p.pane])]
           : p.mod === "workdeck-setup-check" ? [checkBar(this, t)]
           : p.mod === "kube" && shared("kube.top")?.[p.pane] ? [this.kubeBar(t, p, shared("kube.top")[p.pane])] : view ? [this.back(t, view), this.subagents(t, p, view)].filter(Boolean) : [this.title(t, p), this.usage(t, p), this.subagents(t, p)].filter(Boolean)))

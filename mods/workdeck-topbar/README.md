@@ -7,7 +7,7 @@
 - Every page and tab uses this bar. Add a small `*-bar.js` or `*-tab.js` file for a new one, with a short hook in `main.js`; don't draw a second header.
 - `helper.mjs` is the program that answers what mods ask again and again. A new question is a new entry in its `jobs`, with everything that comes in checked. `helper.js` asks it, and works without it too.
 - The helper listens on 127.0.0.1 only and needs a key.
-- `file-tab.js`, `design-tab.js` and `draw-tab.js` open tabs for files, FigCraft and drawings.
+- `file-tab.js`, `design-tab.js`, `draw-tab.js` and `diagram-tab.js` open tabs for files, FigCraft, drawings and draw.io diagrams.
 - `modules.js` knows which parts are turned off.
 
 ## Files
@@ -21,6 +21,7 @@
 | `design-tab.js` | FigCraft in a tab of its own: a page of the Browser tab (mods/cockpit-browser), from the server in this folder |
 | `design-full.js` | When this bar is hidden for a FigCraft tab, which has its own header. Known before the page has loaded, so the bar doesn't flash |
 | `drag.js` | Dual-engine cross-surface drag (Workspace / Tab / Pane) + edge auto-scroll |
+| `diagram-tab.js` | Diagrams (mods/workdeck-diagram): the same for draw.io, with its versions and what to do when a file changed on both sides |
 | `draw-tab.js` | Drawings (mods/workdeck-draw): a page of the Browser tab, and what the top bar shows for it |
 | `file-tab.js` | Opens files and diffs in tabs of their own, for the Files and Git panels, the diff's edit button and links in terminals |
 | `fill.mjs` | Fills OpenCode's and Kilo's windows up to the border |

@@ -51,10 +51,14 @@ is not in this repository: it is downloaded from its releases.
 workdeck-draw shows Excalidraw, https://github.com/excalidraw/excalidraw (MIT). Excalidraw and the packages it
 needs are not in this repository: they are downloaded from npm, with their licences listed beside them.
 
+workdeck-diagram shows draw.io, https://github.com/jgraph/drawio (Apache-2.0, by draw.io Ltd and draw.io AG). Its icon
+and shape libraries have terms of their own, in its repository. draw.io itself is not in this repository: it is
+downloaded from there. The templates in workdeck-diagram/templates were made for Workdeck.
+
 extras/cockpit-browser changes the browser of Cockpit, https://github.com/quaresc/cockpit (1.10.9), MIT. Cockpit itself
 is not in this repository; changes.patch and patch-shell.py hold lines of it, and its licence is beside them.
 
 In every changed copy, names of the mods it refers to were changed to workdeck-*.
 Everything else, by the author of this repository: workdeck-asks, workdeck-balance,
-workdeck-draw, workdeck-figcraft, workdeck-panel-ghost, workdeck-panel-toggle, workdeck-setup-check, workdeck-side-menu, workdeck-sub-list,
+workdeck-diagram, workdeck-draw, workdeck-figcraft, workdeck-panel-ghost, workdeck-panel-toggle, workdeck-setup-check, workdeck-side-menu, workdeck-sub-list,
 workdeck-subagents, workdeck-yt-queue, scripts/ and extras/.

@@ -1,0 +1,54 @@
+<mxfile>
+  <diagram id="page-1" name="Use case">
+    <mxGraphModel grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1169" pageHeight="827" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="system" value="Web shop" style="swimlane;startSize=30;html=1;collapsible=0;fontStyle=1;fillColor=#f5f5f5;strokeColor=#999999;swimlaneFillColor=none;" vertex="1" parent="1">
+          <mxGeometry x="200" y="40" width="520" height="400" as="geometry" />
+        </mxCell>
+        <mxCell id="customer" value="Customer" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;outlineConnect=0;" vertex="1" parent="1">
+          <mxGeometry x="70" y="190" width="36" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="staff" value="Staff" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;outlineConnect=0;" vertex="1" parent="1">
+          <mxGeometry x="810" y="190" width="36" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="find" value="Find a product" style="ellipse;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="250" y="100" width="170" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="buy" value="Buy" style="ellipse;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="250" y="210" width="170" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="track" value="Follow my order" style="ellipse;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="250" y="330" width="170" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="pay" value="Pay" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1">
+          <mxGeometry x="510" y="160" width="170" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="stock" value="Change stock" style="ellipse;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1">
+          <mxGeometry x="510" y="300" width="170" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="line-1" value="" style="html=1;endArrow=none;" edge="1" parent="1" source="customer" target="find">
+          <mxGeometry relative="1" as="geometry">
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="line-2" value="" style="html=1;endArrow=none;" edge="1" parent="1" source="customer" target="buy">
+          <mxGeometry relative="1" as="geometry">
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="line-3" value="" style="html=1;endArrow=none;" edge="1" parent="1" source="customer" target="track">
+          <mxGeometry relative="1" as="geometry">
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="line-4" value="" style="html=1;endArrow=none;" edge="1" parent="1" source="staff" target="stock">
+          <mxGeometry relative="1" as="geometry">
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="line-5" value="«include»" style="html=1;endArrow=open;endSize=10;dashed=1;" edge="1" parent="1" source="buy" target="pay">
+          <mxGeometry relative="1" as="geometry">
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
