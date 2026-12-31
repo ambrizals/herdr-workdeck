@@ -1,5 +1,5 @@
-// The row under a space's name: its branch, how its last GitHub Actions run went and its last tag. A part that there
-// is nothing to say about isn't drawn. The branch opens a menu to switch it (BranchMenu, a popup of this same mod).
+// The row of facts on a space's page: its branch, how its last GitHub Actions run went, its last tag and its Playwright.
+// A part that there is nothing to say about isn't drawn. The branch opens a menu to switch it (BranchMenu, a popup of this same mod).
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { exec, theme, panes, props, settings, openOverlay, closeOverlay, nextCommand, keys, window as app } from "herdr";
@@ -41,7 +41,7 @@ export class Facts {
         const git = r.code === 0 ? F.parseGit(r.stdout) : r.code === 3 ? null : f.git;
         if (git?.branch !== f.git?.branch || git?.oid !== f.git?.oid) f.runsAt = 0;
         if (git?.branch !== f.git?.branch) f.run = null;
-        if (JSON.stringify(git) !== JSON.stringify(f.git)) { f.git = git; cx.notify(); }
+        if (JSON.stringify(git) !== JSON.stringify(f.git)) { if (f.git !== undefined) this.changed?.(); f.git = git; cx.notify(); }
       } catch { /* it stays as it was */ }
       f.gitBusy = false; f.gitAt = Date.now();
     });
@@ -73,18 +73,29 @@ export class Facts {
         .child(div().truncate().text_size(11.5).text_color(t.muted).child(line)))
       .children(end ? [end] : []);
   }
-  row(t, m) {
-    const f = this.known.get(this.key(m)), g = f?.git, now = Date.now();
-    if (!g || (!g.branch && !g.oid)) return null;
+  // info: what workdeck-tests says of this space's Playwright, add: opens its window; width: the page's.
+  row(t, m, { info = null, width = 800, add = null } = {}) {
+    const f = this.known.get(this.key(m)), g = f?.git, now = Date.now(), git = Boolean(g && (g.branch || g.oid)), play = F.playwrightPart(info);
     const icon = (path) => h_flex().size(22).flex_none().items_center().justify_center().rounded(6).bg(t.foreground.slice(0, 7) + "12").child(svg(path).size(12).text_color(t.muted));
-    const web = F.webOf(g.url), run = f.run && F.runLines(f.run.run, f.run.jobs, now), el = h_flex().id("space-facts").flex_none().flex_wrap().gap(10);
-    el.child(this.part(t, "fact-branch", icon(CHROME("git-branch")), g.branch ?? `No branch, at ${g.oid.slice(0, 7)}`, F.branchLine(g), svg(CHROME("chevron-down")).size(12).mr(3).text_color(t.dim),
-      () => openOverlay({ mod: "workdeck-space-page", kind: "popup", ...F.under(this.edges, settings()?.zoom), height: 420, props: { branches: { top: g.top, on: m.machine, from: g.branch } } }))
-      .on_mouse_down("left", (e) => { this.edges = e.bounds; })); // a click doesn't say where the button is
-    if (run) el.child(this.part(t, "fact-run", mark(t, run.kind), run.title, run.line,
-      div().flex_none().px(9).h(24).flex().items_center().rounded(7).bg(t.foreground.slice(0, 7) + "0f").text_size(12).font_medium().text_color(t.foreground).child("View run"), () => this.open(m, f), run.kind === "bad" ? t.ansi1 : null));
-    if (g.tag) el.child(this.part(t, "fact-tag", icon("mods/git-panel/tag.svg"), g.tag.name, F.tagLine(g.tag, now), null, web ? (_e, cx) => cx.open_url(`${web}/tree/${g.tag.name.split("/").map(encodeURIComponent).join("/")}`) : null));
-    return el;
+    const press = (label) => div().flex_none().px(9).h(24).flex().items_center().rounded(7).bg(t.foreground.slice(0, 7) + "0f").text_size(12).font_medium().text_color(t.foreground).child(label);
+    const parts = [];
+    if (git) {
+      const web = F.webOf(g.url), run = f.run && F.runLines(f.run.run, f.run.jobs, now);
+      parts.push(this.part(t, "fact-branch", icon(CHROME("git-branch")), g.branch ?? `No branch, at ${g.oid.slice(0, 7)}`, F.branchLine(g), svg(CHROME("chevron-down")).size(12).mr(3).text_color(t.dim),
+        () => openOverlay({ mod: "workdeck-space-page", kind: "popup", ...F.under(this.edges, settings()?.zoom), height: 420, props: { branches: { top: g.top, on: m.machine, from: g.branch } } }))
+        .on_mouse_down("left", (e) => { this.edges = e.bounds; })); // a click doesn't say where the button is
+      if (run) parts.push(this.part(t, "fact-run", mark(t, run.kind), run.title, run.line, press("View run"), () => this.open(m, f), run.kind === "bad" ? t.ansi1 : null));
+      if (g.tag) parts.push(this.part(t, "fact-tag", icon("mods/git-panel/tag.svg"), g.tag.name, F.tagLine(g.tag, now), null, web ? (_e, cx) => cx.open_url(`${web}/tree/${g.tag.name.split("/").map(encodeURIComponent).join("/")}`) : null));
+    }
+    const need = play ? F.wordsWidth(play) : 0;
+    if (play) {
+      const lead = play.warn ? div().size(20).flex_none().rounded(10).flex().items_center().justify_center().bg(`${t.ansi3.slice(0, 7)}2e`).text_size(12).font_bold().text_color(t.ansi3).child("!") : icon("mods/workdeck-space-page/play.svg");
+      parts.push(this.part(t, "fact-playwright", lead, play.title, play.line, play.action ? press(play.action) : null, play.action ? () => add(play.kind) : null, play.warn ? t.ansi3 : null).min_w(Math.min(Math.max(210, need), Math.max(210, width))));
+    }
+    if (!parts.length) return null;
+    const rows = F.factRows(parts.length, width, need);
+    if (rows) return v_flex().id("space-facts").flex_none().gap(10).children(rows.map((r) => h_flex().flex_none().gap(10).children(r.map((i) => parts[i].min_w(0)))));
+    return h_flex().id("space-facts").flex_none().flex_wrap().gap(10).children(parts);
   }
 }
 

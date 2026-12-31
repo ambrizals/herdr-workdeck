@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import * as C from "./checks.js";
 
 const mac = { mac: true, brew: "/opt/homebrew/bin/brew", home: "/Users/ana", mods: "/Users/ana/.config/herdr-app/mods", anyAgent: true };
@@ -119,5 +120,38 @@ test("check.sh finds programs in a made-up computer", () => {
     assert.equal(ask("draw").hide, "1");
     put(path.join(mods, "workdeck-draw/mod.json"), "{}"); assert.equal(ask("draw").ready, undefined);
     put(path.join(top, "data/workdeck-draw/versions/1/ready.json"), "{}"); assert.equal(ask("draw").ready, "1");
+  } finally { fs.rmSync(top, { recursive: true }); }
+});
+
+test("k6: not a problem until a space has API cases; how it is installed and what works after", () => {
+  const unused = s("k6", {});
+  assert.deepEqual([unused.state, unused.label, unused.action], ["off", "Not used", "Set up"]);
+  assert.doesNotMatch(unused.why, /wasn't found/);
+  const needed = s("k6", { used: "1" });
+  assert.deepEqual([needed.state, needed.label, needed.action], ["missing", "Not found", "Install"]);
+  assert.equal(needed.fix.command, "brew install k6");
+  const there = s("k6", { path: "/opt/homebrew/bin/k6", version: "k6 v2.2.0 (go1.25)" });
+  assert.equal(there.state, "ready");
+  assert.equal(C.resultOf("k6", there).body, "Found version 2.2.0. API cases in Tests run now.");
+  assert.deepEqual(C.MODULES.find((m) => m.id === "tests").uses, ["k6"]);
+});
+test("check.sh: k6 where an app from the Dock wouldn't look, and used only for API cases", () => {
+  const top = fs.mkdtempSync(path.join(os.tmpdir(), "setup-k6-")), root = path.join(top, "root"), mods = path.join(top, "mods"), here = path.dirname(fileURLToPath(import.meta.url));
+  const put = (f, body) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, body, { mode: 0o755 }); };
+  try {
+    put(path.join(mods, "workdeck-setup-check/check.sh"), fs.readFileSync(path.join(here, "check.sh")));
+    put(path.join(top, "data/workdeck-setup-check/test-root"), root);
+    fs.mkdirSync(path.join(root, "home"), { recursive: true });
+    const ask = (...folders) => C.parseFacts(execFileSync("/bin/sh", [path.join(mods, "workdeck-setup-check/check.sh"), "k6", "full", ...folders], { encoding: "utf8" }));
+    const api = path.join(top, "api shop"), ui = path.join(top, "ui shop");
+    for (const [dir, type] of [[api, "api"], [ui, "ui"]]) { put(path.join(dir, "tests/config.yaml"), "environments: {}\n"); put(path.join(dir, "tests/cases/a.yaml"), `cases:\n  - id: A\n    type: ${type}\n`); }
+    assert.equal(ask(ui).used, undefined);
+    assert.equal(ask(ui, api).used, "1");
+    for (const at of ["opt/homebrew/bin/k6", "home/go/bin/k6", "home/.local/bin/k6"]) {
+      put(path.join(root, at), "#!/bin/sh\necho k6 v2.2.0\n");
+      assert.equal(ask().path, path.join(root, at));
+      assert.equal(ask().version, "k6 v2.2.0");
+      fs.rmSync(path.join(root, at));
+    }
   } finally { fs.rmSync(top, { recursive: true }); }
 });

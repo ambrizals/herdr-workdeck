@@ -9,7 +9,7 @@ A dark workspace for running several coding agents at once. The left sidebar lis
 - **Whole window**: theme `moss` when dark, `paper` when light. Dividers are 1px in the border color.
 - **Left sidebar**, 300px, which is also its minimum, up to 480px. From the top: name and search (46px); filters (All, Needs you, Running) and Spaces, a 44px row for each project with a colored initial, its tabs and agents, and its status in a pill; Tabs, one outlined card for each tab, with its panes and subagents inside; Balance, one row for each provider; YouTube Music while it plays; Settings, Setup check with a count of what needs attention, and Add machine.
 - **Top bar**, 42px: agent icon and tab name, a pill with the context bar and percentage, a pill with the cost in an inner pill and the model's name, then the window buttons, the sidebar icon and the right panel's tabs.
-- **Space page**, in place of the centre and right panel: the project's name, folder and buttons, a red banner for a waiting question, and its tabs as cards in one to three columns. The top bar then holds search.
+- **Space page**, in place of the centre and right panel: a red banner for a waiting question, and its tabs as cards in one to three columns. The top bar then holds the project's name, folder and buttons.
   Under the name: up to three boxes, for the branch (changes, to push; opens a menu to switch or make one), the last GitHub Actions run (opens its window) and the last tag. What isn't there has no box.
   Under the tabs: **History**, a list by day with All, one chip for each agent found, and Terminals, a search, eight rows and then 20 more at a time. It joins the agents' own conversations of the folder (`workdeck-spaces/talks.mjs`) with the closed terminals. A row shows model, folder, cost and time, or Read and Continue, Go to tab or Open again under the pointer. Reading one replaces the page: a conversation as blocks with the work between folded into lines, a terminal as its text. The top bar then holds back, its title, Find, Copy all and the same action.
 - **Centre**: terminal panes with 1px borders, 10px corners and 8px gaps. The focused pane's border is the accent color. Terminal padding is 12px at the sides and none above or below, so full-screen programs fill the pane.
@@ -62,7 +62,7 @@ root (row)
 - Kilo reports no status until `extras/kilo/herdr-status.js` is in its plugin folder.
 - Mods can't import from each other's folders, so files such as `slide.js` are in several. Change them all together.
 - An installed original of a borrowed mod is never replaced. The panel then works without the changes made here.
-- FigCraft is downloaded on first use, and agents get its tools only after `node mods/workdeck-figcraft/connect.mjs`. Ask before running that: it changes their settings. The same goes for Excalidraw and `node mods/workdeck-draw/connect.mjs`, and for draw.io and `node mods/workdeck-diagram/connect.mjs`.
+- FigCraft is downloaded on first use, and agents get its tools only after `node mods/workdeck-figcraft/connect.mjs`. Ask before running that: it changes their settings. The same goes for Excalidraw and `node mods/workdeck-draw/connect.mjs`, for draw.io and `node mods/workdeck-diagram/connect.mjs`, and for the end-to-end test agents and `node mods/workdeck-tests/agents/connect.mjs`.
 - `terminal_padding` is `[horizontal, vertical]`.
 
 ## Done when

@@ -24,6 +24,7 @@ export const PARTS = [
   { id: "figcraft", group: "features", name: "FigCraft", about: "Interface designs", need: "Designs open in it.", how: "data/workdeck-figcraft" },
   { id: "draw", group: "features", name: "Excalidraw", about: "Drawings", need: "Drawings open in it.", how: "data/workdeck-draw" },
   { id: "drawio", group: "features", name: "draw.io", about: "Diagrams", need: "Diagrams open in it.", how: "data/workdeck-diagram" },
+  { id: "k6", group: "features", name: "k6", about: "API cases in Tests", need: "API cases run with it. It is installed once and every project uses it.", page: "https://grafana.com/docs/k6/latest/set-up/install-k6/", brew: brew("k6"), how: "k6 version" },
   { id: "chrome", group: "features", name: "Google Chrome", about: "YouTube Music. Needs Allow JavaScript from Apple Events", need: "The YouTube Music player in the sidebar controls a Chrome tab.", page: "https://www.google.com/chrome/", brew: { ...brew("google-chrome", true), changes: "adds the Google Chrome app" }, how: "the Applications folder" },
 ];
 /** What can be turned off (shared "modules.off"), and the programs only it needs. Agents' status and the Inbox can't be: you would miss a question. */
@@ -33,7 +34,7 @@ export const MODULES = [
   { id: "figcraft", name: "FigCraft", about: "Interface designs, in the + menu", uses: ["figcraft"] },
   { id: "draw", name: "Drawings", about: "Excalidraw, in the + menu and its shortcut", uses: ["draw"] },
   { id: "diagram", name: "Diagrams", about: "draw.io, in the + menu", uses: ["drawio"] },
-  { id: "tests", name: "Tests", about: "Test cases with k6 and Playwright, in the + menu", uses: [] },
+  { id: "tests", name: "Tests", about: "Test cases with k6 and Playwright, in the + menu", uses: ["k6"] },
   { id: "prs", name: "PRs", about: "The panel on the right", uses: ["gh", "helper"] },
   { id: "issues", name: "Issues", about: "The panel on the right", uses: ["gh"] },
   { id: "music", name: "YouTube Music", about: "The player in the sidebar, and its background program", uses: ["chrome"] },
@@ -134,6 +135,7 @@ export function stateOf(id, facts, env = {}) {
       // Being stopped is normal for many people, so it makes no noise.
       return { state: "step", label: "Not running", why: `Docker ${v ? `${v} ` : ""}is installed, but it isn't running. Databases in containers show once it runs.${fix ? "" : " Start it the way you usually do."}`, fix, page: p.page, quiet: true, action: "Start" };
     }
+    case "k6": return facts.path ? ready() : gone(used, { why: used ? `${p.need} It wasn't found on ${here}.` : p.need });
     case "psql": case "kubectl": return facts.path ? ready() : gone(used);
     case "python": return facts.standin ? apple : facts.path ? ready() : gone(used);
     case "figcraft": case "draw": case "drawio": {
@@ -217,7 +219,7 @@ export function ago(at, now = Date.now()) {
 export function resultOf(id, r, { code = null, mac = true } = {}) {
   const p = part(id);
   if (r.state === "ready") {
-    const works = { kubectl: "The Kubernetes tab works now.", gh: "PRs and Issues work now.", psql: "Saved Postgres connections work now.", docker: "Databases in containers show now.", python: "SQLite files open now.", figcraft: "Designs open now.", draw: "Drawings open now.", drawio: "Diagrams open now.", kilo: "Restart Kilo Code to use the plugin." }[id] ?? p.need;
+    const works = { k6: "API cases in Tests run now.", kubectl: "The Kubernetes tab works now.", gh: "PRs and Issues work now.", psql: "Saved Postgres connections work now.", docker: "Databases in containers show now.", python: "SQLite files open now.", figcraft: "Designs open now.", draw: "Drawings open now.", drawio: "Diagrams open now.", kilo: "Restart Kilo Code to use the plugin." }[id] ?? p.need;
     const v = versionIn(r.label);
     return { ok: true, title: id === "gh" ? "GitHub is signed in" : `${p.name} is ready`, body: `${v ? `Found version ${v}. ` : ""}${works}` };
   }

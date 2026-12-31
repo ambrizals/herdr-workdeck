@@ -22,7 +22,7 @@ Each folder is one Herdr mod: `mod.json` describes it, `main.js` draws it. Its R
 | [workdeck-rename](workdeck-rename/README.md) | Rename | The small window that renames a terminal |
 | [workdeck-setup-check](workdeck-setup-check/README.md) | Setup check | What Workdeck needs, what is installed, how to install the rest, and the switches for parts nobody uses |
 | [workdeck-side-menu](workdeck-side-menu/README.md) | More panels | The menu with the right panel's tabs that don't fit in the top bar |
-| [workdeck-space-page](workdeck-space-page/README.md) | Space page | The page of a space: its question, its tabs as cards, and its History |
+| [workdeck-space-page](workdeck-space-page/README.md) | Space page | The page of a space: its question, Git and Playwright facts, its tabs as cards, and its History |
 | [workdeck-spaces](workdeck-spaces/README.md) | Spaces | The list of spaces in the sidebar, closed spaces, and spaces in a window of their own |
 | [workdeck-sub-list](workdeck-sub-list/README.md) | Subagent list | The list behind the subagents button in the top bar |
 | [workdeck-subagents](workdeck-subagents/README.md) | Subagent history | What a subagent was asked, thought, ran and said |

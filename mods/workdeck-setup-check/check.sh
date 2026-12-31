@@ -79,6 +79,14 @@ kubectl)
   PATH="$HOME/google-cloud-sdk/bin:$R/opt/homebrew/share/google-cloud-sdk/bin:$R/usr/local/share/google-cloud-sdk/bin:$R/usr/lib/google-cloud-sdk/bin:$R/snap/bin:$HOME/.local/bin:$HOME/bin:$HOME/.krew/bin:$R/opt/homebrew/bin:$R/opt/homebrew/sbin:$R/usr/local/bin:$PATH"
   p=$(command -v kubectl); [ -e "$HOME/.kube/config" ] && say used 1
   say path "$p"; [ -n "$p" ] && version "$p" version --client;;
+k6)
+  # The folders of workdeck-tests/node.sh: an app started from the Dock doesn't have the terminal's PATH.
+  p=$(PATH="$PATH:$R/opt/homebrew/bin:$R/usr/local/bin:$HOME/.local/bin:$HOME/go/bin"; command -v k6)
+  # Used when a space has tests with an API case.
+  for f in "$@"; do
+    [ -f "$f/tests/config.yaml" ] && cat "$f"/tests/cases/*.yaml "$f"/tests/cases/*.yml 2>/dev/null | grep -Eq "(^|[{,[:space:]-])type:[[:space:]]*[\"']?api([\"'[:space:],}#]|\$)" && { say used 1; break; }
+  done
+  say path "$p"; [ -n "$p" ] && version "$p" version;;
 figcraft)
   [ -f "$mods/workdeck-figcraft/paths.mjs" ] || { say hide 1; exit 0; }
   v=$(sed -n 's/^export const VERSION = "\([^"]*\)".*/\1/p' "$mods/workdeck-figcraft/paths.mjs"); d="$data/workdeck-figcraft"

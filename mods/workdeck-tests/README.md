@@ -33,7 +33,7 @@ For driving the tab from a script: `workdeck-tests.do:<space>:press:<id>` presse
 - `tests/api/*.js`: k6 scripts, one per feature; each exports `cases({ "ID": ({ me, data, given }) => {...} })`.
 - `tests/lib/case.js`: the helper the k6 scripts import (copied by `init`).
 - `tests/lib/ui.js`: the helper the Playwright tests import (copied by `init`): `setupCase`, `expectEqual`, `expectVisible`, `saveSignIn`, `DATA`, `UI`, `API`.
-- `tests/ui/*.spec.js` and `playwright.config.js`: the Playwright tests; each test's title starts with its case id. The project installs Playwright, never the tests.
+- `tests/ui/*.spec.js` and `playwright.config.js`: the Playwright tests; each test's title starts with its case id. Tests never installs Playwright by itself (see below).
 
 ## Rules that matter
 
@@ -55,18 +55,41 @@ For driving the tab from a script: `workdeck-tests.do:<space>:press:<id>` presse
 - A case with no checks is `error`, never `passed`.
 - Results go to `data/workdeck-tests/<project>/` in the Herdr folder (`TESTS_DATA` or `--data` changes it), one JSON file per run.
 - A failed ui case keeps its evidence in a folder beside the run's JSON (`<run>/<place>.png`); it is never written into the project.
-- `TESTS_K6` names the k6 program (default `k6` on the PATH). A ui case needs `node_modules/.bin/playwright` in the project; nothing is installed.
+- `TESTS_K6` names the k6 program (default `k6` on the PATH; Setup check has a row for it). Nothing is installed.
+
+## Which Playwright runs
+
+`playwright.mjs` answers this for the runner, the Tests tab and the space's page. It reads files and runs nothing of a project.
+
+1. The project's own `@playwright/test`, also one hoisted to the top of its workspace.
+2. Else the one installed for the whole computer: in `npm root -g` of the Node that runs, or the global folders of pnpm, yarn and bun. It runs with `NODE_PATH` set for that program only. Node ignores `NODE_PATH` for ES modules, so a project with `"type": "module"` in the nearest `package.json`, or `.mjs`/`.mts` specs or config, needs its own.
+3. Else UI cases can't run; the message gives the command.
+
+The Chromium build comes from `playwright-core/browsers.json`: the headless shell, or full Chromium with `headless: false` or `channel: "chromium"` in the config. It is looked for in `PLAYWRIGHT_BROWSERS_PATH`, else `~/Library/Caches/ms-playwright` (Linux: `~/.cache/ms-playwright`). A config with another `channel`, or only Firefox or WebKit, is left alone.
+
+The answer of `npm root -g` is kept for 10 minutes in `data/workdeck-tests/npm-root.json`. npm prints `***` for parts of a path that look like a token; then the `lib/node_modules` beside Node is used. `TESTS_GLOBAL_ROOTS` (a path list, empty for none) replaces the global folders, for tests.
+
+`node tests.mjs playwright [--project <folder>]` prints it: `show` (false without tests or UI cases), `state` (`project`, `global`, `unusable`, `missing`), `ready`, `fix` (`add`, `download`), `why`, and the commands per package manager.
+
+The "Add Playwright" and "Download Chromium" window (`add-window.js`, words in `add-model.js`) shows the command, why that package manager (the lock file, also of the workspace above), what it changes and how to undo it. Only "Run in a terminal tab" runs it, in the project's folder.
+
+On the space's page a part says which one is used. It is drawn only when the folder has `tests/config.yaml` and a UI case, the space is on this computer and Tests is not turned off in Setup check. It looks again when the page opens, when the window comes back, when Git's state changes and when an install it started ends; it does not poll.
 
 ## Files
 
 | File | What |
 |---|---|
+| `tests.sh` | The command as one path, for people and agents: `sh tests.sh state --brief` (runs `tests.mjs` through `node.sh`). The end-to-end test agents that use it are in [agents/](agents/README.md) |
+| `agents/connect.mjs` | Adds those agents to OpenCode, Kilo and Claude Code, and takes them out again |
+| `agents/build.mjs` | Makes the agent files of each tool from `agents/roles/` |
 | `tests.mjs` | The command: init, check, list, run, and what the screen calls |
 | `yaml.mjs` | Reads the small part of YAML the files use; refuses the rest with the line number |
 | `config.mjs` | Reads and checks the config, the case files and the scripts, all problems at once |
 | `order.mjs` | Which cases run, and in which order, with what they need |
 | `data.mjs` | Random values from a seed |
 | `secrets.mjs` | Gets secrets by name; hides them in text, data and results |
+| `playwright.mjs` | Which Playwright and Chromium a project uses, and what would add either |
+| `add-window.js`, `add-model.js` | The window that adds Playwright or downloads Chromium |
 | `run.mjs` | The safety check, sign-ins, running k6 and Playwright, the results |
 | `results.mjs` | Where results go; earlier runs; the commit and branch |
 | `lib/case.js` | The k6 helper: `cases`, `expect`, `give`, `API` |
@@ -134,7 +157,7 @@ Reads the files, the results and the tools. It sends no request and reads no sec
 - `confirmation`: `matches` (the steps, data, rows, needs, type and script are the ones confirmed), `changed` (confirmed, but they differ now), `unconfirmed` (never confirmed, or `confirmed.json` is damaged). The title and the description are not part of it.
 - `tools`: the programs a run of the case uses (`k6`, `playwright`), the needed cases and the signing ui case included.
 - `last`: the newest run that has the case: `status`, `run` (file name), `when`, `duration_ms`, `cause` (for a blocked case), `message`, and `failed_checks` (`name`, `expected`, `actual`).
-- `tools`: `k6` (the program answers `version`) and `playwright` (`node_modules/.bin/playwright` exists).
+- `tools`: `k6` (the program answers `version`) and `playwright` (one of the project or of the computer can run, with its browser). With a UI case there is also `ui` (`state`, `fix`, `version`, `why`) and `playwrightWhy`, the sentence shown when it can't.
 
 ### The saving commands
 

@@ -71,6 +71,7 @@ const KIND_COLORS = { read: "#5b9dff", write: "#3ecf8e", run: "#f0883e" };
 
 import { openFile, openDiff } from "./file-tab.js";
 import { checkBar } from "./check-bar.js"; // the setup check
+import { spaceBar } from "./space-bar.js";
 import { drawingOf, drawBar, drawCommand, watchDiagram } from "./draw-tab.js";
 import { diagramOf, diagramBar, diagramCommand } from "./diagram-tab.js";
 import { barAway, hasDesign } from "./design-full.js";
@@ -610,17 +611,10 @@ export default class TopBar extends View {
       .child(div().flex_1()).child(act("find", "Find")).child(act("copy", "Copy all")).child(act("again", read.action, true));
   }
 
-  // Over a space's page (workdeck-space-page): search, and a new space.
+  // Over a space's page (workdeck-space-page): its name and what can be done with it (space-bar.js).
   pageBar(t, pad) {
     const read = shared("space.page")?.read;
-    if (read) return this.readBar(t, pad, read);
-    return h_flex().id("tabs-root").size_full().min_w(0).px(14).pl(Math.max(14, pad)).gap(12).items_center().bg(t.chrome).border_b(1).border_color(t.border)
-      .on_size_change(({ width }) => { this.barWidth = this.width = width; }).child(div().flex_1())
-      .child(h_flex().id("page-search").w(340).h(26).pl(10).pr(8).items_center().rounded(8).bg(t.foreground.slice(0, 7) + "0a").border(1).border_color(t.border).cursor_pointer().hover((s) => s.bg(t.hover))
-        .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => run("mod.open", { name: "picker" }))
-        .child(div().flex_1().text_size(12).text_color(t.dim).child("Search spaces, tabs and folders"))
-        .child(div().px(7).rounded(5).bg(t.foreground.slice(0, 7) + "0f").text_size(11).text_color(t.muted).child("⌘P")))
-      .child(div().flex_1());
+    return read ? this.readBar(t, pad, read) : spaceBar(this, t, pad);
   }
 
   button(t, id, icon, tip, action) {
@@ -715,7 +709,7 @@ export default class TopBar extends View {
     const canMove = this.has.menu && p && (Boolean(p.terminal) || (herdrAll.commands?.() ?? []).some((c) => c.name === "pane.move" && (c.args ?? []).some((a) => a.name === "space")));
     const only = shared("space.windows")?.only;
     if (p?.mod === "cockpit-browser" && !this.away && !checking()) cx.spawn(async () => this.stepAside()); // at once, not at the next look
-    if (shared("space.page") && !only) return this.pageBar(t, lightsPadding);
+    if (shared("space.page")) return this.pageBar(t, lightsPadding);
     const tools = p && (view || ["cockpit-browser", "workdeck-db-explorer", "kube", "workdeck-setup-check", "workdeck-tests"].includes(p.mod) || this.fileOf(p)); // these need their bar
     if (only && !sideOpen && !this.sideBusy && !this.over && !tools) return this.quiet(t, p, space, lightsPadding);
     return h_flex().id("tabs-root").when(Boolean(only), (el) => el.on_hover((on, cx) => { if (!on) { this.over = false; cx.notify(); } })).on_size_change(({ width }) => { this.barWidth = width; globalThis[Symbol.for("workdeck-topbar.width")] = width; }).size_full().min_w(0).px(12).pl(Math.max(14, lightsPadding)).gap(3).items_center().text_size(12)

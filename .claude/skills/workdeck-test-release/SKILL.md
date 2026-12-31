@@ -10,7 +10,7 @@ description: How to run Workdeck's unit, integration and Go tests, what the GitH
 Node.js 22.13 or later and Python 3. Nothing to install.
 
 ```sh
-node --test scripts/*.test.mjs mods/*/*.test.*js    # everything
+node --test scripts/*.test.mjs mods/*/*.test.*js mods/*/agents/*.test.mjs    # everything
 node --test mods/workdeck-spaces/*.test.*js         # one mod
 for m in branch-pr branch-issue; do (cd helper/$m && go vet ./... && go test ./...); done
 ```

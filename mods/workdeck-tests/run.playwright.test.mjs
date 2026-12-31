@@ -12,6 +12,8 @@ import { run } from "./run.mjs";
 // Every temporary folder of this file goes into one scratch folder, removed when the file is done.
 const SCRATCH = fs.mkdtempSync(path.join(os.tmpdir(), "tests-scratch-"));
 process.env.TMPDIR = SCRATCH;
+// Whatever Playwright this computer has installed for all projects stays out of these tests.
+process.env.TESTS_GLOBAL_ROOTS = "";
 process.on("exit", () => fs.rmSync(SCRATCH, { recursive: true, force: true }));
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PASSWORD = "pw-Fake-Secret-42", COOKIE = "cookie-Fake-Secret-99", SECRET_ENV = "TEST_CUSTOMER_PASSWORD";
@@ -435,4 +437,32 @@ test("--events: a start with the order, a running and an end state for each case
   const states = events.filter((e) => e.event === "case").map((e) => [e.id, e.state]);
   assert.deepEqual(states, [["LOG-001", "running"], ["LOG-001", "passed"], ["UI-002", "running"], ["UI-002", "failed"]]);
   assert.ok(events.every((e) => typeof (e.ms ?? 0) === "number"));
+});
+
+/** A project without its own Playwright, and a folder that stands for the one installed for the whole computer. */
+function globalOne(root) {
+  const global = fs.mkdtempSync(path.join(SCRATCH, "global-")), pkg = path.join(global, "@playwright/test");
+  fs.rmSync(path.join(root, "node_modules"), { recursive: true, force: true });
+  fs.mkdirSync(pkg, { recursive: true });
+  writeFileSync(path.join(pkg, "package.json"), JSON.stringify({ version: "1.65.2" }));
+  writeFileSync(path.join(pkg, "cli.js"), FAKE.replace("const args", "fs.writeFileSync('node-path.txt', process.env.NODE_PATH ?? '');\nconst args"));
+  return global;
+}
+
+test("without its own, the project's UI cases run with the computer's Playwright, found with NODE_PATH", async () => {
+  const root = project({ cases: { "LOG-001": { status: "passed" } } }), global = globalOne(root);
+  const r = await run(base(root, { env: "local", ids: ["LOG-001"], playwright: { roots: [global] } }));
+  assert.equal(r.code, 0, r.lines.join("\n"));
+  assert.equal(fs.readFileSync(path.join(root, "node-path.txt"), "utf8"), global);
+  assert.equal(process.env.NODE_PATH ?? "", "", "NODE_PATH is for that program only");
+  assert.equal(fs.existsSync(path.join(root, "node_modules")), false);
+});
+
+test("a project with \"type\": \"module\" can't use it, and the message says what to do", async () => {
+  const root = project({ cases: {} }), global = globalOne(root);
+  writeFileSync(path.join(root, "package.json"), JSON.stringify({ type: "module" }));
+  writeFileSync(path.join(root, "pnpm-lock.yaml"), "");
+  const r = await run(base(root, { env: "local", ids: ["UI-004"], playwright: { roots: [global] } }));
+  assert.equal(r.code, 2);
+  assert.match(byId(r, "UI-004").message, /"type": "module".*Add it with: pnpm add -D @playwright\/test\. Nothing was installed\./s);
 });

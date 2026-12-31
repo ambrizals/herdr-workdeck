@@ -3,7 +3,7 @@
 // from shared "workdeck-tests.top" and sends back what was pressed. The tab has no header of its own.
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle, VirtualListScrollHandle } from "gpui-base";
-import { checking, home, nextCommand, panes, props, run, setShared, settings, shared, spaces, theme, watchFolder, focused } from "herdr";
+import { checking, home, nextCommand, openOverlay, panes, props, run, setShared, settings, shared, spaces, theme, watchFolder, focused } from "herdr";
 import * as api from "./api.js";
 import * as M from "./model.js";
 import { listView } from "./list-view.js";
@@ -14,11 +14,13 @@ import { Fields, button, menu, notice } from "./ui.js";
 import { runsList, runPage } from "./runs-view.js";
 import { overview } from "./overview-view.js";
 import { runsActions } from "./runs-actions.js";
+import { AddWindow } from "./add-window.js";
 
 const TOP = "workdeck-tests.top"; // { space: what the top bar draws for that space's Tests tab }
 
 export default class Tests extends View {
   init(_props, cx) {
+    if (props()?.add) { this.adding = new AddWindow(this, cx); return; } // the window that adds Playwright
     this.handle = cx.focus_handle();
     this.scroll = ScrollHandle.new();
     const active = spaces().find((s) => s.active);
@@ -502,6 +504,7 @@ export default class Tests extends View {
   // ---------------------------------------------------------------- drawing
 
   render(cx) {
+    if (this.adding) return this.adding.render();
     const t = theme();
     this.hits = new Map();
     const zoom = settings().zoom || 1;
@@ -570,12 +573,24 @@ export default class Tests extends View {
     if (d.problems.length) out.push(v_flex().id("problems").flex_none().max_h(150).overflow_y_scroll()
       .child(notice(t, t.ansi1, `${d.problems.length} problem${d.problems.length === 1 ? "" : "s"} in the test files. Nothing runs until ${d.problems.length === 1 ? "it is" : "they are"} fixed.`, d.problems.map((p) => `${p.file}: ${p.message}`))));
     if (!d.tools.k6 && d.cases.some((c) => c.type === "api")) out.push(notice(t, t.ansi3, "k6 is not installed, so API cases cannot run.", ["Install k6 (brew install k6), then open this tab again."]));
-    if (!d.tools.playwright && d.cases.some((c) => c.type === "ui")) out.push(notice(t, t.ansi3, "Playwright is not installed in this project, so UI cases cannot run.", ["Run npm install -D @playwright/test and npx playwright install chromium in the project."]));
+    if (!d.tools.playwright && d.cases.some((c) => c.type === "ui")) out.push(this.playwrightBanner(t, d.tools.ui ?? { state: "missing", fix: "add" }));
     if (d.environments.length && !d.environments.some((e) => e.allowed)) out.push(notice(t, t.ansi3, "No environment may be run.", d.environments.map((e) => e.why)));
     if (this.loadError) out.push(notice(t, t.ansi1, "The files could not be read again.", [this.loadError]));
     const m = this.runMessage;
     if (m) out.push(v_flex().id("run-message").flex_none().max_h(130).overflow_y_scroll().child(notice(t, m.ok ? t.ansi3 : t.ansi1, m.title, m.lines, [button(this, t, "close-run-message", "Close", (cx) => { this.runMessage = null; cx.notify(); }, { kind: "link", height: 18 })])));
     return out.length ? v_flex().flex_none().gap(6).px(10).pt(10).children(out) : div();
+  }
+
+  /** UI cases can't run: why, and the window that would fix it. */
+  playwrightBanner(t, p) {
+    const download = p.fix === "download";
+    const title = download ? "Chromium for Playwright is not downloaded, so UI cases cannot run."
+      : p.state === "unusable" ? "Playwright needs to be added to this project, so UI cases cannot run." : "Playwright is not installed in this project, so UI cases cannot run.";
+    // The title has said the first half already.
+    const more = download ? (p.version ? `Playwright ${p.version} runs pages in it.` : "")
+      : p.state === "unusable" ? (p.why ?? "").replace(/^Playwright is not installed in this project\. /, "") : "";
+    return notice(t, t.ansi3, title, more ? [more] : [],
+      [button(this, t, "add-playwright", download ? "Download Chromium" : "Add Playwright", () => openOverlay({ mod: "workdeck-tests", kind: "dialog", frame: "none", width: 520, props: { add: { root: this.data.folder, space: this.space, kind: p.fix, own: (shared("space.windows")?.ids ?? []).includes(this.space) } } }), { kind: "link", height: 18 })]);
   }
 
   /** After a drawing: the fields it asked for. */

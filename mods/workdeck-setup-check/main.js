@@ -40,6 +40,7 @@ const newTab = (args) => () => run("tab.new", args);
 const GO = {
   kubectl: ["Open Kubernetes", newTab({ mod: "kube", name: "Kubernetes" })], gh: ["Open PRs", () => showPanel("prs")], helper: ["Open PRs", () => showPanel("prs")],
   psql: ["Open DB Explorer", newTab({ mod: "workdeck-db-explorer", name: "DB Explorer" })], docker: ["Open DB Explorer", newTab({ mod: "workdeck-db-explorer", name: "DB Explorer" })], python: ["Open DB Explorer", newTab({ mod: "workdeck-db-explorer", name: "DB Explorer" })],
+  k6: ["Open Tests", () => run("workdeck-topbar.tests")],
   figcraft: ["Open FigCraft", () => run("workdeck-topbar.designs")], claude: ["Start it", newTab({ argv: ["claude"] })], kilo: ["Start it", newTab({ argv: ["kilo"] })], opencode: ["Start it", newTab({ argv: ["opencode"] })],
 };
 const install = (id, more = {}) => openOverlay({ mod: ME, props: { install: id, ...more }, kind: "dialog", frame: "none", width: 460 });

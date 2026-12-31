@@ -9,9 +9,10 @@ import { saveCase, addCase, removeCase, newFeature } from "./save.mjs";
 import { fingerprint, confirm as confirmCase } from "./fingerprint.mjs";
 import { defaultDataDir } from "./results.mjs";
 import { KEEP, listRuns, oldRuns, removeRuns, runDetail } from "./runs.mjs";
+import { inspect } from "./playwright.mjs";
 
 /** The commands that print one JSON object, and read their input as JSON from standard input (save and the rest). */
-const JSON_COMMANDS = ["state", "save", "add", "remove", "new-feature", "confirm", "runs", "run-detail", "remove-runs"];
+const JSON_COMMANDS = ["playwright", "state", "save", "add", "remove", "new-feature", "confirm", "runs", "run-detail", "remove-runs"];
 
 /** Reads standard input as JSON; a bad input is returned as { __error }. */
 function readStdin() {
@@ -21,7 +22,8 @@ function readStdin() {
 function jsonCommand(root, o) {
   const out = (obj, code = obj.ok === false ? 1 : 0) => ({ code, lines: [JSON.stringify(obj)] });
   const dataDir = o.data ?? defaultDataDir(HERE, root);
-  if (o.command === "state") return out(projectState(root, { dataDir, brief: o.brief }), 0);
+  if (o.command === "state") return out(projectState(root, { dataDir, brief: o.brief, cache: NPM_CACHE }), 0);
+  if (o.command === "playwright") return out(playwrightOf(root), 0);
   if (o.command === "runs") return out({ ok: true, runs: listRuns(dataDir), results: dataDir });
   if (o.command === "run-detail") {
     try { return out({ ok: true, run: runDetail(dataDir, o.file) }); } catch (e) { return out({ ok: false, reason: "missing", messages: [e.message] }); }
@@ -47,6 +49,16 @@ function jsonCommand(root, o) {
 }
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
+// Where npm's answer about its global folder is kept for a while.
+const NPM_CACHE = path.join(HERE, "../../data/workdeck-tests/npm-root.json");
+
+/** What a space's page shows: nothing without tests/config.yaml or without a UI case. */
+export function playwrightOf(root, options = {}) {
+  if (!fs.existsSync(path.join(root, CONFIG))) return { show: false };
+  const uiCases = loadProject(root).cases.filter((c) => c.type === "ui").length;
+  if (!uiCases) return { show: false };
+  return { show: true, uiCases, project: path.basename(path.resolve(root)), ...inspect(root, { cache: NPM_CACHE, ...options }) };
+}
 const SAMPLE = `# Where the tests may run. Never put secrets in this file.
 environments:
   local:

@@ -108,7 +108,7 @@ Browse a cluster, and select several resources to scale or delete.
 
 - **Click a space** to see its page: a question that waits for you, and its tabs as cards. Click a card, or use the arrow keys and Enter, to open its terminal. Esc goes back.
 - Choosing a space brings you back to where you left it: the same tab, or its page. Choosing the space you are in shows its page. `ctrl-1` to `ctrl-9` and `cmd-alt-[` and `]` do the same.
-- Under its name, a space's page shows its Git branch, how its last GitHub Actions run went, and its last tag, each only when there is one. Click the branch to switch it or make a new one.
+- The top bar of a space's page has its name, folder and buttons. The page shows its Git branch, how its last GitHub Actions run went, and its last tag, each only when there is one. Click the branch to switch it or make a new one. In a project with UI tests it also says which Playwright they use, and offers the command when it is missing.
 - **History** is on that page too, under the open tabs: the Claude Code, OpenCode and Kilo Code conversations of the space's folder and the folders in it, also ones started outside Herdr, and its closed terminals. Filter by agent, or search. **Read** shows a conversation or the text a terminal had, **Continue** opens a conversation in a new tab, **Go to tab** shows one that is open already, and **Open again** starts a new terminal in the same folder without running the old command. Right-click a row to copy its text or hide it from the list. A space on your home folder lists only that folder itself.
 - **Filter the list** with *All*, *Needs you* and *Running*.
 - **Open in separate window**, on the page or in the right-click menu, gives a space a window of its own. Closing that window, or **Move back**, returns it. Nothing running stops.
@@ -158,7 +158,7 @@ Scroll down in **Setup check** to **Parts of Workdeck**. You can turn off DB Exp
 | DB Explorer | Docker for databases in containers, `psql` for saved Postgres connections, Python 3 for SQLite files |
 | Drawings (Excalidraw) | `node` 22.13 or later. Pick Drawing in the + menu to download it (about 32 MB), then [connect your agents](#draw-with-excalidraw-and-your-agents) |
 | Diagrams (draw.io) | `node` 22.13 or later. Pick Diagram in the + menu to download it (56 MB), then [connect your agents](#detailed-diagrams-with-drawio-and-your-agents) |
-| Tests | `node` 22.13 or later, [k6](https://grafana.com/docs/k6/latest/set-up/install-k6/) for API cases, and `@playwright/test` in the project for UI cases |
+| Tests | `node` 22.13 or later, [k6](https://grafana.com/docs/k6/latest/set-up/install-k6/) for API cases, and `@playwright/test` for UI cases, in the project or, when the project can use it, installed for the whole computer. The space's page offers the command |
 | YouTube Music | macOS and Google Chrome, with *Allow JavaScript from Apple Events* on |
 | FigCraft (interface designs) | `node` 18 or later. Pick FigCraft in the + menu to download it, then connect your agents: see [its guide](mods/workdeck-figcraft/README.md). It opens in your normal browser |
 | Browser in the + menu | the [Cockpit](https://github.com/quaresc/cockpit) browser, not included, and [the add-on for it](extras/cockpit-browser/README.md) (macOS). The row is hidden without it |
@@ -250,6 +250,31 @@ Pick **Tests** in the **+** menu and press **Set up tests**. That adds a `tests/
 - **Protection:** an environment marked `run: never`, such as production, can't be run.
 
 Tests run on your computer, not on GitHub. Results stay there too, outside the project. There is no screen for sign-ins yet: edit `config.yaml`. The file format is in [the full guide](mods/workdeck-tests/README.md).
+
+### Let an agent do it
+
+Three agents work with these files, in OpenCode, Kilo Code and Claude Code:
+
+| Agent | What it does |
+|---|---|
+| `e2e` | Leads. Start it yourself, or let another agent call it |
+| `e2e-scope` | Reads the project and says what isn't tested, with a few suggestions |
+| `e2e-writer` | Writes the cases you agreed to, with their scripts, and runs them |
+
+You get a numbered list first and choose. Nothing is written before that. A new test has to fail once with a wrong value before it counts.
+
+1. **Add them.** For all three tools, or name the ones you want, such as `kilo`. Files it changes are backed up, and `--undo` takes the agents out again.
+
+   ```sh
+   node "${HERDR_APP_HOME:-$HOME/.config/herdr-app}/mods/workdeck-tests/agents/connect.mjs"
+   ```
+
+   If your main agent may call only some agents, add `--allow-from <its name>`. You can also copy the files by hand from `mods/workdeck-tests/agents/`.
+2. **Start a new session** and choose `e2e`, or ask your own agent to use it:
+
+   > What is not tested in the orders part?
+
+They write only test files, use the `local` environment unless you name another, and never ask for a password. A test script is a program, so read what they wrote. More in [their guide](mods/workdeck-tests/agents/README.md).
 
 ## Edit databases
 

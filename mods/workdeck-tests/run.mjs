@@ -8,6 +8,7 @@ import { loadProject } from "./config.mjs";
 import { choose, failedIn, order } from "./order.mjs";
 import { createSecrets, SECRET_REF } from "./secrets.mjs";
 import { generate, newSeed } from "./data.mjs";
+import { inspect } from "./playwright.mjs";
 import { defaultDataDir, fileNameFor, gitFacts, latest, readRun, writeResult } from "./results.mjs";
 
 const MARK = "@@TESTS-CASE@@";
@@ -175,7 +176,8 @@ export async function run(opts = {}) {
   emit({ event: "start", total: plan.length, order: plan });
 
   const k6 = opts.k6 ?? process.env.TESTS_K6 ?? "k6";
-  const pw = path.join(root, "node_modules", ".bin", "playwright");
+  // The project's own Playwright, else one installed for the whole computer (looked for only when a UI case runs).
+  const pw = plan.some((id) => byId.get(id).type === "ui") ? inspect(root, { cache: here ? path.join(here, "../../data/workdeck-tests/npm-root.json") : undefined, ...opts.playwright }) : null;
   if (plan.some((id) => byId.get(id).type === "api") && !canRun(k6)) {
     return finish(2, [`k6 is not installed (tried "${k6}"). Install it, or set TESTS_K6 to its path. Nothing ran.`]);
   }
@@ -342,17 +344,21 @@ export async function run(opts = {}) {
 
     function runPlaywright(c, data, storage, storageOut, evidence) {
       return new Promise((resolve) => {
-        if (!fs.existsSync(pw)) return resolve({ status: "error", started: false, message: "Playwright is not installed in this project (node_modules/.bin/playwright is missing); nothing was installed" });
+        if (!pw.run || (!pw.run.bin && !pw.run.cli)) return resolve({ status: "error", started: false, message: `${pw.why ?? "Playwright is not installed in this project."} Add it with: ${pw.add[pw.manager.name].command}. Nothing was installed.` });
         const childEnv = {
           PATH: process.env.PATH, HOME: process.env.HOME, LANG: process.env.LANG, TMPDIR: privateDir,
           TEST_UI: env.ui ?? "", TEST_API: env.api ?? "", TEST_APIS: JSON.stringify(env.apis ?? {}),
           TEST_CASE_ID: c.id, TEST_DATA: JSON.stringify(data), TEST_EVIDENCE_DIR: evidence,
         };
+        if (process.env.PLAYWRIGHT_BROWSERS_PATH) childEnv.PLAYWRIGHT_BROWSERS_PATH = process.env.PLAYWRIGHT_BROWSERS_PATH;
+        // Only for this program: the packages installed for the whole computer.
+        if (pw.run.nodePath) childEnv.NODE_PATH = pw.run.nodePath;
         if (storage) childEnv.TEST_STORAGE_STATE = storage;
         if (storageOut) childEnv.TEST_STORAGE_STATE_OUT = storageOut;
         // Playwright's own output (traces, reports) goes into the run's private folder, never into the project.
         const outDir = path.join(privateDir, `pw-out-${++counter}`);
-        const child = start(pw, ["test", "--grep", idPattern(c.id), "--reporter=json", `--output=${outDir}`], { cwd: root, env: childEnv, stdio: ["ignore", "pipe", "pipe"] });
+        const [program, first] = pw.run.bin ? [pw.run.bin, []] : [process.execPath, [pw.run.cli]];
+        const child = start(program, [...first, "test", "--grep", idPattern(c.id), "--reporter=json", `--output=${outDir}`], { cwd: root, env: childEnv, stdio: ["ignore", "pipe", "pipe"] });
         let text = "", err = "", timedOut = false;
         child.stdout.on("data", (d) => { if (text.length < LIMIT) text += d; });
         child.stderr.on("data", (d) => { if (err.length < LIMIT) err += d; });
@@ -374,7 +380,7 @@ export async function run(opts = {}) {
           if (!runs.length) return resolve({ status: "error", started: true, message: `the Playwright test ${c.id} has no runs` });
           const errors = runs.flatMap(({ t }) => (t.results ?? []).map((x) => x.error?.message)).filter(Boolean).map((m) => plain(m).trim());
           if (errors.some((m) => /Executable doesn't exist|playwright install/i.test(m))) {
-            return resolve({ status: "error", started: true, message: "the Chromium browser for Playwright is not installed: run npx playwright install chromium in the project (nothing was installed by the tests)" });
+            return resolve({ status: "error", started: true, message: `the Chromium browser for Playwright is not installed: run ${pw.download?.command ?? (pw.state === "global" ? `node ${pw.run.cli} install chromium` : "npx playwright install chromium")} in the project (nothing was installed by the tests)` });
           }
           const recorded = readChecks(evidence);
           const allOk = runs.every(({ t }) => t.status === "expected");

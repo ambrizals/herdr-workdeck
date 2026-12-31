@@ -9,6 +9,7 @@ import { safety } from "./run.mjs";
 import { sha } from "./save.mjs";
 import { listRuns } from "./runs.mjs";
 import { parse } from "./yaml.mjs";
+import { inspect } from "./playwright.mjs";
 
 export const SCRIPT_LIMIT = 200 * 1024;
 
@@ -75,11 +76,18 @@ export function k6Present(env = process.env) {
   return spawnSync(env.TESTS_K6 ?? "k6", ["version"], { stdio: "ignore" }).status === 0;
 }
 
+/** What can run here: k6, and the Playwright that this project would use (only looked for when there is a UI case). */
+function toolsHere(root, cases, k6, options) {
+  if (!cases.some((c) => c.tools.includes("playwright"))) return { k6, playwright: false };
+  const p = inspect(root, options);
+  return { k6, playwright: p.ready, playwrightWhy: p.why, ui: { state: p.state, fix: p.fix, version: p.version, why: p.why } };
+}
+
 /**
  * The state of the project at `root`. `dataDir` is the results folder. Returns { empty: true } when there is no
  * tests/config.yaml; else the object described in README.md ("state").
  */
-export function projectState(root, { dataDir, k6 = k6Present(), brief = false } = {}) {
+export function projectState(root, { dataDir, k6 = k6Present(), brief = false, cache, playwright } = {}) {
   if (!fs.existsSync(path.join(root, CONFIG))) return { empty: true };
   const r = loadProject(root);
   const envs = r.config.environments;
@@ -135,6 +143,6 @@ export function projectState(root, { dataDir, k6 = k6Present(), brief = false } 
     sign_ins: Object.keys(r.config.sign_ins),
     features: [...features.values()],
     cases,
-    tools: { k6, playwright: fs.existsSync(path.join(root, "node_modules", ".bin", "playwright")) },
+    tools: toolsHere(root, cases, k6, playwright ?? { cache }),
   };
 }

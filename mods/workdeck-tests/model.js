@@ -123,16 +123,18 @@ export const setArg = (value, i, text) => {
 
 const MISSING = { k6: "k6 is not installed, so this cannot run", playwright: "Playwright is not installed in this project, so this cannot run" };
 
-/** Why one case cannot run (a program it uses is missing), or null. `tools` is { k6, playwright } from the state. */
+const why = (lack, tools) => (lack === "playwright" && tools.playwrightWhy) || MISSING[lack];
+
+/** Why one case cannot run (a program it uses is missing), or null. `tools` is { k6, playwright, playwrightWhy? } from the state. */
 export function whyNotCase(c, tools) {
   const lack = (c?.tools ?? []).find((x) => !tools?.[x]);
-  return lack ? MISSING[lack] : null;
+  return lack ? why(lack, tools ?? {}) : null;
 }
 
 /** Why a set of cases cannot run, or null. Without k6 a run that needs it does nothing at all; without Playwright only the cases that use it fail. */
 export function whyNotCases(cases, tools) {
   if (!tools.k6 && cases.some((c) => c.tools?.includes("k6"))) return MISSING.k6;
-  return cases.length && cases.every((c) => whyNotCase(c, tools)) ? MISSING.playwright : null;
+  return cases.length && cases.every((c) => whyNotCase(c, tools)) ? why("playwright", tools) : null;
 }
 
 // ---------------------------------------------------------------- new cases

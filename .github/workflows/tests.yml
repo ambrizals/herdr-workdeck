@@ -30,7 +30,7 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       # The tests of DB Explorer that need a Postgres or MySQL are skipped here. The next job runs them.
-      - run: node --test scripts/*.test.mjs mods/*/*.test.*js
+      - run: node --test scripts/*.test.mjs mods/*/*.test.*js mods/*/agents/*.test.mjs
 
   integration:
     name: Integration (Postgres, MySQL, SQLite)
