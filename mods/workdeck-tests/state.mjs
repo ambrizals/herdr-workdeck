@@ -10,6 +10,9 @@ import { sha } from "./save.mjs";
 import { listRuns } from "./runs.mjs";
 import { parse } from "./yaml.mjs";
 import { inspect } from "./playwright.mjs";
+import { explain } from "./why-model.js";
+
+const said = (c, r) => { const x = explain(c, { environment: r.environment, api: r.addresses?.api, ui: r.addresses?.ui, cases: r.cases }); return { kind: x?.kind ?? null, headline: x?.headline ?? null }; };
 
 export const SCRIPT_LIMIT = 200 * 1024;
 
@@ -51,6 +54,8 @@ export function lastResults(dataDir, ids) {
         status: c.status, run: f, when: r.started ?? null, duration_ms: c.duration_ms ?? null,
         cause: c.cause ?? null, message: c.message ?? null,
         failed_checks: (c.checks ?? []).filter((x) => x.ok === false).map((x) => ({ name: x.name, expected: x.expected, actual: x.actual })),
+        // The first line of "What happened", for wherever a failure is listed.
+        ...(c.status === "passed" ? {} : said(c, r)),
       });
     }
   }

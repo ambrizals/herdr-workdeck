@@ -189,6 +189,8 @@ export function noteApp(dir, pid) {
 }
 
 /** The last lines of a step's output (secrets are already dots in the file). */
+/** How many of its last lines a step that did not start keeps in the result: enough to hold the error above a stack. */
+export const FAILED_LINES = 30;
 export function tailOf(edir, name, count = 8) {
   const file = path.join(edir, "logs", logName(name));
   try {
@@ -247,7 +249,7 @@ export async function startUp({ root, dir, envName, env, kinds = new Set(["api",
   }
 
   const fail = (i, why, message, more = {}) => {
-    Object.assign(rows[i], { state: "failed", why, message, ...more, lines: tailOf(edir, rows[i].name).lines });
+    Object.assign(rows[i], { state: "failed", why, message, ...more, lines: tailOf(edir, rows[i].name, FAILED_LINES).lines });
     for (const r of rows.slice(i + 1)) if (r.state === "waiting") r.state = "off";
   };
   let keeper = await findKeeper(edir);

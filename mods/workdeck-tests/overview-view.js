@@ -46,7 +46,9 @@ function features(view, t, width) {
       const off = (env?.allowed ? null : env?.why ?? "No environment") ?? M.whyNotCases(view.data.cases.filter((c) => c.file === r.file), view.data.tools);
       // What this feature waits for, when a value is not set here.
       const needs = missing.filter((n) => view.data.cases.some((c) => c.file === r.file && n.cases.includes(c.id))).map((n) => n.name);
-      const says = needs.length ? { words: `Needs ${needs.join(", ")}`, tone: "blocked" } : r;
+      const bad = r.bad ? view.data.cases.find((c) => c.id === r.bad) : null;
+      const says = needs.length ? { words: `Needs ${needs.join(", ")}`, tone: "blocked" } : bad ? { words: `${r.words}: ${bad.last.headline}`, tone: r.tone } : r;
+      const wide = missing.length || rows.some((x) => x.bad);
       return h_flex().id(`feature-${i}`).flex_none().h(44).px(12).gap(12).items_center().when(i > 0, (x) => x.border_t(1).border_color(line(t)))
         .child(v_flex().flex_1().min_w(0)
           .child(div().w_full().truncate().text_size(12.5).child(r.feature))
@@ -55,7 +57,8 @@ function features(view, t, width) {
           .child(div().text_color(t.ansi4).child(`${r.api} API`)).child(div().text_color(t.ansi5).child(`${r.ui} UI`))))
         .child(h_flex().flex_none().w(barWidth).h(6).gap(2).children(BAR.filter(([k]) => r.counts[k]).map(([k]) =>
           div().flex_none().h(6).rounded(3).bg(k === "none" ? tint(t.foreground, "30") : toneColor(t, k)).w(Math.max(4, Math.floor((barWidth - 8) * r.counts[k] / r.total))))))
-        .child(div().flex_none().w(missing.length ? (roomy ? 240 : 130) : roomy ? 130 : 100).truncate().text_size(11.5).text_color(toneColor(t, says.tone)).tooltip(says.words).child(says.words))
+        .child(div().flex_none().w(wide ? (roomy ? Math.max(240, Math.min(460, width - 560)) : 130) : roomy ? 130 : 100).truncate().text_size(11.5).text_color(toneColor(t, says.tone)).tooltip(says.words).child(says.words))
+        .when(Boolean(bad) && !needs.length && width >= 520, (x) => x.child(button(view, t, `why-feature-${i}`, "Why", (cx) => view.openWhy(bad, cx), { height: 24, tooltip: `Opens ${bad.id} in its run: what happened, the output, and the buttons for an agent` })))
         .when(width >= 620, (x) => x.child(div().flex_none().w(84).truncate().text_size(11).text_color(t.dim).child(r.last ? when(r.last) : "never run")))
         .child(button(view, t, `run-feature-${i}`, "Run", (cx) => view.runFeature(r.file, cx), { disabled: Boolean(view.running) || Boolean(off), tooltip: off ?? `Run the ${r.total} cases of ${r.feature}`, height: 24 }));
     }));
@@ -74,6 +77,7 @@ function needs(view, t) {
         .child(v_flex().flex_1().min_w(0)
           .child(h_flex().gap(7).min_w(0).items_center().child(div().flex_none().text_size(11).text_color(t.dim).child(a.id)).child(div().flex_1().min_w(0).truncate().text_size(12.5).child(a.title || "Untitled")))
           .child(div().w_full().truncate().text_size(11.5).text_color(toneColor(t, a.tone)).tooltip(a.text).child(a.text)))
+        .when(Boolean(a.why), (x) => x.child(button(view, t, `why-${a.key}`, "Why", (cx) => view.openWhy(view.data.cases.find((c) => c.id === a.id), cx), { height: 22, tooltip: "Opens the case in its run: what happened, the output, and the buttons for an agent" })))
         .child(div().flex_none().text_color(t.dim).child("›")), open);
     }))
     .when(items.length > SHOWN, (x) => x.child(div().px(12).py(8).border_t(1).border_color(line(t)).text_size(11.5).text_color(t.dim).child(`and ${items.length - SHOWN} more: see Cases`)));

@@ -21,10 +21,23 @@ export const logName = (name) => `${encodeURIComponent(name)}.log`;
 /** Adds lines to a step's log. Over the limit, the older half goes. */
 export function appendLog(file, text, limit = LOG_LIMIT) {
   fs.appendFileSync(file, text, { mode: 0o600 });
-  if (fs.statSync(file).size <= limit) return;
+  if (fs.statSync(file).size <= limit) return false;
   const all = fs.readFileSync(file);
   const from = all.indexOf(10, all.length - Math.floor(limit / 2));
   fs.writeFileSync(file, Buffer.concat([Buffer.from("(older output was removed)\n"), all.subarray(from < 0 ? all.length : from + 1)]), { mode: 0o600 });
+  return true;
+}
+
+/** The file beside a log that has one line per line of the log: the moment it was written (ms), or "-" when unknown. */
+export const timesName = (log) => `${log}.times`;
+
+/** Notes the moment of the line just added. `cut`: the log lost its older half, so the times lose the same lines. */
+export function noteTime(log, cut = false, now = Date.now()) {
+  const file = timesName(log);
+  fs.appendFileSync(file, `${now}\n`, { mode: 0o600 });
+  if (!cut) return;
+  const lines = fs.readFileSync(log, "utf8").split("\n").length - 1, times = fs.readFileSync(file, "utf8").split("\n").filter(Boolean);
+  fs.writeFileSync(file, ["-", ...times.slice(-(lines - 1))].join("\n") + "\n", { mode: 0o600 });
 }
 
 async function keep(dir) {
@@ -66,7 +79,8 @@ async function keep(dir) {
   function write(s, line) {
     const text = secrets.hide(plain(line));
     if (s.text && !s.sawText && text.includes(s.text)) { s.sawText = true; save(); }
-    try { appendLog(s.log, `${text}\n`); } catch { /* the disk is full or the folder is gone: the service goes on */ }
+    // Beside the log, the moment of each line: so a line can be placed beside a case that ran then.
+    try { noteTime(s.log, appendLog(s.log, `${text}\n`)); } catch { /* the disk is full or the folder is gone: the service goes on */ }
   }
   function listen(s, stream) {
     let buf = "";
@@ -100,6 +114,7 @@ async function keep(dir) {
       await stop(old); // ours, but started from another command: the new one takes its place
     }
     const log = path.join(dir, "logs", logName(spec.name));
+    fs.rmSync(timesName(log), { force: true });
     fs.rmSync(`${log}.1`, { force: true });
     try { fs.renameSync(log, `${log}.1`); } catch { /* no earlier output */ }
     fs.writeFileSync(log, "", { mode: 0o600 });

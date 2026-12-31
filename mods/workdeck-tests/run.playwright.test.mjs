@@ -466,3 +466,32 @@ test("a project with \"type\": \"module\" can't use it, and the message says wha
   assert.equal(r.code, 2);
   assert.match(byId(r, "UI-004").message, /"type": "module".*Add it with: pnpm add -D @playwright\/test\. Nothing was installed\./s);
 });
+
+test("a failed ui case keeps its whole output: what the test did, the failed request and the console, with secrets as dots", async () => {
+  const root = project({ cases: { "UI-EV": { status: "failed", checks: [{ name: "title", expected: "A", actual: "B", ok: false }], evidence: {
+    page: "http://127.0.0.1:9/orders?token=" + PASSWORD,
+    failed_requests: [{ method: "POST", url: "http://127.0.0.1:9/orders", status: 500 }],
+    console_errors: ["Uncaught " + PASSWORD],
+  } } } });
+  writeFileSync(path.join(root, "tests/cases/ev.yaml"), `feature: Ev
+cases:
+  - id: UI-EV
+    type: ui
+    data:
+      password: $${SECRET_ENV}
+`);
+  const r = await run(base(root, { env: "local", ids: ["UI-EV"] }));
+  const c = byId(r, "UI-EV");
+  const outputs = `${path.dirname(r.file)}.outputs`;
+  assert.equal(c.output.file, path.join(path.basename(r.file, ".json"), "UI-EV.log"));
+  const text = fs.readFileSync(path.join(outputs, c.output.file), "utf8"), lines = text.trimEnd().split("\n");
+  assert.equal(lines[0], "playwright test --grep UI-EV   case UI-EV");
+  assert.equal(c.output.lines, lines.length);
+  for (const l of ['✕ title: expected "A", got "B"', "→ POST http://127.0.0.1:9/orders", "← 500 POST http://127.0.0.1:9/orders"]) assert.ok(lines.includes(l), `${l}\n---\n${text}`);
+  assert.ok(lines.some((l) => /^console error: Uncaught \.+$/.test(l)), text);
+  assert.match(lines.at(-1), /^Playwright ended with code \d+$/);
+  assert.ok(c.output.first >= 2 && c.output.errors.some((e) => e.kind === "answer") && c.output.errors.some((e) => e.kind === "console"));
+  const whole = fs.readFileSync(path.join(outputs, r.result.output.file), "utf8");
+  assert.ok(whole.includes("case UI-EV"));
+  assert.equal((text + whole).includes(PASSWORD) || (text + whole).includes(COOKIE), false, "no secret value in a kept output");
+});

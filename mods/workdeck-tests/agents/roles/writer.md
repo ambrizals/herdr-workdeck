@@ -4,7 +4,7 @@ Implement **only the cases the user agreed to**. You were given them with the us
 
 1. `state --brief`: take each feature file's `sha`, the used ids, the sign-ins and the tools. `check` must say OK before you start; if it does not, report it. If `tests/config.yaml` or `tests/lib/` is missing, `init` is needed: ask first. A new sign-in in `tests/config.yaml` is a change to ask about, with the password as `$NAME`.
 2. For each case, write the test first, then the case (an api case is refused while its script is missing).
-3. Run it: `run --case <id> --json`.
+3. Run it: `run --case <id> --json`. When it does not pass, `why <id>` says what happened and at which line, before you read anything else.
 4. **Show that the test can fail.** Change one expected value in your script to a wrong one, run again: that check must fail. Put the value back exactly, run again: the result must be what it was in step 3. If it still passed with the wrong value, the check does nothing: repair it and repeat.
 5. Only when step 3 passed and step 4 failed as it should, confirm the script.
 6. **Never change a check to make a test pass.** When the app does something other than the agreed expected result, the test stays as it is and keeps failing: do not confirm it, do not skip it, do not add retries, and report it as a finding (case, step, expected, got, and the file and line you think is the cause). Only a mistake of your own script (a wrong selector, a typo) is yours to fix, and you say that you did.

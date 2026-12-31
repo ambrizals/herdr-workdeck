@@ -51,9 +51,14 @@ export const runsActions = {
         const r = await api.command(this.folder, "run-detail", null, [], [file]);
         if (!r.ok) throw new Error(r.messages.join(" "));
         if (this.runPage !== file) return;
-        this.runData = r.run;
+        this.runData = { ...r.run, file };
+        this.runContext = r.context ?? null;
         this.runWhat = this.runs?.find((x) => x.file === file)?.what ?? (r.run.cases.length === 1 ? r.run.cases[0].id : "Run");
-        this.runCase = firstCase(r.run.cases);
+        // "Why" and "Show" ask for one case of the run.
+        const want = this.wantCase;
+        this.wantCase = null;
+        this.runCase = want && r.run.cases.some((c) => c.id === want) ? want : firstCase(r.run.cases);
+        this.loadSent(cx);
       } catch (e) {
         this.runPage = "list";
         this.runMessage = { title: "The run could not be opened", lines: [String(e?.message ?? e)] };

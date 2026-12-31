@@ -1,12 +1,13 @@
 // The Runs view: the list of earlier runs, and one run with its cases and everything about the chosen one. A run that goes
 // on is shown the same way, from its events. Words and grouping are in runs-model.js.
-import { div, image } from "gpui-kit";
+import { div } from "gpui-kit";
 import { v_flex, h_flex, v_virtual_list, Scrollbar } from "gpui-base";
-import { appHome } from "herdr";
 import { button, segments, mark, typeTag, tint, mono, notice } from "./ui.js";
 import { STATUS, shortAddress } from "./model.js";
 import { took, when, headline, verdict, countsOf, causes, findCase, groups, takersOf, withRow } from "./runs-model.js";
 import { gettingReady, notBegun } from "./startup-view.js";
+import { allAtOnce, outputPart, sentRows, whatHappened } from "./why-view.js";
+import { markOf } from "./send-model.js";
 
 const code = (v) => (typeof v === "string" ? v : JSON.stringify(v));
 const dim = (t, s) => div().text_size(11).text_color(t.dim).child(s);
@@ -34,9 +35,9 @@ export function runsList(view, t, size) {
     const row = h_flex().w_full().h(40).px(14).gap(10).items_center().cursor_pointer().hover((s) => s.bg(t.hover)).border_b(1).border_color(tint(t.foreground, "10"));
     if (!r) return row.child(mark(t, "running")).child(col(96, "Now", t.foreground)).child(div().flex_1().min_w(0).text_size(12.5).child("A run is going"))
       .child(col(wide ? 250 : 200, view.running.total ? `${view.running.done} of ${view.running.total}` : "Starting…"));
-    const said = r.not_begun ? "Did not begin" : headline(r.counts);
+    const said = r.not_begun ? "Did not begin" : r.ended ? `Ended early${r.total ? `: ${headline(r.counts)}` : ""}` : headline(r.counts);
     return row.tooltip(`${r.what}: ${said}`)
-      .child(mark(t, r.not_begun ? "blocked" : verdict(r.counts)))
+      .child(mark(t, r.not_begun ? "blocked" : r.ended && !r.total ? "error" : verdict(r.counts)))
       .child(col(96, when(r.started), t.foreground))
       .child(div().flex_1().min_w(0).truncate().text_size(12.5).child(r.what))
       .child(col(wide ? 250 : 200, said, t.foreground))
@@ -81,8 +82,8 @@ function facts(view, t, run) {
   const counts = run.counts ?? countsOf(run.cases);
   const files = run.uncommitted === null || run.uncommitted === undefined ? "no Git" : run.uncommitted ? `${run.uncommitted} not committed` : "All committed";
   return h_flex().flex_none().flex_wrap().gap(18).px(14).py(9).items_center().border_b(1).border_color(t.border)
-    .child(h_flex().flex_1().min_w(220).gap(10).items_center().child(mark(t, run.not_begun ? "blocked" : verdict(counts), 16))
-      .child(div().flex_1().min_w(0).whitespace_normal().text_size(15).font_semibold().child(`${view.runWhat}: ${run.not_begun ? "did not begin" : headline(counts)}`)))
+    .child(h_flex().flex_1().min_w(220).gap(10).items_center().child(mark(t, run.not_begun ? "blocked" : run.ended_early ? "error" : verdict(counts), 16))
+      .child(div().flex_1().min_w(0).whitespace_normal().text_size(15).font_semibold().child(`${view.runWhat}: ${run.not_begun ? "did not begin" : run.ended_early ? "ended early" : run.stopped ? `ended early, ${headline(counts)}` : headline(counts)}`)))
     .child(fact("Took", took(run.duration_ms)))
     .child(fact("Started", when(run.started)))
     .child(fact("Environment", run.environment))
@@ -109,6 +110,9 @@ function caseList(view, t, run, width) {
   const rows = groups(run.cases, run.live ? "all" : view.runFilter).flatMap((g) => [{ key: `group:${g.type}`, group: g }, ...g.cases.map((c) => ({ key: `case:${c.id}`, c }))]);
   for (const r of rows) if (r.c) view.hits.set(`run-case:${r.c.id}`, (cx) => view.pickRunCase(r.c.id, cx));
   const known = new Set(view.data.cases.map((c) => c.id));
+  // What was sent to an agent about a case of this run shows beside it.
+  const sent = (c) => (run.live || c.status === "passed" ? null : markOf(view.sent, c.id, run.file));
+  const notPassed = run.live ? [] : run.cases.filter((c) => c.status !== "passed" && c.status !== "blocked");
   const line = (r) => {
     if (r.group) return h_flex().w_full().h(30).px(12).items_center().text_size(11.5).text_color(t.muted)
       .child(div().flex_1().min_w(0).truncate().child(r.group.label))
@@ -120,7 +124,7 @@ function caseList(view, t, run, width) {
         .child(mark(t, c.status))
         .child(v_flex().flex_1().min_w(0)
           .child(div().w_full().truncate().text_size(12.5).when(on, (x) => x.font_medium()).child(c.title || "Untitled"))
-          .child(div().w_full().truncate().text_size(10.5).text_color(t.dim).child(`${c.id} · ${STATUS[c.status] ?? c.status}${known.has(c.id) ? "" : " · no longer a case"}`)))
+          .child(div().w_full().truncate().text_size(10.5).text_color(sent(c) ? t.ansi3 : t.dim).child(`${c.id} · ${STATUS[c.status] ?? c.status}${sent(c) ? ` · sent to ${sent(c).agent?.tab_name || "an agent"}` : ""}${known.has(c.id) ? "" : " · no longer a case"}`)))
         .when(width >= 220, (x) => x.child(div().flex_none().text_size(11).text_color(t.dim).child(took(c.duration_ms)))));
   };
   return v_flex().w(width).h_full().flex_none().min_h(0).border_r(1).border_color(t.border)
@@ -129,7 +133,8 @@ function caseList(view, t, run, width) {
       .child(v_virtual_list("tests-run-cases", rows.length, rows.map((r) => (r.group ? 30 : 46)), (i) => rows[i]?.key ?? String(i), (range) => rows.slice(range.start, range.end).map(line))
         .size_full().on_item_click((key, cx) => { if (key.startsWith("case:")) view.pickRunCase(key.slice(5), cx); }))
       .child(Scrollbar.vertical("tests-run-cases").absolute().inset_0())
-      .when(!rows.length, (x) => x.child(div().absolute().top(8).left(14).text_size(12).text_color(t.dim).child(run.live ? "Starting…" : "Every case passed."))));
+      .when(!rows.length, (x) => x.child(div().absolute().top(8).left(14).text_size(12).text_color(t.dim).child(run.live ? "Starting…" : "Every case passed."))))
+    .child(allAtOnce(view, t, run, notPassed, width) ?? div());
 }
 
 function checkLine(t, i, k) {
@@ -166,28 +171,6 @@ function values(t, id, data) {
     .child(div().w(110).flex_none().truncate().font_family(mono()).text_size(11.5).text_color(t.ansi3).child(k)).child(monoText(t, code(v)))));
 }
 
-/** A failed ui case: the page as it was (UI), beside it what it asked the API and what the console said. */
-function evidence(view, t, run, c, width) {
-  const e = c.evidence;
-  if (!e) return [];
-  const side = width >= 640, column = side ? Math.floor((width - 40) / 2) : width - 30;
-  const address = (kind, color, value) => h_flex().flex_none().gap(6).text_size(11.5).child(div().flex_none().text_color(color).font_semibold().child(kind)).child(div().flex_1().min_w(0).whitespace_normal().text_color(t.muted).child(value));
-  const left = v_flex().flex_none().w(column).gap(6).child(title(t, "The page when it failed")).child(address("UI", t.ansi5, e.page ?? "-"));
-  const shot = e.screenshot, home = `${appHome()}/`;
-  if (shot?.path.startsWith(home)) {
-    const scale = Math.min(1, column / shot.width, 320 / shot.height);
-    const w = Math.round(shot.width * scale), h = Math.round(shot.height * scale);
-    left.child(div().flex_none().w(w).h(h).rounded(6).border_1().border_color(t.border).overflow_hidden().child(image(shot.path.slice(home.length)).w(w).h(h)));
-    left.child(h_flex().child(button(view, t, "open-shot", "Open the screenshot", (cx) => view.openFile(shot.path, cx), { kind: "link", height: 22 })));
-  } else left.child(dim(t, "No screenshot was kept."));
-  const right = v_flex().flex_none().w(column).gap(6).child(title(t, "What the page asked the API")).child(address("API", t.ansi4, run.addresses?.api ?? "-"))
-    .child(e.failed_requests?.length ? box(t, "run-requests").children(e.failed_requests.slice(0, 20).map((r, i) => h_flex().id(`request-${i}`).flex_none().gap(10).px(9).py(4)
-      .child(monoText(t, `${r.method} ${String(r.url).replace(/^https?:\/\/[^/]+/, "")}`, t.ansi1)).child(div().flex_none().font_family(mono()).text_size(11.5).text_color(t.ansi1).child(String(r.status ?? r.error))))) : dim(t, "No request to the API failed."))
-    .child(title(t, "Browser console"))
-    .child(e.console_errors?.length ? box(t, "run-console").p(9).gap(4).children(e.console_errors.slice(0, 20).map((m) => div().whitespace_normal().font_family(mono()).text_size(11).text_color(t.ansi1).child(String(m).slice(0, 500)))) : dim(t, "No errors in the console."));
-  return [(side ? h_flex().items_start().gap(12) : v_flex().gap(8)).flex_none().child(left).child(right)];
-}
-
 function detail(view, t, run, width) {
   const c = findCase(run.cases, view.runCase);
   if (!c) return v_flex().flex_1().items_center().justify_center().child(dim(t, run.live ? "Starting…" : "Pick a case."));
@@ -197,15 +180,19 @@ function detail(view, t, run, width) {
     .child(typeTag(t, c.type)).child(div().flex_none().text_size(11).text_color(t.dim).child(took(c.duration_ms)))];
   if (run.live) body.push(div().text_size(12).text_color(t.muted).child(c.status === "running" ? "Running now. The details appear when the run ends." : c.status === "none" ? "Waiting for its turn." : `${STATUS[c.status]}. The details appear when the run ends.`));
   else {
-    if (c.status === "blocked" && c.missing) {
-      const name = c.missing[0];
-      body.push(notice(t, t.ansi3, c.message, [], view.secretNamed(name)?.entries.length || view.secretNamed(name)?.envVar ? []
-        : [button(view, t, "blocked-set", "Set value", (cx) => view.openSet(name, { from: "run" }, cx), { kind: "primary", height: 24 })]));
-    } else if (c.status === "blocked") {
-      const cause = findCase(run.cases, c.cause);
-      body.push(notice(t, t.ansi3, `Not run, because ${c.cause ?? "another case"}${cause?.title ? ` ${cause.title}` : ""} did not pass.`, [c.message, "This says nothing about the case itself."].filter(Boolean),
-        cause ? [button(view, t, "go-cause", `Go to ${c.cause}`, (cx) => view.pickRunCase(c.cause, cx), { kind: "link", height: 18 })] : []));
-    } else if (c.message && c.status !== "passed" && !(c.checks ?? []).some((k) => !k.ok)) body.push(notice(t, c.status === "error" ? t.ansi5 : t.ansi1, c.status === "error" ? "Error" : "Failed", [String(c.message).replace(/^=+( logs )?=*$\n?/gm, "").trim().slice(0, 1500)]));
+    // What happened, first: in words, with what can be done about it.
+    const x = view.explainCase(run, c);
+    if (x) {
+      const name = c.missing?.[0], cause = c.cause ? findCase(run.cases, c.cause) : null;
+      const other = x.action === "startup" ? button(view, t, "why-startup", "Open Startup", (cx) => view.openStartup(null, cx), { kind: "primary" })
+        : x.action === "secrets" && name ? (view.secretNamed(name)?.entries.length || view.secretNamed(name)?.envVar ? null : button(view, t, "blocked-set", "Set value", (cx) => view.openSet(name, { from: "run" }, cx), { kind: "primary" }))
+          : x.action === "secrets" ? button(view, t, "why-secrets", "Open Secrets", (cx) => view.setView("secrets", cx), { kind: "primary" })
+            : x.action === "cause" && cause ? button(view, t, "go-cause", `Go to ${c.cause}`, (cx) => view.pickRunCase(c.cause, cx), { kind: "primary" }) : null;
+      // A case that was not run has nothing to explain: the one that stopped it has.
+      const ask = c.status === "blocked" ? null : (mode, cx) => view.askAgent({ mode, run, cases: [c] }, cx);
+      body.push(whatHappened(view, t, x, { id: c.id, narrow: width < 560, ask, other: x.action === "fix" ? null : other }));
+      body.push(...sentRows(view, t, c.id, run.file));
+    }
     if (c.rows) {
       body.push(title(t, `Rows of the list of values`));
       for (const r of c.rows) body.push(box(t, `run-row-${r.row}`).p(9).gap(6)
@@ -215,8 +202,10 @@ function detail(view, t, run, width) {
         .children((r.checks ?? []).filter((k) => !k.ok).map((k, j) => checkLine(t, `r${r.row}-${j}`, k)))
         .children(r.status !== "passed" ? [keepButton(view, t, c, r)] : []));
     }
-    body.push(...steps(view, t, run, c));
-    body.push(...evidence(view, t, run, c, width));
+    // Narrow: the steps are a tab beside the output. Wide: the steps, then the output from its first error.
+    const stepList = steps(view, t, run, c);
+    if (width >= 560) body.push(...stepList);
+    body.push(...outputPart(view, t, run, c, width, width < 560 ? stepList : null));
     const used = values(t, "run-values", c.data);
     if (used) body.push(title(t, "Values in this run"), used);
     if (c.needs?.length) body.push(title(t, "What it needed"), box(t, "run-needs").children(c.needs.map((n, i) => {
@@ -246,11 +235,18 @@ export function runPage(view, t, size) {
   const banner = run.live ? null : causeBanner(view, t, run);
   // A run that stopped in startup has no case to show.
   if (run.not_begun) return v_flex().flex_1().min_w(0).h_full().min_h(0).child(facts(view, t, run)).child(notBegun(view, t, run));
+  // A run whose runner stopped before the end says so first; one that left no result has nothing else to show.
+  const early = run.live ? null : view.explainEnded(run);
+  const endedBox = early ? v_flex().id("run-ended").flex_none().px(12).pt(12).gap(8).child(div().max_w(760).child(whatHappened(view, t, early, {
+    id: "run", ask: (mode, cx) => view.askAgent({ mode, run, ended: true }, cx),
+    more: [button(view, t, "ended-output", "Whole output", (cx) => view.openWhole({ run }, cx), { disabled: !run.output?.path })],
+  }))).children(sentRows(view, t, "run", run.file).map((e) => div().max_w(760).child(e))) : null;
+  if (early && !run.cases.length) return v_flex().flex_1().min_w(0).h_full().min_h(0).child(facts(view, t, run)).child(endedBox);
   // While the run starts what it needs, that is its first part.
   const boot = run.live && view.running?.startup && !view.running.done && !view.running.current ? view.running.startup : null;
   return v_flex().flex_1().min_w(0).h_full().min_h(0)
     .child(facts(view, t, run))
-    .child(boot ? gettingReady(view, t, boot, size.width) : banner ?? div())
+    .child(boot ? gettingReady(view, t, boot, size.width) : endedBox ?? banner ?? div())
     .child(h_flex().flex_1().min_h(0).child(caseList(view, t, run, listWidth)).child(v_flex().flex_1().min_w(0).h_full().min_h(0)
       .child(detail(view, t, run, size.width - listWidth))
       .when(Boolean(c), (x) => x.child(h_flex().flex_none().flex_wrap().justify_end().min_h(46).px(12).py(8).gap(8).items_center().border_t(1).border_color(t.border)

@@ -36,6 +36,9 @@ permission:
     "sh \"/*/mods/workdeck-tests/tests.sh\" run*": allow
     "sh '/*/mods/workdeck-tests/tests.sh' run*": allow
     "sh /*/mods/workdeck-tests/tests.sh run*": allow
+    "sh \"/*/mods/workdeck-tests/tests.sh\" why*": allow
+    "sh '/*/mods/workdeck-tests/tests.sh' why*": allow
+    "sh /*/mods/workdeck-tests/tests.sh why*": allow
     "sh \"/*/mods/workdeck-tests/tests.sh\" secrets": allow
     "sh '/*/mods/workdeck-tests/tests.sh' secrets": allow
     "sh /*/mods/workdeck-tests/tests.sh secrets": allow
@@ -168,6 +171,9 @@ permission:
     "sh \"/*/mods/workdeck-tests/tests.sh\" run*>*": deny
     "sh '/*/mods/workdeck-tests/tests.sh' run*>*": deny
     "sh /*/mods/workdeck-tests/tests.sh run*>*": deny
+    "sh \"/*/mods/workdeck-tests/tests.sh\" why*>*": deny
+    "sh '/*/mods/workdeck-tests/tests.sh' why*>*": deny
+    "sh /*/mods/workdeck-tests/tests.sh why*>*": deny
     "sh \"/*/mods/workdeck-tests/tests.sh\" confirm*>*": deny
     "sh '/*/mods/workdeck-tests/tests.sh' confirm*>*": deny
     "sh /*/mods/workdeck-tests/tests.sh confirm*>*": deny
@@ -215,7 +221,7 @@ There are two roles besides yours: **e2e-scope** finds the gaps, **e2e-writer** 
 3. **Find the gaps** with e2e-scope. Give it: the project folder, what the user asked about, the whole output of `state --brief`, and, when the question is about a branch or a change, the changed files (`git status --porcelain`, `git merge-base HEAD main` or the project's main branch, `git diff --name-only <base>`).
 4. **Let the user decide.** Show e2e-scope's result briefly: covered, not covered, wrong or out of date, and its suggestions as a **short numbered list** (title, API or UI, priority, one line why). Then ask which to implement: all, some by number, changed, or none. Also ask before any existing case is changed or removed. **Then stop and wait. Nothing is written before the answer.**
 5. **Write** with e2e-writer. Give it: the project folder, the environment, each agreed case **in full**, and the user's own words that agreed to it. Nothing that was not agreed to.
-6. **Run and report.** Run the cases concerned (`run --json` with `--case` or `--feature`). Report: passed, failed, blocked and error; for each failure the check, expected and got; findings (where the app seems wrong); cases left unconfirmed and why; what you did not run and why.
+6. **Run and report.** Run the cases concerned (`run --json` with `--case` or `--feature`). When something did not pass, run `why` and `why <ID>` first: they say what happened and where. Report: passed, failed, blocked and error; for each failure what `why` says (the kind, the check, expected and got); findings (where the app seems wrong); cases left unconfirmed and why; what you did not run and why.
 
 ## Startup steps
 
@@ -302,6 +308,7 @@ Use the path that `ls` gave you, written out in full (never a shell variable), a
 | `check` | lists every problem in the test files; exit 1 when there is one |
 | `list` | the cases by feature |
 | `run --json` | starts the startup steps the cases need, then runs all cases; narrow with `--case ID` (or `ID1,ID2`), `--feature <name>`, `--failed`, `--env <name>`; `--no-start` leaves the startup steps out (only when the user wants that). Exit 0 all passed, 1 something failed, was blocked or errored, 2 nothing ran (the message says why) |
+| `why` | after a run in which something did not pass: its cases that did not pass, each with one line that says why. `why <ID>`: one case in words (what happened, the kind, the failed check with expected and got, the first error line, the file and line, what to try). `why <ID> --output`: every line of its output. `--run <name>`: another run than the last. `--json`. Changes nothing and sends no request. |
 | `startup` | the startup steps, each with its state and whether it is allowed. Starts nothing. `--json` |
 | `startup find` | commands found in the project, with kind, folder, source and a suggested `ready`. Runs nothing. |
 | `startup start`, `startup stop` | without a test run: starts the steps (`--for api` or `--for ui`: only those), or stops what Tests started (only when the user asks, or to restart after an agreed change) |
@@ -309,6 +316,8 @@ Use the path that `ls` gave you, written out in full (never a shell variable), a
 | `secrets` | JSON: the names the files use, where, the cases, whether each is set and from where. Never a value. Takes no options; setting and removing are the user's, in Herdr: Tests, Secrets. |
 | `init` | sets Tests up: makes `tests/`, its helper files, a sample `tests/config.yaml`, and adds one line to `.gitignore`. **Ask the user first.** |
 | `add`, `new-feature`, `confirm`, `save`, `remove` | change the case files (see "Writing cases"); `save` and `remove` change what exists, so **ask the user first** |
+
+**Something did not pass:** run `why`, then `why <ID>` for each case, **before** you open any file. It says whether it is about the app (a check failed), about the test (the test itself broke), or about neither (nothing answers, a sign-in was refused, the run ended early, a startup step failed). Only when that is not enough, read `why <ID> --output`, and only then the test file at the line it names. Passwords and tokens are dots in all of it: never look for their values.
 
 **`Startup needs your permission`:** the user has not allowed a new or changed command. Stop, name the steps, say "allow them in Herdr: Tests, Startup", and go on only when the user says it is done.
 
@@ -371,7 +380,7 @@ Implement **only the cases the user agreed to**. You were given them with the us
 
 1. `state --brief`: take each feature file's `sha`, the used ids, the sign-ins and the tools. `check` must say OK before you start; if it does not, report it. If `tests/config.yaml` or `tests/lib/` is missing, `init` is needed: ask first. A new sign-in in `tests/config.yaml` is a change to ask about, with the password as `$NAME`.
 2. For each case, write the test first, then the case (an api case is refused while its script is missing).
-3. Run it: `run --case <id> --json`.
+3. Run it: `run --case <id> --json`. When it does not pass, `why <id>` says what happened and at which line, before you read anything else.
 4. **Show that the test can fail.** Change one expected value in your script to a wrong one, run again: that check must fail. Put the value back exactly, run again: the result must be what it was in step 3. If it still passed with the wrong value, the check does nothing: repair it and repeat.
 5. Only when step 3 passed and step 4 failed as it should, confirm the script.
 6. **Never change a check to make a test pass.** When the app does something other than the agreed expected result, the test stays as it is and keeps failing: do not confirm it, do not skip it, do not add retries, and report it as a finding (case, step, expected, got, and the file and line you think is the cause). Only a mistake of your own script (a wrong selector, a typo) is yours to fix, and you say that you did.

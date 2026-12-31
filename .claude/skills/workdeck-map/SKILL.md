@@ -40,6 +40,7 @@ Each folder in `mods/` is one mod. `mod.json` describes it and `main.js` draws i
 | Secrets for tests | `workdeck-tests/secrets-*.mjs`, `keychain.mjs`; the hidden field is `secret-input.js` |
 | Test cases, and running them with k6 and Playwright | `workdeck-tests/tests.mjs` (commands), `run.mjs`, `save.mjs`; its top bar is `workdeck-topbar/tests-bar.js` |
 | Starting an app before its tests | `workdeck-tests/startup.mjs` (order, permission, ready checks), `startup-keeper.mjs` (holds the services), `startup-view.js` |
+| Why a test did not pass, its whole output, sending it to an agent | `workdeck-tests/why-model.js` (kinds and words), `why.mjs` (the `why` command), `output.mjs` and `output-model.js` (kept output, error lines), `output-window.js`, `send-model.js` and `send-actions.js`, `sent.mjs` (what was sent) |
 | Agents that suggest, write and run test cases | `workdeck-tests/agents`: change `roles/*.md`, then run `build.mjs`; `connect.mjs` installs them |
 | Which Playwright a project uses | `workdeck-tests/playwright.mjs`, shown by `workdeck-space-page/playwright-part.js` |
 

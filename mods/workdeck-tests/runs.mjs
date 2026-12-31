@@ -2,11 +2,12 @@
 // so hundreds of runs are read once), one run in full, and removing old runs. Only files named like a run are ever touched.
 import fs from "node:fs";
 import path from "node:path";
+import { outputsDirOf } from "./output.mjs";
 
 /** 2026-12-31T10-00-00-000Z_local_1a2b.json: the only names that are read as runs or removed. */
 export const RUN_FILE = /^\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-\d{3}Z_[^/\\]+_[0-9a-f]{4}\.json$/;
 const CACHE = "runs.cache";
-const VERSION = 2;
+const VERSION = 3;
 export const KEEP = 20;
 
 /** The names of the run files, newest first. */
@@ -35,6 +36,8 @@ export function summaryOf(file, r) {
     branch: r.branch ?? null, uncommitted: r.uncommitted ?? null, ids: (r.cases ?? []).map((c) => c.id),
     // A run that stopped in startup: no case ran, and none counts as failed.
     ...(r.not_begun ? { not_begun: true } : {}),
+    // A run whose runner stopped before the end: the cases it did not reach were not run.
+    ...(r.stopped || r.ended_early ? { ended: true } : {}),
   };
 }
 
@@ -87,8 +90,17 @@ export function runDetail(dataDir, file) {
   let r;
   try { r = JSON.parse(fs.readFileSync(path.join(dataDir, file), "utf8")); } catch { throw new Error(`${file} is not there or cannot be read`); }
   const root = path.resolve(dataDir);
+  // The kept output of a case, of a row or of the run: `path` is the whole path, only when the file is inside the folder.
+  const outs = outputsDirOf(dataDir);
+  const outputOf = (o) => {
+    if (!o?.file) return;
+    const at = path.resolve(outs, o.file);
+    o.path = at.startsWith(outs + path.sep) && fs.existsSync(at) ? at : null;
+  };
+  outputOf(r.output);
   const walk = (list) => {
     for (const c of list ?? []) {
+      outputOf(c.output);
       const shot = c.evidence?.screenshot;
       if (shot) {
         const at = path.resolve(root, shot);
@@ -123,6 +135,9 @@ export function removeRuns(dataDir, files) {
     if (!isPlainFile(at)) continue;
     const folder = at.slice(0, -".json".length);
     if (isPlainFolder(folder)) fs.rmSync(folder, { recursive: true, force: true });
+    // Its kept outputs, in the folder beside the results.
+    const outputs = path.join(outputsDirOf(dataDir), file.slice(0, -".json".length));
+    if (isPlainFolder(outputs)) fs.rmSync(outputs, { recursive: true, force: true });
     fs.rmSync(at);
     removed.push(file);
   }

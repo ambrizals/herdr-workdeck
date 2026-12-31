@@ -5,6 +5,8 @@ import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { button, iconButton, mark, mono, segments, tint } from "./ui.js";
 import { andList, bars, cap, envWords, failure, plain, progress, sinceWords, stateWords } from "./startup-model.js";
+import { explainStep } from "./why-model.js";
+import { sentRows, stepLines, whatHappened } from "./why-view.js";
 
 const tone = (t, k) => ({ ok: t.ansi2, run: t.ansi3, was: t.ansi4, fail: t.ansi1, ask: t.ansi3 }[k] ?? t.dim);
 const dot = (color) => div().size(7).flex_none().rounded(4).bg(color);
@@ -57,10 +59,20 @@ function failCard(view, t, s, after) {
   return v_flex().id("step-failed").flex_none().gap(8).px(12).py(11).rounded(9).bg(tint(t.ansi1, "12")).border_1().border_color(tint(t.ansi1, "40"))
     .child(h_flex().gap(9).items_center().child(mark(t, "failed")).child(div().flex_1().min_w(0).whitespace_normal().text_size(13).font_semibold().child(f.title)))
     .child(div().whitespace_normal().text_size(12).text_color(t.muted).child(f.why))
-    .when(Boolean(s.lines?.length), (x) => x.child(output(t, "fail-lines", s.lines.slice(-6))))
+    .when(Boolean(s.lines?.length), (x) => x.child(stepLines(t, "fail-lines", s.lines)))
+    .child(h_flex().flex_none().gap(8).px(10).py(7).items_start().rounded(8).bg(tint(t.foreground, "0a"))
+      .child(div().flex_none().text_size(11).font_semibold().text_color(t.dim).child("Try")).child(div().flex_1().min_w(0).whitespace_normal().text_size(12).child(explainStep(s, f).try)))
     .child(h_flex().gap(8).justify_end().flex_wrap()
       .when(Boolean(env?.allowed) && view.data.cases.length > 0, (x) => x.child(button(view, t, "fail-without", "Run without startup", (cx) => view.runWithout(cx), { kind: "link", disabled: view.busy() })))
-      .children(f.actions.map((a) => act[a]).filter(Boolean)));
+      .children(f.actions.map((a) => act[a]).filter(Boolean)))
+    // The same two buttons as on a case: an agent can say why it did not start.
+    .child(div().flex_none().h(1).bg(tint(t.foreground, "14")))
+    .child(h_flex().gap(8).items_center().flex_wrap()
+      .child(div().flex_1().min_w(80).text_size(12).text_color(t.muted).child("Ask an agent"))
+      .child(button(view, t, "fail-whole", "Whole output", (cx) => view.openWhole({ step: s.name, stepRow: s, env: env?.name }, cx)))
+      .child(button(view, t, "fail-explain", "Explain", (cx) => view.askAgent({ mode: "explain", step: s, env: env?.name }, cx)))
+      .child(button(view, t, "fail-fix", "Explain and fix", (cx) => view.askAgent({ mode: "fix", step: s, env: env?.name }, cx), { kind: "primary" })))
+    .children(sentRows(view, t, `step:${s.name}`));
 }
 
 function editor(view, t, s, width) {
@@ -216,16 +228,21 @@ export function gettingReady(view, t, steps, width) {
         .child(all[i].dot ? div().size(6).flex_none().rounded(3).bg(t.ansi4) : div().w(Math.max(all[i].size ? 4 : 0, Math.round(all[i].size * track))).h(6).flex_none().rounded(3).bg(tone(t, stateWords(s).tone))))))));
 }
 
-/** A saved run that stopped in startup: no case ran. */
+/** A saved run that stopped in startup: no case ran. What happened first, then every step as it was. */
 export function notBegun(view, t, run) {
   const n = run.not_begun.cases, step = run.not_begun.step;
-  const env = view.environment();
-  return v_flex().id("not-begun").flex_1().min_h(0).overflow_y_scroll().p(14).gap(12)
-    .child(card(t, "not-begun-card").max_w(560).p(16).gap(10)
-      .child(h_flex().gap(9).items_center().child(mark(t, "blocked")).child(div().flex_1().min_w(0).whitespace_normal().text_size(13.5).font_semibold().child("This run did not begin"))
+  const env = view.environment(), b = view.explainBegun(run);
+  return v_flex().id("not-begun").flex_1().min_h(0).overflow_y_scroll().p(14).gap(10)
+    .child(div().flex_none().max_w(760).child(whatHappened(view, t, b.x, {
+      id: "begun", ask: (mode, cx) => view.askAgent({ mode, run, step: b.step }, cx),
+      more: [button(view, t, "begun-output", "Whole output", (cx) => view.openWhole({ run, step: b.step.name, stepRow: b.step }, cx))],
+    })))
+    .children(sentRows(view, t, `step:${b.step.name}`).map((e) => div().flex_none().max_w(760).child(e)))
+    .when(Boolean(b.step.lines?.length), (x) => x.child(div().flex_none().max_w(760).child(stepLines(t, "begun-lines", b.step.lines))).child(div().flex_none().text_size(11.5).text_color(t.dim).child(`Some of the last lines of ${b.step.name}, from its first error. "Whole output" has all of them.`)))
+    .child(card(t, "not-begun-card").max_w(760).p(14).gap(9)
+      .child(h_flex().gap(9).items_center().child(mark(t, "blocked")).child(div().flex_1().min_w(0).whitespace_normal().text_size(13).font_semibold().child("This run did not begin"))
         .child(div().flex_none().px(7).py(1).rounded(4).text_size(10).font_semibold().bg(tint(t.ansi4, "24")).text_color(t.ansi4).child("Blocked")))
       .child(div().whitespace_normal().text_size(12.5).text_color(t.muted).child(`${step ?? "A step"} did not start, so ${n} case${n === 1 ? " was" : "s were"} not run. None of them counts as failed, and earlier results stay.`))
-      .when(Boolean(run.not_begun.message), (x) => x.child(div().whitespace_normal().font_family(mono()).text_size(11.5).text_color(t.muted).child(`${step}: ${run.not_begun.message}`)))
       .child(v_flex().gap(4).children((run.startup?.steps ?? []).map((s, i) => h_flex().id(`begun-${i}`).gap(10).items_center()
         .child(div().w(130).flex_none().truncate().text_size(12).child(s.name)).child(div().flex_1().min_w(0).child(stateLine(t, s))))))
       .child(h_flex().gap(8).justify_end().flex_wrap()

@@ -39,6 +39,8 @@ export function featureRows(features, cases, live = {}) {
     return {
       feature: f.feature, file: f.file, total: mine.length, counts, last,
       api: mine.filter((c) => c.type === "api").length, ui: mine.filter((c) => c.type === "ui").length, ...says(counts, mine.length),
+      // The first case of the feature that failed, for its headline and "Why".
+      bad: mine.find((c) => !live[c.id] && (c.last?.status === "failed" || c.last?.status === "error") && c.last.headline)?.id ?? null,
     };
   });
 }
@@ -46,7 +48,8 @@ export function featureRows(features, cases, live = {}) {
 function why(c) {
   const k = c.last?.failed_checks?.[0];
   const text = k ? `${k.name}: expected ${k.expected}, got ${k.actual}` : c.last?.message;
-  return String(text ?? (c.last?.status === "error" ? "Error" : "Failed")).split("\n")[0].slice(0, 200);
+  // The first line of "What happened" when the result has it (the same words as on the case).
+  return String(c.last?.headline ?? text ?? (c.last?.status === "error" ? "Error" : "Failed")).split("\n")[0].slice(0, 200);
 }
 
 /**
@@ -57,7 +60,7 @@ function why(c) {
 export function attention(cases) {
   const by = new Map(cases.map((c) => [c.id, c])), out = [];
   for (const status of ["failed", "error"]) {
-    for (const c of cases) if (c.last?.status === status) out.push({ key: `${status}:${c.id}`, mark: status, id: c.id, title: c.title, text: why(c), tone: status });
+    for (const c of cases) if (c.last?.status === status) out.push({ key: `${status}:${c.id}`, mark: status, id: c.id, title: c.title, text: why(c), tone: status, why: Boolean(c.last.run) });
   }
   const blocked = new Map();
   for (const c of cases) if (c.last?.status === "blocked") {

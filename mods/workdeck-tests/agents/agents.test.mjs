@@ -62,12 +62,12 @@ test("what each agent may do, by the last rule that matches", () => {
     const may = (agent, action, resource) => effectFor(rules(agent, v1), [action], resource);
     const sh = v1 ? "bash" : "shell", sub = v1 ? "task" : "subagent";
     for (const a of ["e2e", "e2e-writer"]) {
-      for (const c of ["state --brief", "check", "list", "secrets", "run --json", "run --case ORD-001 --json", "run --env local", "run --env local --case A", "add <<'JSON'\n{\"t\":\"a > b\"}\nJSON", "new-feature <<'JSON'\n{}\nJSON", "confirm <<'JSON'\n{}\nJSON", "confirm ORD-009", `add '{"t":"a > b"}'`, `new-feature '{"t":"a > b"}'`]) assert.equal(may(a, sh, `${S} ${c}`), "allow", `${a} ${c}`);
+      for (const c of ["state --brief", "check", "list", "secrets", "why", "why ORD-001", "why ORD-001 --output", "why --run 2026-01-01T10-00-00-000Z_local_ab12 --json", "run --json", "run --case ORD-001 --json", "run --env local", "run --env local --case A", "add <<'JSON'\n{\"t\":\"a > b\"}\nJSON", "new-feature <<'JSON'\n{}\nJSON", "confirm <<'JSON'\n{}\nJSON", "confirm ORD-009", `add '{"t":"a > b"}'`, `new-feature '{"t":"a > b"}'`]) assert.equal(may(a, sh, `${S} ${c}`), "allow", `${a} ${c}`);
       for (const c of ["init", "save <<'JSON'\n{}\nJSON", "remove <<'JSON'\n{}\nJSON", "run --env staging"]) assert.equal(may(a, sh, `${S} ${c}`), "ask", c);
       for (const f of forms) {
         for (const c of ["state --brief", "check", "run --case A", "confirm <<'JSON'\n{}\nJSON"]) assert.equal(may(a, sh, `${f} ${c}`), "allow", `${f} ${c}`);
         for (const c of ["remove <<'JSON'\n{}\nJSON", "run --env staging"]) assert.equal(may(a, sh, `${f} ${c}`), "ask", `${f} ${c}`);
-        for (const c of ["run > src/app.js", "state >> x", "list 2>&1", "confirm <<'JSON' > x\n{}\nJSON", "add > x", `add '{"t":1}' > x`, `add '{"t":1}'>x`, `new-feature '{}' 2>&1`, "confirm A > x", "add x > y"]) assert.equal(may(a, sh, `${f} ${c}`), "deny", `${f} ${c}`);
+        for (const c of ["run > src/app.js", "state >> x", "list 2>&1", "why ORD-001 --output > src/app.js", "why 2>&1", "confirm <<'JSON' > x\n{}\nJSON", "add > x", `add '{"t":1}' > x`, `add '{"t":1}'>x`, `new-feature '{}' 2>&1`, "confirm A > x", "add x > y"]) assert.equal(may(a, sh, `${f} ${c}`), "deny", `${f} ${c}`);
       }
       for (const c of wrong) assert.equal(may(a, sh, c), "deny", c);
       for (const c of ["echo x", "rm -rf tests", "npm install", "npx playwright install chromium", "k6 run x.js", "git commit -m x", "git push", "security find-generic-password", "security -i", "node secrets-cli.mjs list", `sh "${dir}/node.sh" "${dir}/secrets-cli.mjs" list`, `${S} secrets set`, `${S} secrets remove A`, `${S} secrets > x`, `${S} set A`, "printenv", `sh "/h/x.sh"`, "head -5", "cat x"]) assert.equal(may(a, sh, c), "deny", c);
@@ -114,7 +114,7 @@ test("startup: the agents that run commands know the rules, and the read-only on
   for (const tool of TOOLS) {
     for (const name of ["e2e", "e2e-writer"]) {
       const text = read(`${tool}/${name}.md`);
-      for (const part of ["startup find", "startup start", "startup output", "Startup needs your permission", "Herdr: Tests, Startup", "Only Tests starts the app"]) assert.ok(text.includes(part), `${tool}/${name}: ${part}`);
+      for (const part of ["startup find", "startup start", "startup output", "Startup needs your permission", "Herdr: Tests, Startup", "Only Tests starts the app", "`why <ID>`", "Something did not pass"]) assert.ok(text.includes(part), `${tool}/${name}: ${part}`);
     }
     assert.match(read(`${tool}/e2e-scope.md`), /services it needs running/);
   }
@@ -163,7 +163,7 @@ test("every text names the Tests command the same way, and Tests knows the comma
   const { parseArgs } = await import("../tests.mjs");
   const table = read("roles/command.md");
   for (const [rel, text] of Object.entries(files())) assert.doesNotMatch(text, /node\.sh|sh "[^"\n]*tests\.mjs/, `${rel} has the old two-path form`);
-  for (const c of ["state --brief", "check", "list", "secrets", "run --json", "init", "add", "new-feature", "confirm", "save", "remove"]) {
+  for (const c of ["state --brief", "check", "list", "secrets", "why", "why ORD-001", "why ORD-001 --output", "why --run 2026-01-01T10-00-00-000Z_local_ab12 --json", "run --json", "init", "add", "new-feature", "confirm", "save", "remove"]) {
     assert.ok(table.includes(c.split(" ")[0]), c);
     assert.equal(parseArgs(c.split(" ")).command, c.split(" ")[0]);
   }

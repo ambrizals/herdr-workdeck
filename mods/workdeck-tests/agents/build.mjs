@@ -54,7 +54,7 @@ export function shellRules(name) {
     ['ls -d "*/mods/workdeck-tests/tests.sh"', "allow"],
   ];
   const add = (effect, ...list) => list.forEach((c) => cmd(c).forEach((pattern) => rules.push([pattern, effect])));
-  add("allow", "state*", "check*", "list*", "run*");
+  add("allow", "state*", "check*", "list*", "run*", "why*");
   // Exactly this one: setting or removing a value is never an agent's.
   add("allow", "secrets");
   add("ask", "run*--env *");
@@ -62,7 +62,7 @@ export function shellRules(name) {
   add("ask", "init*", "save*", "remove*");
   startupRules(add);
   // A redirection is part of the command a rule sees: without these, an allowed command could write any file.
-  add("deny", "state*>*", "check*>*", "list*>*", "run*>*", "confirm*>*", ...["add", "new-feature"].flatMap((c) => [`${c} '*'*>*`, `${c} <<'JSON' >*`]));
+  add("deny", "state*>*", "check*>*", "list*>*", "run*>*", "why*>*", "confirm*>*", ...["add", "new-feature"].flatMap((c) => [`${c} '*'*>*`, `${c} <<'JSON' >*`]));
   if (name === "e2e") rules.push(["git status --porcelain", "allow"], ["git merge-base *", "allow"], ["git diff --name-only*", "allow"], ["git diff*--output*", "deny"], ["git *>*", "deny"]);
   return rules;
 }

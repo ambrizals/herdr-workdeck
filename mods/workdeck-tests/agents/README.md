@@ -112,6 +112,8 @@ In Claude Code, to stop being asked for each Tests command, add to your `setting
   "Bash(sh \"/home/you/.config/herdr-app/mods/workdeck-tests/tests.sh\" state *)",
   "Bash(sh \"/home/you/.config/herdr-app/mods/workdeck-tests/tests.sh\" check)",
   "Bash(sh \"/home/you/.config/herdr-app/mods/workdeck-tests/tests.sh\" list)",
+  "Bash(sh \"/home/you/.config/herdr-app/mods/workdeck-tests/tests.sh\" why *)",
+  "Bash(sh \"/home/you/.config/herdr-app/mods/workdeck-tests/tests.sh\" why)",
   "Bash(sh \"/home/you/.config/herdr-app/mods/workdeck-tests/tests.sh\" secrets)",
   "Bash(sh \"/home/you/.config/herdr-app/mods/workdeck-tests/tests.sh\" startup)",
   "Bash(sh \"/home/you/.config/herdr-app/mods/workdeck-tests/tests.sh\" startup --json)",

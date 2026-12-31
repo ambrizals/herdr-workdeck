@@ -12,6 +12,7 @@ import { needsByCase } from "./secrets-uses.mjs";
 import { generate, newSeed } from "./data.mjs";
 import { inspect } from "./playwright.mjs";
 import { defaultDataDir, fileNameFor, gitFacts, latest, readRun, writeResult } from "./results.mjs";
+import { k6Output, keepOutputs, playwrightOutput, whereOf } from "./output.mjs";
 import { abortStartup, kindsOf, neededSteps, ownerOf, permissionLine, secretsOf, startUp, startupDirOf, startupLines, stopAfterRun } from "./startup.mjs";
 
 const MARK = "@@TESTS-CASE@@";
@@ -246,7 +247,7 @@ export async function run(opts = {}) {
 
   try {
     const started = new Date(), t0 = Date.now();
-    const done = new Map(), results = [], saved = new Map(), copies = [];
+    const done = new Map(), results = [], saved = new Map(), copies = [], outputs = [];
     const uiCaseIds = new Set(Object.values(signs).map((s) => s.ui_case).filter(Boolean));
     const storagePaths = new Map();
     let counter = 0;
@@ -338,16 +339,26 @@ export async function run(opts = {}) {
           TEST_CASE_ID: c.id, TEST_DATA: JSON.stringify(data), TEST_ME: JSON.stringify(me), TEST_GIVEN: JSON.stringify(given),
         };
         const child = start(k6, ["run", "--quiet", "--console-output", consoleFile, path.join(root, c.script)], { cwd: root, env: childEnv, stdio: ["ignore", "pipe", "pipe"] });
-        let err = "";
+        let err = "", timedOut = false;
         child.stdout.on("data", (d) => { if (err.length < LIMIT) err += d; });
         child.stderr.on("data", (d) => { if (err.length < LIMIT) err += d; });
-        const timer = setTimeout(() => killGroup(child), opts.timeout ?? 180_000);
+        const limit = opts.timeout ?? 180_000;
+        const timer = setTimeout(() => { timedOut = true; killGroup(child); }, limit);
         child.on("error", (e) => { clearTimeout(timer); resolve({ status: "error", started: false, message: `could not start k6: ${e.message}` }); });
         child.on("close", (code) => {
           clearTimeout(timer);
           let text = "";
           try { text = fs.readFileSync(consoleFile, "utf8"); } catch { /* no console output */ }
           const rec = resultOf(text);
+          // Everything k6 said goes with the result: the whole output is kept beside the run.
+          const said = (r) => {
+            const bad = (r.checks ?? []).findIndex((x) => !x.ok);
+            const where = whereOf(bad >= 0 ? rec?.at?.[bad] : r.status === "passed" ? null : rec?.stack ?? err, root);
+            return { ...r, where, output: k6Output({ root, id: c.id, script: c.script, consoleText: text, printed: err, code, checks: r.checks, error: rec?.error ?? null, stack: rec?.stack ?? null, note: timedOut ? `Tests stopped k6 after ${Math.round(limit / 1000)} s` : null }) };
+          };
+          const resolveAll = resolve;
+          resolve = (r) => resolveAll(said(r));
+          if (rec === null && timedOut) return resolve({ status: "error", started: true, message: `k6 was stopped after ${Math.round(limit / 1000)} s` });
           if (rec === null) return resolve({ status: "error", started: true, message: `the script did not finish (k6 exit ${code}): ${lastLine(err)}` });
           if (rec === undefined) return resolve({ status: "error", started: true, message: "the script's results could not be read" });
           const checks = rec.checks ?? [];
@@ -384,11 +395,16 @@ export async function run(opts = {}) {
         const limit = opts.timeout ?? 180_000;
         const timer = setTimeout(() => { timedOut = true; killGroup(child); }, limit);
         child.on("error", (e) => { clearTimeout(timer); resolve({ status: "error", started: false, message: `could not start Playwright: ${e.message}` }); });
-        child.on("close", () => {
+        child.on("close", (code) => {
           clearTimeout(timer);
-          if (timedOut) return resolve({ status: "error", started: true, message: `Playwright was stopped after ${Math.round(limit / 1000)} s` });
+          // What Playwright said, for the output that is kept (execute adds the evidence to it).
+          const told = { err, code, raw: null, runs: [], errors: [], note: null };
+          const resolveAll = resolve;
+          resolve = (r) => resolveAll({ ...r, told });
+          if (timedOut) { told.raw = text; told.note = `Tests stopped Playwright after ${Math.round(limit / 1000)} s`; return resolve({ status: "error", started: true, message: `Playwright was stopped after ${Math.round(limit / 1000)} s` }); }
           let report;
-          try { report = JSON.parse(text); } catch { return resolve({ status: "error", started: true, message: `Playwright did not print a report: ${plain(err).trim().slice(0, 400)}` }); }
+          try { report = JSON.parse(text); } catch { told.raw = text; return resolve({ status: "error", started: true, message: `Playwright did not print a report: ${plain(err).trim().slice(0, 400)}` }); }
+          told.errors = report.errors ?? [];
           const whole = new RegExp(idPattern(c.id));
           const specs = (report.suites ?? []).flatMap((s) => specsOf(s)).filter((s) => whole.test(String(s.title)));
           if (!specs.length) {
@@ -396,6 +412,7 @@ export async function run(opts = {}) {
             return resolve({ status: "error", started: true, message: `no Playwright test title contains ${c.id}${why ? `: ${why}` : ""}` });
           }
           const runs = specs.flatMap((s) => (s.tests ?? []).map((t) => ({ title: s.title, t })));
+          told.runs = runs;
           if (!runs.length) return resolve({ status: "error", started: true, message: `the Playwright test ${c.id} has no runs` });
           const errors = runs.flatMap(({ t }) => (t.results ?? []).map((x) => x.error?.message)).filter(Boolean).map((m) => plain(m).trim());
           if (errors.some((m) => /Executable doesn't exist|playwright install/i.test(m))) {
@@ -422,7 +439,7 @@ export async function run(opts = {}) {
     async function execute(c, { place, rowValues, given, storageOut }) {
       const t = Date.now();
       const seed = previous.get(place) ?? newSeed();
-      const make = (r) => ({ ...base(c), place, seed, data: {}, duration_ms: Date.now() - t, checks: [], given: {}, cause: null, message: null, started: false, signed_in: null, ...r });
+      const make = (r) => ({ ...base(c), place, seed, data: {}, at: new Date(t).toISOString(), duration_ms: Date.now() - t, checks: [], given: {}, cause: null, message: null, started: false, signed_in: null, ...r });
       let vals;
       try { vals = fillDeep(generate({ ...c.data, ...(rowValues ?? {}) }, seed)); } catch (e) { return make({ status: "error", message: e.message }); }
       const all = { ...vals, ...given };
@@ -445,14 +462,22 @@ export async function run(opts = {}) {
       if (c.type === "ui" && !env.ui) return make({ status: "error", data: all, message: `environment ${envName} has no ui address` });
       const evidenceDir = path.join(privateDir, `evidence-${++counter}`);
       fs.mkdirSync(evidenceDir, { mode: 0o700 });
-      const r = c.type === "api" ? await runK6(c, all, me, given) : await runPlaywright(c, all, storage, storageOut, evidenceDir);
+      const { told, output: said, ...r } = c.type === "api" ? await runK6(c, all, me, given) : await runPlaywright(c, all, storage, storageOut, evidenceDir);
       let evidence = null;
       if (c.type === "ui" && r.status !== "passed") {
         evidence = readEvidence(evidenceDir);
         if (evidence?.source) copies.push({ obj: evidence, src: evidence.source, name: `${place.replace(/[^A-Za-z0-9_.-]/g, "_")}.png` });
         if (evidence) delete evidence.source;
       }
-      return make({ ...r, data: all, signed_in: signed, evidence, message: r.message ?? (r.checks ?? []).find((x) => !x.ok)?.message ?? null });
+      // The whole output of this execution: written beside the run at the end, when every secret is known.
+      const text = said ?? (told ? playwrightOutput({ id: c.id, ...told, checks: r.checks, evidence, root }) : null);
+      let output = null, where = r.where ?? null;
+      if (text !== null) { output = {}; outputs.push({ obj: output, place, text }); }
+      if (told && r.status !== "passed") {
+        const errors = told.runs.flatMap(({ t: x }) => (x.results ?? []).flatMap((y) => (y.errors?.length ? y.errors : y.error ? [y.error] : [])));
+        where = errors.map((e) => whereOf(`${e.stack ?? ""}\n${e.location ? `${e.location.file}:${e.location.line}:${e.location.column ?? 0}` : ""}`, root)).find(Boolean) ?? null;
+      }
+      return make({ ...r, data: all, signed_in: signed, evidence, where, output, message: r.message ?? (r.checks ?? []).find((x) => !x.ok)?.message ?? null });
     }
 
     /** One case with its needs: blocked when a needed case did not pass; else run once, or once per row. */
@@ -479,7 +504,11 @@ export async function run(opts = {}) {
         rows.push({ row: i + 1, ...(await execute(c, { place: `${place}#row${i + 1}`, rowValues: c.rows[i], given, storageOut })) });
       }
       const bad = rows.filter((x) => x.status !== "passed");
+      // One output for the case: its rows one after the other.
+      const whole = {};
+      if (rows.some((x) => x.output)) outputs.push({ obj: whole, place, join: rows.filter((x) => x.output).map((x) => ({ head: `row ${x.row}: ${x.status}`, from: x.output })) });
       return {
+        output: rows.some((x) => x.output) ? whole : null, where: bad.find((x) => x.where)?.where ?? null, at: new Date(t).toISOString(),
         ...base(c), place, seed: null, data: null, needs, duration_ms: Date.now() - t, given: {}, cause: null, signed_in: null,
         status: bad.length === 0 ? "passed" : bad.reduce((w, x) => (STATUS_RANK[x.status] > STATUS_RANK[w] ? x.status : w), "failed"),
         started: rows.some((x) => x.started),
@@ -537,7 +566,9 @@ export async function run(opts = {}) {
           counts: { passed: 0, failed: 0, blocked: 0, error: 0 }, cases: [], startup,
           not_begun: { step: bad?.name ?? null, message: bad?.message ?? null, cases: plan.length },
         };
-        const file = writeResult(dataDir, secrets.hideResult(result), started, envName);
+        const name = fileNameFor(started, envName);
+        result.output = keepOutputs(dataDir, name, [], secrets.hide([...lines, ...(bad?.lines?.length ? [`The last lines of ${bad.name}:`, ...bad.lines.map((l) => `  ${l}`)] : [])].join("\n")));
+        const file = writeResult(dataDir, secrets.hideResult(result), started, envName, name);
         out(`${bad?.name ?? "A step"} did not start, so ${plan.length} case${plan.length === 1 ? " was" : "s were"} not run. None of them counts as failed.`);
         out(`Results: ${file}`);
         return finish(2, [], result, file);
@@ -545,7 +576,7 @@ export async function run(opts = {}) {
     }
 
     // The saved UI sign-ins of the plan first: their ui_case runs once, so that the UI cases after it get its storage state.
-    let stopped = false;
+    let stopped = null;
     try {
       for (const id of plan) {
         const c = byId.get(id);
@@ -553,8 +584,8 @@ export async function run(opts = {}) {
       }
       for (const id of plan) await runStore(id);
     } catch (e) {
-      stopped = true;
-      out(`Stopped: ${e.message}`);
+      stopped = String(e?.message ?? e);
+      out(`Stopped: ${stopped}`);
     }
 
     const counts = { passed: 0, failed: 0, blocked: 0, error: 0 };
@@ -566,6 +597,8 @@ export async function run(opts = {}) {
       started: started.toISOString(), duration_ms: Date.now() - t0, values_from: sameFrom,
       selection: { ids: opts.ids ?? [], feature: opts.feature ?? null, failed: Boolean(opts.failed) },
       counts, cases: results, ...(startup ? { startup } : {}),
+      // The runner stopped before the end of its plan: the cases after it were not run, and none of them counts as failed.
+      ...(stopped ? { stopped: { message: stopped, done: results.length, total: plan.length } } : {}),
     };
     for (const r of results) {
       out(`${r.id.padEnd(10)} ${r.status.padEnd(8)} ${String(r.duration_ms).padStart(6)} ms  ${r.title}`);
@@ -578,7 +611,7 @@ export async function run(opts = {}) {
       if (r.evidence) out(`             page ${r.evidence.page ?? "-"}; ${r.evidence.failed_requests.length} failed API request(s); ${r.evidence.console_errors.length} console error(s)`);
     }
     // The screenshots go beside the run's JSON (in a folder with the same name), never into the project.
-    const name = results.length ? fileNameFor(started, envName) : null;
+    const name = results.length || stopped ? fileNameFor(started, envName) : null;
     if (name && copies.length) {
       const folder = path.join(dataDir, name.replace(/\.json$/, ""));
       fs.mkdirSync(folder, { recursive: true, mode: 0o700 });
@@ -587,8 +620,19 @@ export async function run(opts = {}) {
         cp.obj.screenshot = path.join(path.basename(folder), cp.name);
       }
     }
-    const file = name ? writeResult(dataDir, secrets.hideResult(result), started, envName, name) : null;
     out(`Passed ${counts.passed}, failed ${counts.failed}, blocked ${counts.blocked}, errors ${counts.error}.`);
+    if (name) {
+      // Every output with the secrets as dots: one file per execution, and all of them in run.log.
+      const texts = new Map();
+      for (const o of outputs) if (!o.join) texts.set(o.obj, secrets.hide(o.text));
+      for (const o of outputs) o.text = o.join ? o.join.map((j) => `---- ${j.head} ----\n${texts.get(j.from) ?? ""}`).join("\n") : texts.get(o.obj);
+      const byPlace = new Map(outputs.map((o) => [o.place, o.text]));
+      const whole = [`Run of ${started.toISOString()} on ${envName}: ${path.basename(root)}`, ...(startup ? startupLines(startup.steps) : []),
+        ...results.flatMap((r) => [`==== ${r.id} ${r.title}: ${r.status} (${r.duration_ms} ms) ====`, ...(byPlace.has(r.place) ? [byPlace.get(r.place)] : [r.message ?? "no output"])]),
+        ...(stopped ? [`Stopped: ${stopped}`] : []), lines.at(-1)].join("\n");
+      result.output = keepOutputs(dataDir, name, outputs, secrets.hide(whole));
+    }
+    const file = name ? writeResult(dataDir, secrets.hideResult(result), started, envName, name) : null;
     if (file) out(`Results: ${file}`);
     const ran = results.some((r) => r.started || (r.rows ?? []).some((x) => x.started));
     const code = stopped || !results.length || !ran ? 2 : results.every((r) => r.status === "passed") ? 0 : 1;

@@ -112,6 +112,16 @@ A run then gets the app ready first. What is already running is used as it is.
 
 ![A run that is getting ready: three steps done, the frontend is starting](screenshots/tests-startup-run.png)
 
+When a case does not pass, the box **What happened** says which step, what came instead, whether it is about your app or about the test, and the file and line. **Explain** and **Explain and fix** send it to an agent you choose. You see the text first, and nothing is sent without a press.
+
+![A case whose test broke: what happened, where, what to try, and the two buttons for an agent](screenshots/tests-why.png)
+
+**Whole output** shows every line with the errors marked, also for each startup step, with the lines from the moment the case ran. Secrets are dots.
+
+![The whole output of a startup step, with the lines from the moment a case ran](screenshots/tests-output.png)
+
+![Choosing the agent, and the text it gets](screenshots/tests-send.png)
+
 If a project has UI cases but no Playwright, its space's page says so and shows the command that adds it.
 
 ![The window that adds Playwright to a project](screenshots/playwright.png)

@@ -21,6 +21,8 @@ import { startupActions } from "./startup-actions.js";
 import { askStartup } from "./startup-dialogs.js";
 import { readStartup } from "./startup-model.js";
 import { startupPage } from "./startup-view.js";
+import { sendActions } from "./send-actions.js";
+import { wholeWindow } from "./output-window.js";
 
 const TOP = "workdeck-tests.top"; // { space: what the top bar draws for that space's Tests tab }
 
@@ -60,6 +62,9 @@ export default class Tests extends View {
     this.stopped = null;
     this.visible = true;
     this.codeScroll = VirtualListScrollHandle.new();
+    this.wholeScroll = VirtualListScrollHandle.new();
+    this.sent = null; // what was sent to an agent, newest first
+    this.whole = null; // the "Whole output" window
     if (checking() || this.machine) return;
     cx.spawn(async (cx) => {
       for (;;) {
@@ -78,7 +83,7 @@ export default class Tests extends View {
     });
     cx.spawn(async (cx) => {
       await this.load(cx);
-      if (this.data && !this.data.empty) await this.loadSecrets(cx);
+      if (this.data && !this.data.empty) { await this.loadSecrets(cx); await this.loadSent(cx); }
     });
   }
 
@@ -474,12 +479,21 @@ export default class Tests extends View {
         }
         if (e.end?.code === 2 && e.end.permission) { /* asked below */ }
         else if (e.end?.code === 2 && e.end.file) {
-          // A step did not start. Runs shows the run and Startup shows the step; elsewhere it is said here.
-          if (this.view !== "runs" && this.view !== "startup") this.runMessage = { title: "The run did not begin", lines: String(e.end.message ?? "").split("\n").filter((l) => /did not start|^ {4}/.test(l)).slice(0, 8) };
+          // A step did not start, or the runner stopped. Runs shows the run and Startup shows the step; elsewhere it is said here.
+          const file = e.end.file.replace(/^.*\//, ""), said = String(e.end.message ?? "").split("\n");
+          const stopped = said.find((l) => l.startsWith("Stopped: "));
+          if (stopped && this.view !== "runs") this.runMessage = { title: "The run ended early", lines: [stopped.slice(9)], run: file };
+          else if (this.view !== "runs" && this.view !== "startup") this.runMessage = { title: "The run did not begin", lines: said.filter((l) => /did not start|^ {4}/.test(l)).slice(0, 8), run: file };
         }
         else if (e.end?.code === 2) this.runMessage = { title: "Nothing was run", lines: this.data.problems.length ? ["Fix the problems in the test files first."] : String(e.end.message ?? "").split("\n").filter(Boolean) };
         else if (!e.end && now.stopping) this.runMessage = { ok: true, title: `Run stopped after ${e.done} of ${e.total}.`, lines: ["The results of a stopped run are not kept."] };
-        else if (!e.end) this.runMessage = { title: "The run ended early", lines: (await api.errorsOf(now.dir)).split("\n").slice(-6) };
+        else if (!e.end) {
+          // The runner went away without a result: what it left is kept as a run, so it can be read whole and explained.
+          const printed = (await api.errorsOf(now.dir)).split("\n").filter((l) => l.trim());
+          const kept = await this.keepEnded(now.dir, now.env, cx);
+          if (kept) e.end = { code: 2, file: kept, ended: true };
+          if (!kept || this.view !== "runs") this.runMessage = { title: `The run ended early, after ${e.done} of ${e.total || "its"} cases`, lines: printed.length ? [printed.find((l) => /error|exception|cannot|not found/i.test(l)) ?? printed.at(-1)] : ["The runner printed nothing."], run: kept };
+        }
       } catch (err) { this.runMessage = { title: "The run could not start", lines: [String(err?.message ?? err)] }; }
       await api.forget(now.dir).catch(() => {});
       for (const [id, s] of Object.entries(this.live)) if (s === "running") delete this.live[id];
@@ -557,9 +571,9 @@ export default class Tests extends View {
     const held = e.modifiers.platform || e.modifiers.control;
     if (held && e.key === "s") { cx.stop_propagation(); this.save(cx); }
     else if (held && e.key === "enter") { cx.stop_propagation(); this.fromBar("run-case", cx); }
-    else if (e.key === "escape" && (this.menu || this.dialog || this.stopped)) {
+    else if (e.key === "escape" && (this.menu || this.dialog || this.stopped || this.whole)) {
       cx.stop_propagation();
-      if (this.menu) { this.menu = null; cx.notify(); } else if (this.stopped) { this.stopped = null; cx.notify(); } else this.closeDialog(cx);
+      if (this.menu) { this.menu = null; cx.notify(); } else if (this.stopped) { this.stopped = null; cx.notify(); } else if (this.dialog) this.closeDialog(cx); else this.closeWhole(cx);
     }
   }
 
@@ -568,6 +582,7 @@ export default class Tests extends View {
   render(cx) {
     if (this.adding) return this.adding.render();
     const t = theme();
+    this.drawCx = cx;
     this.hits = new Map();
     const zoom = settings().zoom || 1;
     const size = this.size ? { width: this.size.width / zoom, height: this.size.height / zoom } : { width: 1000, height: 700 };
@@ -603,6 +618,7 @@ export default class Tests extends View {
       const page = this.view === "overview" ? overview(this, t, inner) : this.view === "secrets" ? secretsPage(this, t, inner) : this.view === "startup" ? startupPage(this, t, inner) : this.runPage !== "list" ? runPage(this, t, inner) : runsList(this, t, inner);
       root.child(v_flex().size_full().min_h(0).child(this.banners(t)).child(page));
       if (this.stopped) root.child(stoppedCard(this, t));
+      if (this.whole) root.child(wholeWindow(this, t, size));
       if (this.dialog) root.child(drawDialog(this, t, size));
       if (this.menu) root.child(menu(this, t, this.menu, size, (cx) => { this.menu = null; cx.notify(); }));
       this.codeAt = null;
@@ -625,6 +641,7 @@ export default class Tests extends View {
       .when(wide && Boolean(this.draft), (x) => x.child(scriptView(this, t, scriptWidth, cx))));
     if (this.stopped) root.child(stoppedCard(this, t));
     if (!this.codeShown) this.codeAt = null; // drawn again later, it scrolls to the case again
+    if (this.whole) root.child(wholeWindow(this, t, size));
     if (this.dialog) root.child(drawDialog(this, t, size));
     if (this.menu) root.child(menu(this, t, this.menu, size, (cx) => { this.menu = null; cx.notify(); }));
     this.applyLater(t, cx);
@@ -641,7 +658,10 @@ export default class Tests extends View {
     if (d.environments.length && !d.environments.some((e) => e.allowed)) out.push(notice(t, t.ansi3, "No environment may be run.", d.environments.map((e) => e.why)));
     if (this.loadError) out.push(notice(t, t.ansi1, "The files could not be read again.", [this.loadError]));
     const m = this.runMessage;
-    if (m) out.push(v_flex().id("run-message").flex_none().max_h(130).overflow_y_scroll().child(notice(t, m.ok ? t.ansi3 : t.ansi1, m.title, m.lines, [button(this, t, "close-run-message", "Close", (cx) => { this.runMessage = null; cx.notify(); }, { kind: "link", height: 18 })])));
+    if (m) out.push(v_flex().id("run-message").flex_none().max_h(130).overflow_y_scroll().child(notice(t, m.ok ? t.ansi3 : t.ansi1, m.title, m.lines, [
+      // A run that was kept can say why: its page has the explanation, the whole output and the buttons for an agent.
+      ...(m.run ? [button(this, t, "run-message-why", "Why", (cx) => { const file = m.run; this.runMessage = null; this.store("view", "runs"); this.openRun(file, cx); }, { kind: "link", height: 18 })] : []),
+      button(this, t, "close-run-message", "Close", (cx) => { this.runMessage = null; cx.notify(); }, { kind: "link", height: 18 })])));
     return out.length ? v_flex().flex_none().gap(6).px(10).pt(10).children(out) : div();
   }
 
@@ -669,4 +689,4 @@ export default class Tests extends View {
   }
 }
 
-Object.assign(Tests.prototype, runsActions, secretsActions, startupActions);
+Object.assign(Tests.prototype, runsActions, secretsActions, startupActions, sendActions);

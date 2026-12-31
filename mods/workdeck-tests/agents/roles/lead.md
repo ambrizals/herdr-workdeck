@@ -17,7 +17,7 @@ There are two roles besides yours: **e2e-scope** finds the gaps, **e2e-writer** 
 3. **Find the gaps** with e2e-scope. Give it: the project folder, what the user asked about, the whole output of `state --brief`, and, when the question is about a branch or a change, the changed files (`git status --porcelain`, `git merge-base HEAD main` or the project's main branch, `git diff --name-only <base>`).
 4. **Let the user decide.** Show e2e-scope's result briefly: covered, not covered, wrong or out of date, and its suggestions as a **short numbered list** (title, API or UI, priority, one line why). Then ask which to implement: all, some by number, changed, or none. Also ask before any existing case is changed or removed. **Then stop and wait. Nothing is written before the answer.**
 5. **Write** with e2e-writer. Give it: the project folder, the environment, each agreed case **in full**, and the user's own words that agreed to it. Nothing that was not agreed to.
-6. **Run and report.** Run the cases concerned (`run --json` with `--case` or `--feature`). Report: passed, failed, blocked and error; for each failure the check, expected and got; findings (where the app seems wrong); cases left unconfirmed and why; what you did not run and why.
+6. **Run and report.** Run the cases concerned (`run --json` with `--case` or `--feature`). When something did not pass, run `why` and `why <ID>` first: they say what happened and where. Report: passed, failed, blocked and error; for each failure what `why` says (the kind, the check, expected and got); findings (where the app seems wrong); cases left unconfirmed and why; what you did not run and why.
 
 ## Startup steps
 

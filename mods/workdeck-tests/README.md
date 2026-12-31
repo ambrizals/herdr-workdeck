@@ -7,6 +7,7 @@ node tests.mjs init                          # copies tests/lib/case.js, makes a
 node tests.mjs check                         # reads and checks every file; lists all problems
 node tests.mjs list [--json]                 # the cases, by feature
 node tests.mjs run [--env local] [--feature orders] [--case ORD-004] [--failed] [--same-values <run>] [--skip-missing] [--no-start] [--json]
+node tests.mjs why [ID] [--run <run>] [--output] [--json]   # why a case did not pass, in words; see "When something does not pass"
 node tests.mjs secrets                       # JSON: the names, where they are used, set or not; never a value
 node tests.mjs startup [find|start|stop|output <name>] [--env local] [--for api|ui] [--json]   # see "Startup"
 ```
@@ -21,12 +22,44 @@ The views, remembered per space:
 
 - Overview (first): cases, passed, failed (blocked and error named), needs update; each feature with its bar and a run button; what needs attention; the last 12 runs.
 - Cases: the list, the editor of one case and its script, with the case's part marked.
-- Runs: earlier runs and one run (cases, steps, checks, values, what a failed UI case saw), following a run live; run again, run what did not pass, run with the same values, add made-up values to the list, remove old runs.
+- Runs: earlier runs and one run (cases, "What happened" on one that did not pass, steps, checks, values, the output from its first error, what a failed UI case saw), following a run live; run again, run what did not pass, run with the same values, add made-up values to the list, remove old runs.
 - Startup (after Runs): what runs before the tests on the chosen environment, and the form of one step. See "Startup".
 
 A project with no case yet starts in Cases.
 
 For driving the tab from a script: `workdeck-tests.do:<space>:press:<id>` presses an element, `workdeck-tests.do:<space>:type:<field>:<text>` types in a field.
+
+## When something does not pass
+
+A case that did not pass says why, first, in words made by code from the result (`why-model.js`; no AI, and a fact the result does not hold is left out):
+
+- **What happened**: one headline, one sentence with what came instead (and for a UI case the request that failed and what the console said just before), then the facts: Kind, Where (`file:line` of the test file, when the stack has it), Before (the last run in which this case passed, when one of the last 60 runs has it), and one thing to try.
+- **Kinds**: a check failed (the app answered wrongly) · the test itself broke · nothing answers (connection refused, no such host: **Open Startup** in place of "Explain and fix") · too slow (a timeout) · a sign-in was refused (**Open Secrets** for a 401 or 403) · a secret is not set · not run because of another case · the run ended early · a startup step failed · and "Error" with the first error line for anything else.
+- **Output**: every line k6 or Playwright gave about the case is kept (see below). The case shows the part from a few lines before its first error, with the error lines marked; **Whole output** opens every line with numbers, a search, "Only errors", "Wrap lines", the list of the errors, "Copy all" and "Open file". Its choices: this case, the whole run, and one for each startup step that ran (its own output). For a step, the lines it printed while the case ran are marked when the keeper noted their times; an output from before that has no times, and the window then says so and shows the end.
+- **Ask an agent**: "Explain" (it changes nothing) and "Explain and fix" (it fixes the cause and runs the case again). A dialog shows the agents open on this computer (this space first), "A new agent, in a new tab" when an agent program is installed, and exactly the text it gets. The text goes the way the other tabs send theirs: `workdeck-topbar` puts it in the agent's input and the person presses Enter (a new agent gets it as its first message). With no agent: "Copy for an agent". Nothing is sent without a press. The text is short: what Tests saw, and the `why` commands that give the rest.
+- After sending, the case and its line in the list say "Sent to <tab> · <agent> · Explain and fix · 14:35" with "Go to that tab"; sending the same again within 10 minutes asks first. When a later run passes the case, it says so with "Show", and lists the files Git says changed in the project since the send (by anyone: it cannot be known who changed them, so no author and no line counts are shown).
+- Several not passed: "All N at once" under the list; cases with the same first error are one group in the question.
+- A run that did not begin (a startup step failed), a step in Startup that did not start, and a run that ended early have the same box and the same two buttons.
+
+What is kept, all outside the project:
+
+- `<results folder>.outputs/<run>/<case>.log` and `run.log`: the output of each case and of the whole run, with secrets already replaced by dots, mode 600. One output is at most 900 kB: a longer one keeps its start and its end, and one line between them says how many lines went. Removing a run removes its outputs.
+- `logs/<step>.log.times` beside a startup step's log: one line per line of the log with the moment it was written.
+- `data/my-tests-sent/<folder name>-<hash>.json`: what was sent (ids, run, which agent's tab, when) and Git's state at that moment (the commit and a hash of each changed file), to say later which files changed. No output and no values. `TESTS_SENT_DATA` changes the folder.
+
+`why` for agents and terminals, from the project's folder:
+
+```
+sh tests.sh why                       # the cases of the last run that did not pass, each with its headline
+sh tests.sh why ORD-006               # one case: what happened, kind, the failed check, first error line, where, before, try
+sh tests.sh why ORD-006 --output      # every kept line of its output
+sh tests.sh why --run 2026-01-01T10   # another run: its file name or the start of it (runs have no numbers)
+sh tests.sh why ORD-006 --json        # the same as JSON: kind, headline, sentence, about, try, where, before, failed_checks, output
+```
+
+Without an id, a run that did not begin or ended early is explained as a whole, and `--output` prints the whole run's output. Exit code 2 when there is no such run or case. `TESTS_COMMAND` (set by `tests.sh`) is how the hints name the command.
+
+Limits: a run whose runner is killed leaves no results for the cases it had done; it is kept as "ended early" with what the runner printed, and only secrets held in environment variables are hidden there (the Keychain is not read for it). The output of a UI case is made from Playwright's JSON report (steps, what the test printed, errors, the failed requests and console errors Tests records), not from a terminal recording.
 
 ## Secrets
 
@@ -180,11 +213,16 @@ On the space's page a part says which one is used. It is drawn only when the fol
 | `fake-security.mjs` | A stand-in for `security`, for the tests |
 | `playwright.mjs` | Which Playwright and Chromium a project uses, and what would add either |
 | `add-window.js`, `add-model.js` | The window that adds Playwright or downloads Chromium |
-| `run.mjs` | The safety check, sign-ins, running k6 and Playwright, the results |
+| `run.mjs` | The safety check, sign-ins, running k6 and Playwright, the results and the output of each case |
+| `output.mjs`, `output-model.js` | The output of a case as text (from k6, from Playwright's report), where in the test file it happened, keeping and reading the files; with nothing drawn: which lines are errors, the part around the first, search, wrapping, cutting, the times of a step's lines |
+| `why-model.js`, `why.mjs` | "What happened" in words: the kind, headline, sentence and what to try, for a case, a startup step and a run that ended early; the `why` command and the last run in which a case passed |
+| `ended.mjs` | Keeps a run whose runner went away without a result as one that ended early |
+| `send-model.js`, `sent.mjs` | The text for an agent, the groups by first error, the agents to choose from, the words of the mark; remembering what was sent, and what passed and changed since |
+| `why-view.js`, `output-window.js`, `send-actions.js` | The "What happened" box, the mark of what was sent and the output of a case; the "Whole output" window; what they do (reading outputs, copying, the question which agent, sending) |
 | `results.mjs` | Where results go; earlier runs; the commit and branch |
 | `lib/case.js` | The k6 helper: `cases`, `expect`, `give`, `API` |
 | `lib/ui.js` | The Playwright helper: records checks (`checks.json`), keeps evidence for a failed ui case (screenshot, page, failed API requests, console errors) |
-| `*.test.mjs` | Unit tests with `node:test`; `run.e2e.test.mjs` uses real k6 and two local servers (skipped without k6); `run.playwright.test.mjs` uses a fake Playwright; `run.ui.e2e.test.mjs` uses the real one when `TESTS_PLAYWRIGHT_DEMO` names a folder with it installed (skipped with a message otherwise) |
+| `*.test.mjs` | Unit tests with `node:test`; `run.e2e.test.mjs` uses real k6 and two local servers (skipped without k6); `run.why.e2e.test.mjs` runs failing cases with real k6 and checks the kept outputs, `why` and that secrets are dots (skipped without k6); `run.playwright.test.mjs` uses a fake Playwright; `run.ui.e2e.test.mjs` uses the real one when `TESTS_PLAYWRIGHT_DEMO` names a folder with it installed (skipped with a message otherwise) |
 | `mod.json`, `main.js` | The Tests tab: one per space; its state, loading, saving, running |
 | `list-view.js`, `editor-view.js`, `script-view.js` | The three columns: cases, the case, its script |
 | `ui.js`, `dialogs.js`, `icons/` | Shared parts of the view, the questions, icons |
@@ -268,10 +306,13 @@ A failed save answers `{ ok: false, reason, messages }`: `changed` (the file was
 | Command | Input | Result |
 |---|---|---|
 | `runs` | | `{ ok, results, runs }`: a short summary of every run, newest first (`file`, `started`, `environment`, `duration_ms`, `counts`, `total`, `what`, `commit`, `branch`, `uncommitted`, `ids`). Kept in `runs.cache` so each file is read once |
-| `run-detail <file>` | | `{ ok, run }`: the run file; a screenshot is `{ path, width, height }` |
+| `run-detail <file>` | | `{ ok, run, context }`: the run file; a screenshot is `{ path, width, height }`; each `output` (of the run, a case, a row) has `path`, the file to read; a case that did not pass has `before` (`{ file, started }` of the last run in which it passed) when there is one; `context.startup` says whether the environment has startup steps |
+| `ended <folder of a run> --env <name>` | | `{ ok, file }`: keeps a run that left events and no result as one that ended early (see "When something does not pass") |
+| `sent` | | `{ ok, marks }`: what was sent to an agent, newest first, each with `passed` and `changed` |
+| `sent-add` | `{ "ids": ["ORD-006"], "run": "<file>", "mode": "explain" or "fix", "agent": { name, program, tab, tab_name, pane, address } or null }` | `{ ok, marks }` |
 | `remove-runs` | `{ "dry": true, "keep": 20 }` then `{ "files": [...] }` | `{ ok, files }` then `{ ok, removed }`. Only plain files named like a run, in the results folder, and their picture folders |
 
-A run file also has `selection` (`ids`, `feature`, `failed`) and, for each case, its `steps` as they were.
+A run file also has `selection` (`ids`, `feature`, `failed`) and, for each case, its `steps` as they were. Each case has `at` (when it began), `where` (`file:line` in the test file, when known) and `output` (`{ file, lines, cut, first, errors }`: the kept file from the outputs folder, how many lines, whether it was cut, the number of its first error line and its first 12 error lines); the run has `output` for `run.log`. A run the runner stopped has `stopped` (`{ message, done, total }`), one kept afterwards has `ended_early`; in `runs` both have `ended: true`. In `state`, the `last` of a case that did not pass has `kind` and `headline`.
 
 ### `node tests.mjs run ... --events`
 

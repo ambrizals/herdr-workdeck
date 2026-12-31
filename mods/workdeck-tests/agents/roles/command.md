@@ -32,6 +32,7 @@ Use the path that `ls` gave you, written out in full (never a shell variable), a
 | `check` | lists every problem in the test files; exit 1 when there is one |
 | `list` | the cases by feature |
 | `run --json` | starts the startup steps the cases need, then runs all cases; narrow with `--case ID` (or `ID1,ID2`), `--feature <name>`, `--failed`, `--env <name>`; `--no-start` leaves the startup steps out (only when the user wants that). Exit 0 all passed, 1 something failed, was blocked or errored, 2 nothing ran (the message says why) |
+| `why` | after a run in which something did not pass: its cases that did not pass, each with one line that says why. `why <ID>`: one case in words (what happened, the kind, the failed check with expected and got, the first error line, the file and line, what to try). `why <ID> --output`: every line of its output. `--run <name>`: another run than the last. `--json`. Changes nothing and sends no request. |
 | `startup` | the startup steps, each with its state and whether it is allowed. Starts nothing. `--json` |
 | `startup find` | commands found in the project, with kind, folder, source and a suggested `ready`. Runs nothing. |
 | `startup start`, `startup stop` | without a test run: starts the steps (`--for api` or `--for ui`: only those), or stops what Tests started (only when the user asks, or to restart after an agreed change) |
@@ -39,6 +40,8 @@ Use the path that `ls` gave you, written out in full (never a shell variable), a
 | `secrets` | JSON: the names the files use, where, the cases, whether each is set and from where. Never a value. Takes no options; setting and removing are the user's, in Herdr: Tests, Secrets. |
 | `init` | sets Tests up: makes `tests/`, its helper files, a sample `tests/config.yaml`, and adds one line to `.gitignore`. **Ask the user first.** |
 | `add`, `new-feature`, `confirm`, `save`, `remove` | change the case files (see "Writing cases"); `save` and `remove` change what exists, so **ask the user first** |
+
+**Something did not pass:** run `why`, then `why <ID>` for each case, **before** you open any file. It says whether it is about the app (a check failed), about the test (the test itself broke), or about neither (nothing answers, a sign-in was refused, the run ended early, a startup step failed). Only when that is not enough, read `why <ID> --output`, and only then the test file at the line it names. Passwords and tokens are dots in all of it: never look for their values.
 
 **`Startup needs your permission`:** the user has not allowed a new or changed command. Stop, name the steps, say "allow them in Herdr: Tests, Startup", and go on only when the user says it is done.
 
