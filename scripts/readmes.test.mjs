@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 const top = path.join(import.meta.dirname, ".."), mods = path.join(top, "mods");
-const OWN = new Set(["workdeck-draw", "workdeck-figcraft"]); // their READMEs explain them without a list
+const OWN = new Set(["workdeck-diagram", "workdeck-draw", "workdeck-figcraft"]); // their READMEs explain them without a list
 for (const mod of fs.readdirSync(mods).filter((d) => fs.statSync(path.join(mods, d)).isDirectory())) test(`README of ${mod}`, () => {
   const text = fs.readFileSync(path.join(mods, mod, "README.md"), "utf8");
   assert.ok(fs.readFileSync(path.join(mods, "README.md"), "utf8").includes(`(${mod}/README.md)`), "missing in mods/README.md");

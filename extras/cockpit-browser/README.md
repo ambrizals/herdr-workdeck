@@ -16,6 +16,8 @@ Made for macOS and Cockpit 1.10.9. With another version, the installer says so a
 
 An update of Cockpit can put its own files back: run the installer again. To update the add-on, pull Workdeck and run it again. `--undo` takes it out.
 
+While you drag the edge of a sidebar, a still picture of the page stands in for it: the page is a window of its own and can't keep up. The live page is back when you stop.
+
 What it changes: `web.js`, `link.js` and `mod.json` of the mod (`changes.patch`), and some files of the browser itself in `~/.local/share/cockpit` (`patch-shell.py`). Each original is kept beside it as `.orig`.
 
 Cockpit is by quaresc, MIT: see [LICENSE](LICENSE).

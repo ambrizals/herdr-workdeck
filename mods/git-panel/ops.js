@@ -172,6 +172,8 @@ export async function perform(r) {
     if (why) return why;
     switch (r.op) {
       case "fetch": return done(await net(["fetch", "--all", "--prune"]), "The fetch failed");
+      case "remote-fetch": return done(await net(["fetch", "--prune", r.name]), "The fetch failed");
+      case "remote-remove": return done(await write(["remote", "remove", "--", r.name]), "The remote could not be removed");
       case "pull": return done(await net(["pull", "--ff-only"]), "The pull failed");
       case "push": return done(await net(["push", ...(r.track ? ["--set-upstream"] : []), r.remote, `refs/heads/${r.branch}:refs/heads/${r.remoteBranch ?? r.branch}`]), "The push failed");
       case "forward": return done(await net(["fetch", r.remote, `refs/heads/${r.remoteBranch}:refs/heads/${r.branch}`]), "It could not be fast-forwarded");

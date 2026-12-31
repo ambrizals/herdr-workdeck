@@ -10,3 +10,9 @@ export function drawingOf(page) {
   const file = /[?&]file=([^&]*)/.exec(page.url)?.[1];
   return { name: file ? decodeURIComponent(file.replace(/\+/g, " ")).split("/").pop().replace(/\.excalidraw$/i, "") : "Drawings" };
 }
+/** And for a diagram (mods/workdeck-diagram). */
+export function diagramOf(page) {
+  if (!/^http:\/\/127\.0\.0\.1:\d+\/[0-9a-f]{32}\/diagram\?/.test(page?.url ?? "")) return null;
+  const file = /[?&]file=([^&]*)/.exec(page.url)?.[1];
+  return { name: file ? decodeURIComponent(file.replace(/\+/g, " ")).split("/").pop().replace(/\.drawio$/i, "") : "Diagrams" };
+}

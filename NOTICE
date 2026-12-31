@@ -21,16 +21,16 @@ From Herdr, https://github.com/herdrdev/herdr-app, Apache-2.0
   mods/workdeck-toast            from toast. Changed: one message is hidden while a separate window is open
 
 From herdr-powertools, https://github.com/stefanoginella/herdr-powertools (044d10d), Apache-2.0
-  mods/git-panel                 changed: sliding, how files open, the graph's look, commit search, the run window
+  mods/git-panel                 changed: sliding, how files open, the graph's look, commit search, the run window, names of agents, new branches in the picker, the last repositories kept, new repositories and remotes
   mods/git-diff                  changed: opens in a tab, no file list, top bar controls
-  mods/file-explorer             changed: sliding, files open in new tabs
+  mods/file-explorer             changed: sliding, files open in new tabs, the last folders kept, pinned files and folders, no title
   mods/file-editor               changed: changed lines are highlighted, top bar controls
   mods/editor-links              changed: opens files in new tabs
-  mods/agent-usage               (188f2a8) unchanged
+  mods/agent-usage               (188f2a8) changed: finds Node.js when Herdr is started from the Dock
 
 From munza's herdr-mods, https://github.com/munza/herdr-mods (35425e6), Apache-2.0
-  mods/branch-pr                 changed: sliding, how files open, live checks
-  mods/branch-issue              changed: sliding, GitHub is the default provider
+  mods/branch-pr                 changed: sliding, how files open, live checks, names of agents, folders without Git
+  mods/branch-issue              changed: sliding, GitHub is the default provider, names of agents, folders without Git, no title
   mods/better-changes            changed: opens in a tab, top bar controls
   helper/                        unchanged source of the two helper programs
 
@@ -51,10 +51,14 @@ is not in this repository: it is downloaded from its releases.
 workdeck-draw shows Excalidraw, https://github.com/excalidraw/excalidraw (MIT). Excalidraw and the packages it
 needs are not in this repository: they are downloaded from npm, with their licences listed beside them.
 
+workdeck-diagram shows draw.io, https://github.com/jgraph/drawio (Apache-2.0, by draw.io Ltd and draw.io AG). Its icon
+and shape libraries have terms of their own, in its repository. draw.io itself is not in this repository: it is
+downloaded from there. The templates in workdeck-diagram/templates were made for Workdeck.
+
 extras/cockpit-browser changes the browser of Cockpit, https://github.com/quaresc/cockpit (1.10.9), MIT. Cockpit itself
 is not in this repository; changes.patch and patch-shell.py hold lines of it, and its licence is beside them.
 
 In every changed copy, names of the mods it refers to were changed to workdeck-*.
 Everything else, by the author of this repository: workdeck-asks, workdeck-balance,
-workdeck-draw, workdeck-figcraft, workdeck-panel-ghost, workdeck-panel-toggle, workdeck-setup-check, workdeck-side-menu, workdeck-sub-list,
-workdeck-subagents, workdeck-yt-queue, scripts/ and extras/.
+workdeck-diagram, workdeck-draw, workdeck-figcraft, workdeck-panel-ghost, workdeck-panel-toggle, workdeck-setup-check, workdeck-side-menu,
+workdeck-subagents, workdeck-tests, workdeck-yt-queue, scripts/ and extras/.

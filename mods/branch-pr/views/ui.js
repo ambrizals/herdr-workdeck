@@ -267,6 +267,14 @@ export function MenuButton({ id, label }) {
     .child(Icon("chevron-down", 11).text_color(t.dim));
 }
 
+// The icon of an agent's program, or nothing.
+export const ProgramIcon = (program, size = 14) =>
+  !program?.icon
+    ? null
+    : program.tint
+      ? svg(program.icon).size(size).flex_none().text_color(theme().foreground)
+      : image(program.icon).size(size).flex_none();
+
 // A section heading in a list, as in Herdr's agents list. With `onClick` it
 // collapses its section; `divided` draws the rule that separates it from the last.
 export function GroupHeader({
@@ -572,9 +580,23 @@ export function Select({
           .hover((s) => s.bg(t.hover))
           .on_click((_e, cx) => onChoose(choice, cx)),
       )
-      .child(div().truncate().child(choice.label))
+      .child(
+        h_flex()
+          .min_w(0)
+          .gap(8)
+          .items_center()
+          .when(Boolean(choice.program?.icon), (el) => el.child(ProgramIcon(choice.program)))
+          .child(div().min_w(0).truncate().child(choice.label)),
+      )
       .when(Boolean(choice.detail), (el) =>
-        el.child(div().truncate().text_size(TEXT.caption).text_color(t.dim).child(choice.detail)),
+        el.child(
+          div()
+            .when(Boolean(choice.program?.icon), (d) => d.pl(22))
+            .truncate()
+            .text_size(TEXT.caption)
+            .text_color(t.dim)
+            .child(choice.detail),
+        ),
       ),
   ]);
   return Popover.new(id)

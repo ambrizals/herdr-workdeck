@@ -64,3 +64,23 @@ test("the menu lines up with its button", () => {
   assert.deepEqual(F.under({ ...edges, width: 210 }).width, 320);
   assert.deepEqual(F.under(undefined), { width: 436 });
 });
+
+test("the Playwright part says each state, and nothing when there is nothing to show", () => {
+  const info = (more) => ({ show: true, here: "this Mac", uiCases: 9, version: "1.65.2", fix: null, ...more });
+  assert.equal(F.playwrightPart(null), null);
+  assert.equal(F.playwrightPart({ show: false }), null);
+  assert.deepEqual(F.playwrightPart(info({ state: "project" })), { title: "Playwright 1.65.2", line: "In this project" });
+  assert.deepEqual(F.playwrightPart(info({ state: "global" })), { title: "Playwright 1.65.2", line: "Installed for this Mac" });
+  const here = F.playwrightPart(info({ state: "unusable", version: null, fix: "add" }));
+  assert.deepEqual([here.title, here.line, here.action, here.warn], ["Playwright needed here", "The one on this Mac can't be used", "Add", true]);
+  assert.equal(F.playwrightPart(info({ state: "missing", fix: "add" })).line, "9 UI cases can't run");
+  assert.equal(F.playwrightPart(info({ state: "missing", fix: "add", uiCases: 1 })).line, "1 UI case can't run");
+  const dl = F.playwrightPart(info({ state: "project", fix: "download" }));
+  assert.deepEqual([dl.title, dl.action, dl.kind], ["Chromium needed", "Download", "download"]);
+});
+
+test("four parts stand two by two, or one under another; fewer stay in their row", () => {
+  assert.equal(F.factRows(3, 900, 300), null);
+  assert.deepEqual(F.factRows(4, 900, 300), [[0, 1], [2, 3]]);
+  assert.deepEqual(F.factRows(4, 500, 300), [[0], [1], [2], [3]]);
+});

@@ -35,3 +35,12 @@ test("Claude's subagents: picked up where it left off, started again, silent for
   assert.equal(readClaudeSubs(dir, "s", kept, null, T + 3 * 3600e3).list[0].state, "stopped");
   assert.equal(readClaudeSubs(path.join(dir, "none"), "s", {}, null), null);
 });
+test("Claude's subagents: the model, those without a price among all, and only as many as asked", (t) => {
+  const files = {};
+  for (let i = 0; i < 10; i++) files[`x${i}`] = line("user", 0, { content: "Do it" }) + said(5, "end_turn", `r${i}`);
+  const dir = make(t, files);
+  const few = readClaudeSubs(dir, "s", {}, null, T + 6000);
+  assert.deepEqual([few.total, few.list.length, few.unpriced, few.list[0].model], [10, 8, 10, "m1"]);
+  const all = readClaudeSubs(dir, "s", {}, () => 1, T + 6000, Infinity);
+  assert.deepEqual([all.list.length, all.unpriced, all.cost], [10, 0, 10]);
+});

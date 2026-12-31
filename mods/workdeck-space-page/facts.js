@@ -98,3 +98,22 @@ export function under(edges, zoom = 1) {
 export function busyIn(top, panes) {
   return panes.filter((p) => p.program?.agent && ["working", "blocked"].includes(p.status) && (p.cwd === top || p.cwd?.startsWith(`${top}/`))).length;
 }
+
+/** The Playwright part, from what `tests.mjs playwright` printed; null: not drawn. warn: something is missing. */
+export function playwrightPart(info) {
+  if (!info?.show) return null;
+  const named = `Playwright${info.version ? ` ${info.version}` : ""}`, add = { action: "Add", kind: "add", warn: true };
+  if (info.fix === "download") return { title: "Chromium needed", line: `${named} runs pages in it`, action: "Download", kind: "download", warn: true };
+  if (info.state === "project") return { title: named, line: "In this project" };
+  if (info.state === "global") return { title: named, line: `Installed for ${info.here}` };
+  if (info.state === "unusable") return { title: "Playwright needed here", line: `The one on ${info.here} can't be used`, ...add };
+  return { title: "Playwright needed", line: `${info.uiCases} UI ${info.uiCases === 1 ? "case" : "cases"} can't run`, ...add };
+}
+/** The width that shows a part's words whole. */
+export const wordsWidth = (p) => Math.ceil(70 + Math.max(p.title.length * 7.4, p.line.length * 6.3) + (p.action ? p.action.length * 7 + 30 : 0));
+/** Four parts stand two by two, or one under another when two don't fit; fewer go in one row that wraps.
+ *  → the rows, as lists of the parts' places. `room` is the row's width. */
+export function factRows(count, room, need) {
+  if (count < 4) return null;
+  return room >= 2 * Math.max(260, need) + 10 ? [[0, 1], [2, 3]] : [[0], [1], [2], [3]];
+}

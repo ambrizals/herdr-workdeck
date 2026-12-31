@@ -15,7 +15,7 @@ import {
 } from "../github/model.js";
 import { agentName } from "../actions/agents.js";
 import { stateIcon } from "./list.js";
-import {
+import { ProgramIcon,
   TEXT,
   codeFont,
   halfTone,
@@ -378,6 +378,7 @@ export const detailMethods = {
                 .rounded(4)
                 .bg(t[AGENT_COLORS[agent.status] ?? "dim"]),
             )
+            .when(Boolean(agent.program?.icon), (el) => el.child(ProgramIcon(agent.program)))
             .child(div().flex_1().min_w(0).truncate().child(agentName(agent)))
             .child(div().flex_none().text_size(TEXT.caption).text_color(t.dim).child(agent.status)),
         );

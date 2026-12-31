@@ -40,6 +40,7 @@ const newTab = (args) => () => run("tab.new", args);
 const GO = {
   kubectl: ["Open Kubernetes", newTab({ mod: "kube", name: "Kubernetes" })], gh: ["Open PRs", () => showPanel("prs")], helper: ["Open PRs", () => showPanel("prs")],
   psql: ["Open DB Explorer", newTab({ mod: "workdeck-db-explorer", name: "DB Explorer" })], docker: ["Open DB Explorer", newTab({ mod: "workdeck-db-explorer", name: "DB Explorer" })], python: ["Open DB Explorer", newTab({ mod: "workdeck-db-explorer", name: "DB Explorer" })],
+  k6: ["Open Tests", () => run("workdeck-topbar.tests")],
   figcraft: ["Open FigCraft", () => run("workdeck-topbar.designs")], claude: ["Start it", newTab({ argv: ["claude"] })], kilo: ["Start it", newTab({ argv: ["kilo"] })], opencode: ["Start it", newTab({ argv: ["opencode"] })],
 };
 const install = (id, more = {}) => openOverlay({ mod: ME, props: { install: id, ...more }, kind: "dialog", frame: "none", width: 460 });
@@ -166,7 +167,7 @@ export default class SetupCheck extends View {
 
   dialog(t, p) {
     const id = p.install, part = C.part(id), r = S.row(id), fix = p.fix ?? r.fix, env = S.where(), close = () => closeOverlay(p.overlay);
-    const verb = p.fix ? "Link" : { docker: r.state === "step" ? "Start" : "Install", figcraft: "Download", draw: "Download" }[id] ?? (r.state === "old" ? "Update" : r.state === "step" ? "Fix" : "Install");
+    const verb = p.fix ? "Link" : { docker: r.state === "step" ? "Start" : "Install", figcraft: "Download", draw: "Download", drawio: "Download" }[id] ?? (r.state === "old" ? "Update" : r.state === "step" ? "Fix" : "Install");
     const why = p.fix ? "Herdr looks in a few folders only. This puts a link to your file in one of them:"
       : r.state === "wait" ? "Looking at this computer…" : r.state === "ready" ? r.why
       : fix?.from === "Homebrew" ? `${part.need} Homebrew is on this Mac, so this will do it:` : fix ? r.why

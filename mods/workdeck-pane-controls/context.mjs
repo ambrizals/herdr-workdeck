@@ -119,6 +119,19 @@ export function readClaude(file, old, price) {
   } finally { fs.closeSync(fd); }
   return st;
 }
+// The conversation a Claude Code process shows. One opened with /resume or from the list of agents may only be a
+// viewer: the conversation runs in a background process, the viewer's own is empty, and its file has a parkedJobId.
+// The window's title is then the name of the one it shows. Two with that name: neither is certain.
+export function claudeSession(home, pid, title) {
+  const dir = path.join(home, '.claude', 'sessions'), own = json(path.join(dir, `${pid}.json`));
+  if (!own?.parkedJobId) return own?.sessionId ?? null;
+  const name = String(title ?? '').replace(/^[^\p{L}\p{N}\p{Ps}\p{Pi}]+/u, '').trim();
+  let files = []; try { files = fs.readdirSync(dir).filter((f) => /^\d+\.json$/.test(f)); } catch { /* none */ }
+  const alive = (p) => { try { process.kill(p, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+  const jobs = files.map((f) => json(path.join(dir, f))).filter((x) => x?.kind === 'bg' && x.sessionId && alive(x.pid));
+  const named = name ? jobs.filter((x) => x.name === name) : [];
+  return (named.length === 1 ? named[0] : jobs.find((x) => x.jobId === own.parkedJobId))?.sessionId ?? own.sessionId ?? null;
+}
 function claudeFile(home, id) {
   const root = path.join(home, '.claude', 'projects');
   for (const d of fs.readdirSync(root)) {
@@ -199,6 +212,7 @@ export function readSubs(db, table, sql, id, now = Date.now(), most = 8) {
     total: all.length,
     cost: [...costOf.values()].reduce((sum, usd) => sum + usd, 0),
     used: rows.reduce((sum, s) => sum + lastReply(db, sql, s.id).used, 0),
+    unpriced: rows.filter((s) => !(costOf.get(s.id) > 0) && lastReply(db, sql, s.id).used).length,
     running: all.filter((x) => x.running).length,
     list: all.slice(0, most).map(({ s, from, end, running, state, mode }) => ({
       id: s.id, at: from, agent: mode, state, dir: s.directory ?? null,
@@ -262,11 +276,11 @@ export function rootOf(db, table, id) {
   for (let i = 0; id && i < 8; i++, id = s.parent_id) { const up = db.prepare(`SELECT id, title, directory, parent_id FROM ${table} WHERE id=?`).get(id); if (!up) break; s = up; }
   return s;
 }
-export function readDb(db, title, cwd, noted = null) {
+export function readDb(db, title, cwd, noted = null, most = 8) {
   for (const [table, sql] of kindsOf(db)) {
     const s = (title && pickSession(db.prepare(`SELECT id, title, directory FROM ${table} WHERE parent_id IS NULL ORDER BY time_updated DESC`).all(), title, cwd)) || rootOf(db, table, noted);
     if (!s) continue;
-    const subs = readSubs(db, table, sql, s.id);
+    const subs = readSubs(db, table, sql, s.id, Date.now(), most);
     // Kilo's session.cost leaves its subagents out, its messages have them; older sessions have only the messages.
     const own = n(db.prepare(`SELECT * FROM ${table} WHERE id=?`).get(s.id).cost);
     const said = n(db.prepare(table === 'session_v2' ? "SELECT sum(json_extract(data,'$.cost')) AS usd FROM session_message WHERE session_id=? AND type='assistant'"
@@ -307,20 +321,20 @@ const get = (t) => new Promise((done) => execFile('hc', ['get', t, '--json'], { 
   try { done(e ? null : JSON.parse(out)); } catch { done(null); }
 }));
 
-export async function contextOf(term, home, state) {
+export async function contextOf(term, home, state, most = 8) {
   const f = term?.foreground ?? {};
   const agent = [term?.status?.app, path.basename(f.argv?.[0] ?? ''), f.name].map((x) => String(x ?? '').toLowerCase())
     .map((x) => (x.startsWith('claude') ? 'claude' : x.startsWith('opencode') ? 'opencode' : x.startsWith('kilo') ? 'kilo' : null)).find(Boolean);
   if (!agent) return null;
   if (agent === 'claude') {
-    const id = json(path.join(home, '.claude', 'sessions', `${f.pid}.json`))?.sessionId;
+    const id = claudeSession(home, f.pid, term.title);
     const file = id && claudeFile(home, id);
     if (!file) return { agent, used: 0, max: null, model: null };
     const st = state.claude[id] = readClaude(file, state.claude[id], claudePrice(home, state));
     st.seen = Date.now();
     const max = (model) => limitOf(home, state, 'opencode', 'anthropic', model) ?? limitOf(home, state, 'kilo', 'anthropic', model);
-    const found = readClaudeSubs(folderOf(file), id, st.subs ??= {}, claudePrice(home, state));
-    const subs = found && { subs: { session: id, ...found, list: found.list.map(({ model, at, ...x }) => ({ ...x, max: max(model) })) } };
+    const found = readClaudeSubs(folderOf(file), id, st.subs ??= {}, claudePrice(home, state), Date.now(), most);
+    const subs = found && { subs: { session: id, ...found, list: found.list.map(({ at, ...x }) => ({ ...x, max: max(x.model) })) } };
     if (!st.model) return { agent, used: 0, max: null, model: null, ...subs };
     if (st.compacts[st.model]) state.compacts[st.model] = st.compacts[st.model];
     else if (state.compacts[st.model] === undefined) state.compacts[st.model] = learn(home, state, st.model);
@@ -339,19 +353,19 @@ export async function contextOf(term, home, state) {
   const { DatabaseSync } = await import('node:sqlite');
   const db = new DatabaseSync(file, { readOnly: true, timeout: 1000 });
   try {
-    const r = readDb(db, title, f.cwd, noted);
+    const r = readDb(db, title, f.cwd, noted, most);
     const max = (x) => limitOf(home, state, agent, x.provider, x.model);
     return r && { agent, used: r.used, kinds: r.kinds, max: max(r), model: r.model, cost: r.cost,
-      ...(r.subs && { subs: { ...r.subs, list: r.subs.list.map((x) => ({ id: x.id, agent: x.agent, dir: x.dir, title: x.title, running: x.running, state: x.state, ms: x.ms, used: x.used, cost: x.cost, max: max(x) })) } }) };
+      ...(r.subs && { subs: { ...r.subs, list: r.subs.list.map((x) => ({ id: x.id, agent: x.agent, dir: x.dir, title: x.title, running: x.running, state: x.state, ms: x.ms, used: x.used, cost: x.cost, model: x.model, max: max(x) })) } }) };
   } finally { db.close(); }
 }
 
-/** The contexts of these terminals. file: what is kept between two looks. */
-export async function contexts(names, file = null) {
+/** The contexts of these terminals. file: what is kept between two looks. all: those whose every subagent is listed, not just 8. */
+export async function contexts(names, file = null, all = []) {
   const state = { claude: {}, compacts: {}, limits: {}, ...(file && json(file)) };
   const out = {};
   await Promise.all(names.map(async (t) => {
-    try { const c = await contextOf(await get(t), os.homedir(), state); if (c) out[t] = c; } catch (e) { process.stderr.write(`${t}: ${e.message}\n`); }
+    try { const c = await contextOf(await get(t), os.homedir(), state, all.includes(t) ? Infinity : 8); if (c) out[t] = c; } catch (e) { process.stderr.write(`${t}: ${e.message}\n`); }
   }));
   if (file) {
     for (const [id, s] of Object.entries(state.claude)) if (Date.now() - (s.seen ?? 0) > 7 * 864e5) delete state.claude[id];
@@ -362,6 +376,7 @@ export async function contexts(names, file = null) {
 }
 async function main(args) {
   const i = args.indexOf('--state'), file = i < 0 ? null : args.splice(i, 2)[1];
-  process.stdout.write(JSON.stringify(await contexts(args, file)));
+  const a = args.indexOf('--all'), all = a < 0 ? [] : args.splice(a, 2)[1].split(',');
+  process.stdout.write(JSON.stringify(await contexts(args, file, all)));
 }
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) await main(process.argv.slice(2));

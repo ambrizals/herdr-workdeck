@@ -1,0 +1,13 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>draw.io</title><link rel="icon" href="data:,">
+<link rel="stylesheet" type="text/css" href="styles/grapheditor.css">
+<link rel="stylesheet" media="(forced-colors: active)" href="styles/high-contrast.css" id="high-contrast-stylesheet">
+<style>
+/* Herdr's top bar has the name and the state, so draw.io's own menu row is away until it is asked for (the top bar's "more"). */
+body:not(.wd-menu) .geMenubarContainer { display: none !important }
+.geTabContainer a[href="https://github.com/jgraph/drawio"] { display: none !important }
+#geInfo { padding: 40vh 0 0; text-align: center; opacity: .6 }
+</style>
+<script src="js/bootstrap.js"></script></head>
+<body class="geEditor geClassic"><div id="geInfo"><div id="geStatus"></div></div>
+<script src="../editor.js"></script><script src="js/main.js"></script></body></html>

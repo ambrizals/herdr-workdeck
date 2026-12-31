@@ -29,6 +29,8 @@
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { props, closeOverlay, openOverlay, theme } from "herdr";
+import { openConnect } from "./connect-window.js";
+import { plain } from "./connect.js";
 import * as ops from "./ops.js";
 import { forgeOf } from "./forge.js";
 
@@ -139,6 +141,17 @@ function rows(m) {
         request: { ...at, op: "branch-delete", name: m.name, expect: { ...here, refs: [["HEAD", m.head ?? null], ...tip] } },
       }),
     });
+  } else if (m.kind === "home") {
+    // This setup: a remote itself (connect-window.js).
+    const change = (focus) => () => openConnect({ kind: "remote", ...at, old: m.name, url: m.url, focus }, { refocus: m.refocus === true });
+    out.push({ section: m.name });
+    out.push({ label: "Fetch", icon: "fetch", act: ask({ op: "remote-fetch", name: m.name }) }, copy("Copy address", plain(m.url)));
+    out.push({ label: "Change address…", icon: "edit", rule: true, away: true, act: change("address") }, { label: "Rename…", icon: "edit", away: true, act: change("name") });
+    out.push({ label: "Remove remote…", icon: "trash", rule: true, away: true, act: confirm({
+      title: `Remove the remote “${m.name}”?`,
+      detail: `This repository forgets ${m.shown}. What is there stays there, and your own branches and commits stay here.`,
+      button: "Remove remote", request: { ...at, op: "remote-remove", name: m.name },
+    }) });
   } else if (m.kind === "remote") {
     out.push({ section: m.name });
     out.push(m.local

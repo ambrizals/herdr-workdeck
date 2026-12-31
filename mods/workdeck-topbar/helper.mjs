@@ -41,7 +41,7 @@ const state = () => { try { return JSON.parse(fs.readFileSync(STATE, "utf8")); }
 
 async function serve() {
   const [{ contexts }, { asks }, { sessions }, { fill }, { closed }, { talks, talk }] = await Promise.all([import("../workdeck-pane-controls/context.mjs"), import("../workdeck-asks/asks.mjs"), import("../workdeck-spaces/sessions.mjs"), import("./fill.mjs"), import("../workdeck-spaces/closed.mjs"), import("../workdeck-spaces/talks.mjs")]);
-  const jobs = { context: (o) => contexts(o.names, fileOf(o.file)), asks: (o) => asks(o.names), sessions: (o) => sessions(o.names), closed: (o) => closed(o.names), talks: (o) => (o.folder ? talks(o.folder) : { rows: [], failed: [] }), talk: (o) => talk(...o.names), fill: async (o) => { await fill(fileOf("fill"), o.names); return {}; } };
+  const jobs = { context: (o) => contexts(o.names, fileOf(o.file), o.all), asks: (o) => asks(o.names), sessions: (o) => sessions(o.names), closed: (o) => closed(o.names), talks: (o) => (o.folder ? talks(o.folder) : { rows: [], failed: [] }), talk: (o) => talk(...o.names), fill: async (o) => { await fill(fileOf("fill"), o.names); return {}; } };
   const token = crypto.randomBytes(16).toString("hex"), mine = stamp(), lane = lanes();
   let used = Date.now(), busy = 0;
   const server = http.createServer((req, res) => {
@@ -58,7 +58,7 @@ async function serve() {
     req.on("end", async () => {
       used = Date.now(); busy++;
       try {
-        const o = JSON.parse(text || "{}"), ask = { names: namesOf(o.names), file: o.file, folder: folderOf(o.folder) };
+        const o = JSON.parse(text || "{}"), ask = { names: namesOf(o.names), ...(o.all && { all: namesOf(o.all) }), file: o.file, folder: folderOf(o.folder) };
         send(200, await within(lane(`${what} ${ask.file ?? ""}`, `${what} ${JSON.stringify(ask)}`, () => jobs[what](ask)), LIMIT));
       } catch (e) { send(e.code === 504 ? 504 : 500, { error: "It didn't work" }); } finally { busy--; used = Date.now(); }
     });

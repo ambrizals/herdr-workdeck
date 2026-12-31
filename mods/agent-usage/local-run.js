@@ -11,8 +11,19 @@ case "$file" in /*) ;; *) echo "wslpath did not return an absolute collector pat
 shift
 exec node "$file" "$@"`;
 
+// An app started from the Dock doesn't have the terminal's PATH: then node.sh looks where Node is
+// usually installed (nvm, Homebrew, Volta, ...). Only for a missing program, not for a failed run.
+async function native(file, flags, timeout) {
+  try {
+    return await exec("node", [file, ...flags], { timeout });
+  } catch (e) {
+    if (!/cannot run node|No such file|ENOENT/i.test(String(e?.message ?? e)) || /^[A-Za-z]:/.test(file)) throw e;
+    return exec("/bin/sh", [`${appHome()}/mods/agent-usage/node.sh`, file, ...flags], { timeout });
+  }
+}
+
 export function runLocal(flags, timeout) {
   const file = collectorPath();
-  if (!settings()?.wsl) return exec("node", [file, ...flags], { timeout });
+  if (!settings()?.wsl) return native(file, flags, timeout);
   return sh(["-c", WSL, "sh", file.replaceAll("/", "\\"), ...flags], { timeout });
 }

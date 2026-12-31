@@ -1,13 +1,24 @@
 // Handing work to the agents: who is on this issue, and what to send them.
 import { h_flex } from "gpui-base";
-import { agents, panes, hc, knownAgents, run } from "herdr";
+import { agents, panes, hc, knownAgents, run, spaces, terminals } from "herdr";
 import { agentsOnIssue, handoffMessage } from "../linear/model.js";
+import { nameOf } from "../agent-name.js";
 import { SmallButton, MenuButton } from "../views/ui.js";
 
 const NEW_AGENT = "new:";
 const SPAWN = "spawn:";
 
-export const agentName = (agent) => agent?.tab_name || agent?.title || agent?.address || "agent";
+// One to start or to spawn brings its own words along.
+export const agentName = (agent) =>
+  agent?.isNew || agent?.spawn
+    ? agent.tab_name
+    : nameOf(
+        agent,
+        spaces()
+          .find((s) => s.id === agent?.space)
+          ?.tabs.find((x) => x.id === agent.tab),
+        terminals().find((x) => x.address === agent?.address)?.labels?.["pane-name"],
+      );
 
 export const agentMethods = {
   issueAgents() {
@@ -54,6 +65,7 @@ export const agentMethods = {
     return (this.newAgents ?? []).map((a) => ({
       address: `${NEW_AGENT}${a.key}`,
       isNew: true,
+      program: a,
       run: a.run,
       tab_name: `new ${a.name}`,
     }));
@@ -146,12 +158,13 @@ export const agentMethods = {
       trigger: MenuButton({ id: `${id}-trigger`, label }),
       choices: [
         ...running.flatMap((a) => [
-          { id: a.address, label: agentName(a), detail: a.status },
-          ...(this.spawnRun(a) ? [{ id: `${SPAWN}${a.address}`, label: `${agentName(a)} (spawn)` }] : []),
+          { id: a.address, label: agentName(a), detail: a.status, program: a.program },
+          ...(this.spawnRun(a) ? [{ id: `${SPAWN}${a.address}`, label: agentName(a), detail: "in a new sub-agent", program: a.program }] : []),
         ]),
         ...fresh.map((a, i) => ({
           id: a.address,
           label: `Start ${agentName(a)}`,
+          program: a.program,
           divided: i === 0 && running.length > 0,
         })),
       ],

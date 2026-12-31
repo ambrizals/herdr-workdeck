@@ -2,7 +2,7 @@
 import { notify, run, shared } from "herdr";
 
 const TABS = { db: ["workdeck-db-explorer", "DB Explorer"], kube: ["kube", "Kubernetes"] };
-const NAMES = { db: "DB Explorer", kube: "Kubernetes", figcraft: "FigCraft", draw: "Drawings" };
+const NAMES = { db: "DB Explorer", kube: "Kubernetes", figcraft: "FigCraft", draw: "Drawings", diagram: "Diagrams", tests: "Tests" };
 export const isOff = (id) => Boolean(id) && (shared("modules.off") ?? []).includes(id);
 export const tellOff = (id) => notify({ title: `${NAMES[id] ?? "This part"} is off`, body: "Turn it on in Setup check, under Parts of Workdeck.", level: "info" });
 export function openModule(id) {

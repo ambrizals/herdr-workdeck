@@ -90,8 +90,8 @@ async function promptFor(agent, { file, words }) {
 }
 const copy = (text) => exec("/bin/sh", ["-c", 'if command -v pbcopy >/dev/null; then printf "%s" "$1" | pbcopy; elif command -v wl-copy >/dev/null; then printf "%s" "$1" | wl-copy; else printf "%s" "$1" | xclip -selection clipboard; fi', "sh", text]).then((r) => { if (r.code) throw new Error("The clipboard didn't take it"); });
 /** Puts the words in an agent's input, not sent: they are copied, its window comes in front, and they are pasted there. */
-export async function tell(cx, agent, about) {
-  const text = await promptFor(agent, about);
+export const tell = async (cx, agent, about) => paste(cx, agent, await promptFor(agent, about));
+export async function paste(cx, agent, text) {
   await copy(text);
   if (!agent) return say("Copied for your agent", "Paste it in the agent's window and add what you want.", "success");
   run("pane.focus", { pane: agent.pane });

@@ -31,8 +31,8 @@ export const checkedAt = () => now.at;
 export const asked = (id) => C.part(id).ask ?? id;
 
 const ask = async (what, mode) => {
-  // The folders of this computer's spaces, to see whether one is a GitHub project.
-  const folders = what === "gh" ? [...new Set(spaces().filter((s) => !s.machine && s.folder).map((s) => s.folder))].slice(0, 30) : [];
+  // The folders of this computer's spaces, to see whether one is a GitHub project, or has API test cases.
+  const folders = what === "gh" || what === "k6" ? [...new Set(spaces().filter((s) => !s.machine && s.folder).map((s) => s.folder))].slice(0, 30) : [];
   try { const r = await exec("/bin/sh", [`${HERE()}/check.sh`, what, mode, ...folders], { timeout: LIMIT }); return r.code === 0 ? C.parseFacts(r.stdout) : { failed: "1" }; } catch { return { failed: "1" }; }
 };
 // The sidebar's number, and what the panels without their program show, once per look.

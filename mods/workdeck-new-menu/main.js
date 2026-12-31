@@ -66,10 +66,11 @@ function modShortcut(mod) {
 export default class NewMenu extends View {
   init(_props, cx) {
     // Only with the Cockpit browser mod installed.
-    this.web = this.fig = this.draw = false;
+    this.web = this.fig = this.draw = this.diagram = false;
     readTextFile(`${appHome()}/mods/cockpit-browser/pages.js`).then((x) => { if (x) { this.web = true; cx.notify(); } }).catch(() => {});
     readTextFile(`${appHome()}/mods/workdeck-figcraft/mod.json`).then((x) => { if (x) { this.fig = true; cx.notify(); } }).catch(() => {});
     readTextFile(`${appHome()}/mods/workdeck-draw/mod.json`).then((x) => { if (x) { this.draw = true; cx.notify(); } }).catch(() => {});
+    readTextFile(`${appHome()}/mods/workdeck-diagram/mod.json`).then((x) => { if (x) { this.diagram = true; cx.notify(); } }).catch(() => {});
     const machine = spaces().find(s => s.active)?.machine;
     const where = machine ?? "";
     this.agents = shared(KNOWN)?.[where] ?? [];
@@ -84,12 +85,12 @@ export default class NewMenu extends View {
       cx.notify();
     });
   }
-  row(id, icon, name, action, hint = "", enabled = true) {
+  row(id, icon, name, action, hint = "", enabled = true, about = "") {
     const t = theme();
     return h_flex().id(id).h(31).px(9).gap(10).rounded(7).items_center().flex_none()
       .text_color(enabled ? t.foreground : t.dim).when(enabled, el => el.hover(s => s.bg(t.selected)))
       .on_click(() => { if (enabled) { closeOverlay(props().overlay); action(); } })
-      .child(icon).child(div().flex_1().child(name)).child(div().text_size(11).text_color(t.dim).child(hint));
+      .child(icon).child(h_flex().flex_1().min_w(0).gap(7).items_center().child(name).when(Boolean(about), el => el.child(div().min_w(0).truncate().text_size(11).text_color(t.dim).child(about)))).child(div().text_size(11).text_color(t.dim).child(hint));
   }
   // Where a row's page opens: a tab here, or the computer's own browser. A click changes it for next time too.
   opens(what, t) {
@@ -103,12 +104,12 @@ export default class NewMenu extends View {
   }
   render() {
     const t = theme(), off = new Set(shared("modules.off") ?? []); // turned off in Setup check
-    const db = !off.has("db"), kube = !off.has("kube"), fig = this.fig && !off.has("figcraft"), draw = this.draw && !off.has("draw");
+    const db = !off.has("db"), kube = !off.has("kube"), fig = this.fig && !off.has("figcraft"), draw = this.draw && !off.has("draw"), diagram = this.diagram && !off.has("diagram"), tests = !off.has("tests");
     const space = spaces().find(s => s.active);
     const startAgent = agent => run("tab.new", { space: space?.id, argv: agent.run });
     const installed = this.agents.filter(a => a.installed);
     const choices = this.failed ? installed : [...installed, ...this.agents.filter(a => !a.installed).slice(0, 2)];
-    return v_flex().min_h(0).w_full().h(Math.min(572, 206 + (db ? 31 : 0) + (kube ? 31 : 0) + (fig ? 31 : 0) + (draw ? 31 : 0) + Math.max(1, choices.length + (this.failed ? 1 : 0)) * 31)).bg(t.popover).p(5).text_size(12.8)
+    return v_flex().min_h(0).w_full().h(Math.min(634, 206 + (tests ? 31 : 0) + (db ? 31 : 0) + (kube ? 31 : 0) + (fig ? 31 : 0) + (draw ? 31 : 0) + (diagram ? 31 : 0) + Math.max(1, choices.length + (this.failed ? 1 : 0)) * 31)).bg(t.popover).p(5).text_size(12.8)
       .id("new-menu").track_focus(this.handle)
       .on_key_down((e) => {
         if (e.modifiers.control || e.modifiers.platform || e.modifiers.alt) return;
@@ -122,10 +123,12 @@ export default class NewMenu extends View {
         () => run("tab.new", { space: space?.id, mod: "workdeck-db-explorer", name: "DB Explorer" }), modShortcut("workdeck-db-explorer"))))
       .when(kube, el => el.child(this.row("kube", svg("mods/kube/icons/kube.svg").size(14).text_color(t.foreground), "Kubernetes",
         () => run("tab.new", { space: space?.id, mod: "kube", name: "Kubernetes" }), modShortcut("Kubernetes"))))
+      .when(tests && !space?.machine, el => el.child(this.row("tests", svg("mods/workdeck-tests/icons/tests.svg").size(14).text_color(t.foreground), "Tests", () => run("workdeck-topbar.tests"))))
       .when(this.web, el => el.child(this.row("browser", svg("mods/cockpit-browser/icons/globe.svg").size(14).text_color(t.foreground), "Browser",
         () => shared("web.opens")?.browser === "own" ? run("workdeck-topbar.outside") : run("tab.new", { space: space?.id, mod: "cockpit-browser", name: "Browser", props: { terminal: panes().find(p => p.focused)?.terminal ?? null } }), this.opens("browser", t))))
       .when(fig && !space?.machine, el => el.child(this.row("figcraft", svg("mods/workdeck-figcraft/icons/pen.svg").size(14).text_color(t.foreground), "FigCraft", () => run("workdeck-topbar.designs"), this.web ? this.opens("figcraft", t) : "in your browser")))
-      .when(draw && !space?.machine, el => el.child(this.row("drawing", svg("mods/workdeck-draw/icons/pencil.svg").size(14).text_color(t.foreground), "Drawing", () => run("workdeck-topbar.drawings"), this.web ? this.opens("drawing", t) : "in your browser")))
+      .when(draw && !space?.machine, el => el.child(this.row("drawing", svg("mods/workdeck-draw/icons/pencil.svg").size(14).text_color(t.foreground), "Drawing", () => run("workdeck-topbar.drawings"), this.web ? this.opens("drawing", t) : "in your browser", true, diagram ? "quick sketch" : "")))
+      .when(diagram && !space?.machine, el => el.child(this.row("diagram", svg("mods/workdeck-diagram/icons/diagram.svg").size(14).text_color(t.foreground), "Diagram", () => run("workdeck-topbar.diagrams"), this.web ? this.opens("diagram", t) : "in your browser", true, "detailed")))
       .child(div().px(9).pt(8).pb(4).text_size(11).text_color(t.dim).child("Start an agent"))
       .child(v_flex().flex_1().min_h(0).overflow_y_scrollbar()
         .children(choices.map((a, i) => this.row(a.key, a.tint ? svg(a.icon).size(14).text_color(t.foreground) : image(a.icon).size(14), a.name,

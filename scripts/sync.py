@@ -12,8 +12,8 @@ from pathlib import Path
 
 HOME = Path(os.environ.get("HERDR_APP_HOME") or Path.home() / ".config/herdr-app")
 REPO = Path(__file__).resolve().parent.parent
-MINE = ["topbar", "agents", "spaces", "asks", "balance", "db-explorer", "draw", "figcraft", "new-menu", "pane-controls",
-        "panel-ghost", "panel-toggle", "setup-check", "side-menu", "sub-list", "space-page", "subagents", "toast", "yt-queue"]
+MINE = ["topbar", "agents", "spaces", "asks", "balance", "db-explorer", "diagram", "draw", "figcraft", "new-menu", "pane-controls",
+        "panel-ghost", "panel-toggle", "setup-check", "side-menu", "sub-list", "space-page", "subagents", "tests", "toast", "yt-queue"]
 NAMES = {f"my-{x}": f"workdeck-{x}" for x in MINE}
 NAMES |= {"herdbook-menu": "workdeck-menu", "herdbook-rename": "workdeck-rename"}
 CHROME = "my-chrome"  # from Herdr's workspace-chrome, under a name of its own: Herdr puts its own files back
@@ -22,7 +22,7 @@ UPSTREAM = ["agent-usage", "better-changes", "branch-issue", "branch-pr", "edito
 # Their tests need helpers that live in herdr-powertools.
 NO_TESTS = {"agent-usage", "editor-links", "file-editor", "file-explorer", "git-diff", "git-panel"}
 # Except these, which are our own.
-OWN_TESTS = {"run-model.test.mjs"}
+OWN_TESTS = {"run-model.test.mjs", "agent-name.test.mjs", "make-branch.test.mjs", "keep.test.mjs", "connect.test.mjs", "pins.test.mjs"}
 SKIP_DIRS = {"node_modules", ".git", "bin", "__pycache__"}
 TEXT = {".js", ".mjs", ".cjs", ".json", ".md", ".py", ".sh", ".svg", ".txt", ""}
 KEYS = {"global": ["alt-f2", "ctrl-cmd-g", "cmd-shift-u", "cmd-shift-k", "ctrl-shift-d"],

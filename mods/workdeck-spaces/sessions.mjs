@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { sessionTitle, pickSession } from "../workdeck-pane-controls/context.mjs";
+import { claudeSession, sessionTitle, pickSession } from "../workdeck-pane-controls/context.mjs";
 
 const home = os.homedir();
 const get = (t) => new Promise((done) => execFile("hc", ["get", t, "--json"], { timeout: 4000 }, (e, text) => { try { done(e ? null : JSON.parse(text)); } catch { done(null); } }));
@@ -13,7 +13,7 @@ async function idOf(term) {
   const f = term?.foreground ?? {};
   const agent = [term?.status?.app, path.basename(f.argv?.[0] ?? ""), f.name].map((x) => /^(claude|opencode|kilo)/.exec(String(x ?? "").toLowerCase())?.[1]).find(Boolean);
   if (agent === "claude") {
-    const id = JSON.parse(fs.readFileSync(path.join(home, ".claude", "sessions", `${f.pid}.json`), "utf8")).sessionId, root = path.join(home, ".claude", "projects");
+    const id = claudeSession(home, f.pid, term.title), root = path.join(home, ".claude", "projects");
     return id && fs.readdirSync(root).some((d) => fs.existsSync(path.join(root, d, `${id}.jsonl`))) ? { agent, id } : null;
   }
   const title = agent && sessionTitle(term.title), file = path.join(home, ".local", "share", String(agent), `${agent}.db`);

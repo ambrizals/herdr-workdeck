@@ -10,7 +10,7 @@ import { execFileSync } from "node:child_process";
 import { DATA, HERE } from "./paths.mjs";
 
 const HOME = process.env.CONNECT_HOME || os.homedir(), MCP = path.join(HERE, "mcp.sh"), NAME = "drawings";
-const WHAT = "Draws and changes flows, diagrams and sketches as Excalidraw files (.excalidraw) in the project. Use when the user asks to draw, sketch or diagram something, or talks about a drawing.";
+const WHAT = "Draws and changes quick sketches and simple flows as Excalidraw files (.excalidraw) in the project. Use when the user asks for a drawing, a sketch or a simple flow, or names Excalidraw. Not for database designs, UML, data flow or detailed architecture diagrams, or when they name draw.io: those are .drawio files.";
 const guide = fs.readFileSync(path.join(HERE, "agent/guide.md"), "utf8");
 const bak = path.join(DATA, "agents-bak", new Date().toISOString().replace(/[:.]/g, "-"));
 const MINE = "<!-- made by mods/workdeck-draw/connect.mjs -->";

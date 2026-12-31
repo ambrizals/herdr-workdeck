@@ -1,0 +1,18 @@
+[
+  {"id":"architecture","group":"general","name":"Architecture","file":"architecture"},
+  {"id":"flowchart","group":"general","name":"Flowchart","file":"flowchart"},
+  {"id":"database-tables","group":"general","name":"Database tables","file":"database-tables"},
+  {"id":"swimlanes","group":"general","name":"Swimlanes","file":"swimlanes"},
+  {"id":"class","group":"uml","name":"Class","file":"class-diagram"},
+  {"id":"sequence","group":"uml","name":"Sequence","file":"sequence-diagram"},
+  {"id":"use-case","group":"uml","name":"Use case","file":"use-cases"},
+  {"id":"activity","group":"uml","name":"Activity","file":"activity-diagram"},
+  {"id":"state","group":"uml","name":"State","file":"states"},
+  {"id":"component","group":"uml","name":"Component","file":"components"},
+  {"id":"deployment","group":"uml","name":"Deployment","file":"deployment"},
+  {"id":"package","group":"uml","name":"Package","file":"packages"},
+  {"id":"dfd-context","group":"dfd","name":"Context (level 0)","file":"data-flow-context"},
+  {"id":"dfd-level-1","group":"dfd","name":"Level 1","file":"data-flow"},
+  {"id":"dfd-level-2","group":"dfd","name":"Level 2","file":"data-flow-details"},
+  {"id":"dfd-gane-sarson","group":"dfd","name":"Gane and Sarson","file":"data-flow-gane-sarson"}
+]

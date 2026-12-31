@@ -5,6 +5,7 @@
 ## Good to know
 
 - `context.mjs` is used by the helper, the top bar and the subagent lists. A change there shows in many places.
+- A tab with Claude Code may only show a conversation that runs in the background (after `/resume`). `claudeSession` in `context.mjs` finds the real one; use it instead of reading `~/.claude/sessions/<pid>.json` yourself.
 - It reads the agents' logs and databases, read-only.
 
 ## Files

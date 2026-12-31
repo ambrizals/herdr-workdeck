@@ -12,6 +12,7 @@
 //   views/list.js, detail.js, conversation.js, checks.js, worktrees.js   the drawing
 //   views/files.js        the Files tab, and handing a file's diff to Better Changes
 // github/model.js says what GitHub's answers mean; views/ui.js holds every look.
+import { NoGit, connected, why } from "./no-git.js";
 import { sliding } from "./slide.js";
 import { View } from "gpui-kit";
 import { InputState, TextareaState } from "gpui-base";
@@ -247,11 +248,16 @@ class PullRequests extends View {
     );
   }
 
-  render() {
+  render(cx) {
     const root = Panel({ id: "pr-root" });
     const problem = ghProblem(this.error);
     if (problem) return this.renderGhProblem(root, problem);
     if (this.pr) return this.renderDetail(root);
+    // This setup: a folder without Git, or one that is not on GitHub, says so with a button (no-git.js).
+    const folder = this.sp?.folder, on = this.sp?.machine;
+    if (connected(this, folder)) cx.spawn(async (cx) => { await cx.sleep(0); this.refresh(cx); });
+    const reason = this.error && !this.repo ? why(folder, on, cx) : null;
+    if (reason) return root.child(NoGit({ what: "prs", why: reason, folder, on }));
     return this.opening ? this.renderOpening(root) : this.renderList(root);
   }
 }

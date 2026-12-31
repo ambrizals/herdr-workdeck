@@ -1,6 +1,6 @@
 # The + menu
 
-`workdeck-new-menu`: what opens from +: terminals, agents, DB Explorer, Kubernetes, FigCraft, Drawing and Browser.
+`workdeck-new-menu`: what opens from +: terminals, agents, DB Explorer, Kubernetes, FigCraft, Drawing, Diagram, Tests and Browser.
 
 ## Good to know
 

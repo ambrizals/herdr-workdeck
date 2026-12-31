@@ -66,5 +66,5 @@ export function readClaudeSubs(dir, session, kept, price, now = Date.now(), most
   }
   if (!all.length) return null;
   all.sort((a, b) => b.running - a.running || b.at - a.at);
-  return { total: all.length, running: all.filter((x) => x.running).length, used: all.reduce((s, x) => s + x.used, 0), cost: all.reduce((s, x) => s + n(x.cost), 0), list: all.slice(0, most) };
+  return { total: all.length, running: all.filter((x) => x.running).length, used: all.reduce((s, x) => s + x.used, 0), unpriced: all.filter((x) => x.used && !(x.cost > 0)).length, cost: all.reduce((s, x) => s + n(x.cost), 0), list: all.slice(0, most) };
 }

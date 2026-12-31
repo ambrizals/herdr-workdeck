@@ -11,6 +11,7 @@
 // linear/model.js says what Linear's answers mean; views/ui.js holds every look.
 // Git runs on the checkout's machine. Linear requests go through a local helper that
 // reads LINEAR_API_KEY; the mod never sees the key.
+import { NoGit, connected, why } from "./no-git.js";
 import { sliding } from "./slide.js";
 import { View } from "gpui-kit";
 import { InputState, TextareaState } from "gpui-base";
@@ -245,9 +246,16 @@ class LinearIssues extends View {
     return this.branchLoading || this.searchPending || this.loading || this.detailLoading;
   }
 
-  render() {
+  render(cx) {
     const root = Panel({ id: "issue-root" });
     if (!this.settingsReady) return root.child(Busy("Loading issue settings…"));
+    if (this.settings.provider === "github") {
+      // This setup: a folder without Git, or one that is not on GitHub, says so with a button (no-git.js).
+      const sp = activeSpace(), folder = sp?.folder, on = sp?.machine;
+      if (connected(this, folder)) cx.spawn(async (cx) => { await cx.sleep(0); this.refreshGitHub(cx); });
+      const reason = this.github?.error && !this.github.data ? why(folder, on, cx) : null;
+      if (reason) return root.child(NoGit({ what: "issues", why: reason, folder, on }));
+    }
     if (this.settings.provider === "github")
       return renderGitHubPanel(root, this.github, this.settingsProblems, (cx) => this.refreshGitHub(cx));
     const problem = keyProblem(this.error);

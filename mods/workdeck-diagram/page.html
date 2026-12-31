@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Diagrams</title><link rel="icon" href="data:,">
+<style>
+:root { color-scheme: light dark; --bg: light-dark(#fff, #1b1d1e); --card: light-dark(#fff, #232627); --line: light-dark(#0002, #fff2); --ink: light-dark(#1b1b1d, #ececee); --dim: light-dark(#66666c, #9a9aa2); --go: #d97706 }
+* { box-sizing: border-box } html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: 13px/1.45 -apple-system, system-ui, sans-serif; overflow: hidden }
+body { display: flex; flex-direction: column } iframe { flex: 1; width: 100%; border: 0; display: block; min-height: 0; background: var(--bg) } [hidden] { display: none !important }
+#strip { display: flex; gap: 8px; align-items: center; padding: 7px 12px; border-bottom: 1px solid var(--line); background: var(--card) } #strip span { flex: 1 }
+.say { max-width: 420px; margin: 0 auto; padding: 24vh 24px 0; text-align: center; max-height: 100vh; overflow: auto } .say h1 { font-size: 15px; margin: 0 0 6px; font-weight: 600 } .say p { margin: 0 0 16px; color: var(--dim) }
+.say ul { list-style: none; padding: 0; margin: 0 0 18px; text-align: left } .say li button { width: 100%; text-align: left; border-color: transparent; background: none; border-radius: 8px } .say li button:hover { background: var(--line) } .say li span { color: var(--dim); font-size: 12px }
+.track { height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; margin: 0 0 16px } .track i { display: block; height: 100%; background: var(--go); transition: width .3s }
+button { font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 6px 13px; cursor: pointer } button.go { background: var(--go); border-color: transparent; color: #fff } button:focus-visible { outline: 2px solid var(--go); outline-offset: 2px }
+#note { position: fixed; left: 50%; bottom: 64px; transform: translateX(-50%); background: #000d; color: #fff; padding: 7px 14px; border-radius: 8px; pointer-events: none; transition: opacity .2s; opacity: 0; z-index: 50; max-width: 80vw }
+</style></head>
+<body><div id="strip" hidden></div><main id="say" class="say" hidden></main><div id="note" role="status"></div>
+<script type="module" src="page.js"></script></body></html>

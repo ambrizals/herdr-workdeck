@@ -97,9 +97,6 @@ class Inbox extends View {
   render() {
     const t = theme(), list = this.list();
     return v_flex().id("inbox-root").size_full().min_h(0).bg(t.chrome).text_size(13)
-      .child(h_flex().h(40).px(14).flex_none().items_center().justify_between().border_b(1).border_color(t.border)
-        .child(div().font_semibold().text_color(t.foreground).child("Inbox"))
-        .child(div().text_size(11.5).text_color(t.dim).child(list.length ? `${list.length} waiting for you` : "")))
       .child(list.length ? v_flex().id("inbox-list").flex_1().min_h(0).p(10).gap(8).overflow_y_scrollbar().children(list.map((a) => this.card(t, a)))
         : v_flex().flex_1().items_center().justify_center().gap(6).child(div().text_color(t.muted).child("Nobody needs you right now"))
           .child(div().text_size(12).text_color(t.dim).child("Questions from Claude Code, OpenCode and Kilo Code show here.")));

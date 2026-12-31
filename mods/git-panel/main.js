@@ -18,6 +18,7 @@
 // The panel reads only while it is on screen (shows()), and writes only what ops.js lists.
 
 import { sliding } from "./slide.js";
+import { keep, bringBack } from "./keep.js";
 import { View, div, svg, PathBuilder } from "gpui-kit";
 import { v_flex, h_flex, TextareaState, Textarea, InputState, ScrollHandle, Scrollbar, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
 import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, props, openOverlay, nextCommand, run, shared, setShared, layout, checking, keys, window as app } from "herdr";
@@ -25,6 +26,9 @@ import Menu, { any, height } from "./menu.js";
 import Naming from "./naming.js";
 import BranchPicker, { missingUpstreamBadge } from "./review-base.js";
 import Confirm from "./confirm.js";
+import Connect, { openConnect } from "./connect-window.js";
+import { brief, remoteList } from "./connect.js";
+import { NoGit, connected, why } from "./no-git.js";
 import Failure from "./failure.js";
 import RunWindow, { RunMenu, colorOf, mark } from "./run-window.js";
 import * as C from "./controls.js";
@@ -215,7 +219,7 @@ class GitPanel extends View {
   init(_props, cx) {
     // Opened by itself as a popup or a dialog: the menu, the name prompt, the question.
     const p = props();
-    const Other = p?.reviewBase || p?.branchPicker ? BranchPicker : p?.runMenu ? RunMenu : p?.failure ? (p.failure.forge === "gitlab" ? Failure : RunWindow) : p?.menu ? Menu : p?.naming ? Naming : p?.confirm ? Confirm : null;
+    const Other = p?.reviewBase || p?.branchPicker ? BranchPicker : p?.runMenu ? RunMenu : p?.failure ? (p.failure.forge === "gitlab" ? Failure : RunWindow) : p?.menu ? Menu : p?.naming ? Naming : p?.confirm ? Confirm : p?.connect ? Connect : null;
     if (Other) {
       this.other = new Other();
       this.refocus = (p.refocus ?? p.menu?.refocus) === true;
@@ -366,7 +370,7 @@ class GitPanel extends View {
   // Nothing is known about the repository shown: another one is, or none.
   reset() {
     this.context = null; this.root = null; this.on = null; this.common = null; this.state = null;
-    this.status = git.parseStatus(""); this.heads = []; this.remotes = []; this.tags = []; this.stashes = []; this.remoteNames = [];
+    this.status = git.parseStatus(""); this.heads = []; this.remotes = []; this.tags = []; this.stashes = []; this.remoteNames = []; this.remoteList = [];
     // The branches whose commits are all in HEAD.
     this.merged = new Map();
     this.stats = { staged: {}, unstaged: {} };
@@ -442,13 +446,16 @@ class GitPanel extends View {
     if (this.loading) { this.again = true; return; }
     const { cwd, on } = this.where(), context = this.key();
     if (context !== this.context) {
+      keep(this.kept ??= new Map(), this);
       this.reset();
       this.context = context;
-      this.showDraft(null);
+      const back = bringBack(this.kept, this, context);
+      this.showDraft(back ? JSON.stringify([this.on ?? null, this.root]) : null);
     }
     if (!cwd) { this.error = NO_FOLDER; return; }
     this.loading = true; this.stale = false; this.last = Date.now();
     cx.spawn(async (cx) => {
+      if (this.context === context && this.root) { await cx.sleep(0); cx.notify(); } // what was kept, while it is read again
       try { await this.read(cwd, on, context); }
       catch (e) { if (this.key() === context) this.error = String(e?.message ?? e); }
       this.loading = false; this.cost = Date.now() - this.last;
@@ -502,6 +509,7 @@ class GitPanel extends View {
     this.showDraft(JSON.stringify([on ?? null, at.root]));
     this.status = st;
     this.stats = { unstaged: git.parseNumstat(unstaged.stdout), staged: git.parseNumstat(staged.stdout) };
+    this.remoteList = remoteList(remotes.stdout);
     this.remoteNames = [...new Set(remotes.stdout.split("\n").filter(Boolean).map((line) => line.split("\t")[0]))];
     // A remote's address that changed may name another project: the marks and links of the one
     // before go now, and are read again.
@@ -827,7 +835,7 @@ class GitPanel extends View {
     });
     const recent = (a, b) => Number(Boolean(b.current)) - Number(Boolean(a.current)) || b.time - a.time || a.name.localeCompare(b.name);
     const refs = [...local.sort(recent), ...remote.sort(recent)];
-    const target = { root, on, branch, refs };
+    const target = { root, on, branch, refs, head: this.status.oid ?? null };
     if (review) {
       const preferred = ["refs/remotes/origin/main", "refs/heads/main", "refs/remotes/origin/master", "refs/heads/master"];
       const rank = (ref) => preferred.includes(ref) ? preferred.indexOf(ref) : preferred.length;
@@ -1538,9 +1546,12 @@ class GitPanel extends View {
           .child(C.dropdown(t, "git-branch-picker-button", branch, () => this.branches(), { icon: CHROME("git-branch"), tip: `Switch branch in ${name}…` }).h(28).px(10).rounded(8).text_size(12.5).font_medium())
           .when(Boolean(h?.gone), (x) => x.child(missingUpstreamBadge(t, h)))
           .child(div().flex_1())
-          .child(word("git-fetch", "fetch", "Fetch", "Fetch every remote", (cx) => this.ask({ op: "fetch" }, cx)))
+          // This setup: with no remote there is nothing to fetch from or push to, so the way to add one is here.
+          .when(this.remoteList.length === 0, (x) => x.child(this.button(t, "git-add-remote", CHROME("plus"), "Connect this repository to GitHub, GitLab or your own server", () => this.connect(), { label: "Add remote" })
+            .h(28).px(9).rounded(8).bg(t.selected).text_color(t.accent)))
+          .when(this.remoteList.length > 0, (x) => x.child(word("git-fetch", "fetch", "Fetch", "Fetch every remote", (cx) => this.ask({ op: "fetch" }, cx)))
           .child(word("git-pull", "down", st.behind ? `Pull ${st.behind}` : "Pull", pull, (cx) => this.pull(cx), !h?.upstream || h.gone, st.behind))
-          .child(word("git-push", "up", st.ahead ? `Push ${st.ahead}` : "Push", push, (cx) => this.push(cx), !to, st.ahead))))
+          .child(word("git-push", "up", st.ahead ? `Push ${st.ahead}` : "Push", push, (cx) => this.push(cx), !to, st.ahead)))))
       .when(strip, (e) => e.child(h_flex().flex_wrap().px(12).pb(6).gap(4).children(repos.map((r, i) => this.chip(t, r, i, states[r.root])))))
       .when(Boolean(this.root), (e) => e.child(h_flex().h(36).px(12).pb(8).gap(8).items_center()
         .child(C.segmented(t, "git-view", [["graph", "Graph"], ["refs", "Refs"]], this.view, (view) => this.setView(view), { place: "panel" }))
@@ -1582,6 +1593,7 @@ class GitPanel extends View {
     // A remote's name as it is written: names differ by their case.
     const head = C.heading(t, `git-sec-${s.name}`, s.label, count, { title: s.title, fold, open: s.open, still: filtering });
     if (on) head.bg(t.selected);
+    if (s.kind === "homes") head.child(this.button(t, "git-new-remote", CHROME("plus"), "Add a remote…", () => this.connect()));
     if (s.kind === "heads" && this.status.oid) {
       head.child(this.button(t, "git-new-branch", CHROME("plus"), "New branch from the current commit…", () => this.name({ what: "branch", at: this.status.oid, go: true })));
     }
@@ -1624,6 +1636,9 @@ class GitPanel extends View {
       .child(C.filter(t, this.find, { clear: () => this.filter("") }));
   }
 
+  // The window that adds a remote or changes one (connect-window.js).
+  connect(r = {}) { if (this.root) openConnect({ kind: "remote", root: this.root, on: this.on, ...r }, { refocus: this.hasKeys() }); }
+
   // The dialog that names a new branch or tag (naming.js).
   name(n) {
     openOverlay({ mod: MOD, kind: "dialog", width: 440, height: 214, props: { naming: { root: this.root, on: this.on, ...n } } });
@@ -1634,7 +1649,7 @@ class GitPanel extends View {
     // Built first, since Tab goes through the controls in the order they are built.
     const finder = this.finder(t);
     const list = sections(
-      { heads: this.heads, remotes: this.remotes, remoteNames: this.remoteNames, tags: this.tags, stashes: this.stashes, branch: st.branch, head: st.oid, merged: this.merged },
+      { heads: this.heads, remotes: this.remotes, remoteNames: this.remoteNames, homes: this.remoteList, tags: this.tags, stashes: this.stashes, branch: st.branch, head: st.oid, merged: this.merged },
       { query: this.query, folded: this.folded, all: this.all });
     const zoom = Number(settings()?.zoom) || 1, wide = (this.size?.width ?? 0) / zoom;
     const small = (text, color, tip) => { const el = div().flex_none().text_size(11).text_color(color ?? t.dim).child(text); return tip ? el.tooltip(tip) : el; };
@@ -1688,6 +1703,9 @@ class GitPanel extends View {
                 : this.button(t, `${id}-switch`, CHROME("check"), `Switch to ${h.name} (S)`, to, { label: "Switch" })]),
               more(id, menu)],
           });
+        } else if (s.kind === "homes") {
+          const r = row.item, menu = (refocus) => this.menu({ kind: "home", name: r.name, url: r.url, shown: brief(r.url) }, refocus);
+          line(id, { icon: ICON("remote"), name: r.name, strong: true, sub: () => brief(r.url), after: [], click: () => menu(), menu, acts: () => [more(id, menu)] });
         } else if (s.kind === "remote") {
           const r = row.item;
           const menu = (refocus) => this.menu({ kind: "remote", name: r.name, sha: r.sha, remote: r.remote, short: r.branch, local: row.local }, refocus);
@@ -2059,6 +2077,9 @@ class GitPanel extends View {
     else if (this.handle.is_focused()) this.inFiles = false;
     this.filesDrawn = false;
     if (this.view !== "graph") this.graphKeys = false;
+    const place = this.where();
+    const reason = !this.root && this.error && this.error !== NO_FOLDER ? why(place.cwd, place.on, cx) : null, noGit = reason === "local" ? null : reason;
+    if (connected(this, place.cwd)) { this.stale = true; cx.spawn(async (cx) => { await cx.sleep(0); this.refresh(cx); }); }
     // Under the Refs list only for a stash, whose files the list can't show: a branch's row says what
     // its commit is, and the list has the panel's height for itself. Built before the rest: Tab goes
     // through the controls in the order they are built, and from the upper list it goes to this one.
@@ -2084,8 +2105,10 @@ class GitPanel extends View {
       .when(Boolean(this.dragging), (e) => e
         .on_window_mouse_move((m, cx) => this.drag(m, zoom, tall, cx))
         .on_window_mouse_up("left", (_m, cx) => this.drop(cx)))
-      .child(this.head(t));
-    if (!this.root) el.child(this.blank(t, NO_FOLDER));
+      // This setup: a folder without Git says so in the middle, with the button that makes one (no-git.js).
+      .when(!noGit, (e) => e.child(this.head(t)));
+    if (noGit) el.child(NoGit({ what: "git", why: noGit, folder: place.cwd, on: place.on }));
+    else if (!this.root) el.child(this.blank(t, NO_FOLDER));
     else el
       .child(this.view === "refs" ? this.refs(t) : this.graph(t))
       .when(Boolean(under), (e) => e

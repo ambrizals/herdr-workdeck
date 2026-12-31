@@ -1,0 +1,57 @@
+<mxfile>
+  <diagram id="page-1" name="Gane and Sarson">
+    <mxGraphModel grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1169" pageHeight="827" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="customer" value="Customer" style="whiteSpace=wrap;html=1;shadow=0;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1">
+          <mxGeometry x="50" y="150" width="130" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="take" value="1" style="swimlane;startSize=26;rounded=1;arcSize=12;html=1;collapsible=0;fontStyle=0;whiteSpace=wrap;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1">
+          <mxGeometry x="290" y="135" width="150" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="take-name" value="&lt;b&gt;Take order&lt;/b&gt;" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;strokeColor=none;fillColor=none;" vertex="1" parent="take">
+          <mxGeometry x="0" y="26" width="150" height="74" as="geometry" />
+        </mxCell>
+        <mxCell id="ship" value="2" style="swimlane;startSize=26;rounded=1;arcSize=12;html=1;collapsible=0;fontStyle=0;whiteSpace=wrap;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1">
+          <mxGeometry x="610" y="50" width="150" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="ship-name" value="&lt;b&gt;Ship order&lt;/b&gt;" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;strokeColor=none;fillColor=none;" vertex="1" parent="ship">
+          <mxGeometry x="0" y="26" width="150" height="74" as="geometry" />
+        </mxCell>
+        <mxCell id="orders" value="Orders" style="html=1;shape=mxgraph.dfd.dataStoreID;align=left;spacingLeft=38;whiteSpace=wrap;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="600" y="270" width="170" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="orders-no" value="D1" style="text;html=1;align=center;verticalAlign=middle;strokeColor=none;fillColor=none;" vertex="1" parent="orders">
+          <mxGeometry x="0" y="0" width="30" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="stock" value="Stock" style="html=1;shape=mxgraph.dfd.dataStoreID;align=left;spacingLeft=38;whiteSpace=wrap;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="840" y="78" width="170" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="stock-no" value="D2" style="text;html=1;align=center;verticalAlign=middle;strokeColor=none;fillColor=none;" vertex="1" parent="stock">
+          <mxGeometry x="0" y="0" width="30" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="line-1" value="order" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;" edge="1" parent="1" source="customer" target="take">
+          <mxGeometry relative="1" as="geometry">
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="line-2" value="paid order" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=1;exitY=0.3;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="take" target="ship">
+          <mxGeometry relative="1" as="geometry">
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="line-3" value="new order" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=1;exitY=0.75;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="take" target="orders">
+          <mxGeometry relative="1" as="geometry">
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="line-4" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="stock" target="ship">
+          <mxGeometry relative="1" as="geometry">
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="line-5" value="status" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="ship" target="orders">
+          <mxGeometry relative="1" as="geometry">
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

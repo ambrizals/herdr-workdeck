@@ -17,6 +17,8 @@ export async function openOutside(url) {
   const r = await exec("/bin/sh", ["-c", 'if command -v open >/dev/null; then open "$1"; else xdg-open "$1"; fi', "sh", url], { timeout: 12_000 });
   if (r.code) throw new Error(r.stderr?.trim() || "Your browser didn't open");
 }
+/** When a FigCraft tab was opened last: its page comes some seconds later. */
+export const opened = { at: 0 };
 /** Opens the designs of the folder in front, or one design, in a new tab. */
 export async function openDesigns(file = null) {
   const outside = shared(OPENS)?.figcraft === "own";
@@ -30,6 +32,7 @@ export async function openDesigns(file = null) {
   if (!url.startsWith("http://127.0.0.1:")) throw new Error(r.stderr || "FigCraft's server didn't answer");
   // Without the Browser tab (Cockpit's, one page a tab), the computer's own browser shows it.
   if (outside || !(await readTextFile(`${appHome()}/mods/cockpit-browser/pages.js`).catch(() => null))) return openOutside(url);
+  opened.at = Date.now();
   run("tab.new", { space: space?.id, mod: "cockpit-browser", name: "FigCraft", props: { terminal: from?.terminal ?? null, url } });
 }
 export const press = (page, what) => exec("/bin/sh", [`${appHome()}/mods/workdeck-topbar/node.sh`, OPEN(), "do", page.url, what], { timeout: 8000 });

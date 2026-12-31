@@ -41,6 +41,8 @@ export function reveal(terminal) {
 }
 
 const px = (v) => (Array.isArray(v) ? v : [v ?? 0, v ?? 0]); // a layout's padding: [down, across] or one number
+/** A node's size as drawn: dragged past its limits the layout's number goes on while the node stops there. */
+const drawn = (n) => (n.size?.px === undefined ? 0 : Math.min(n.max ?? Infinity, Math.max(n.min ?? 0, n.size.px)));
 /** What lies around the main window's tabs, from the layout: panels, padding, gaps and the pane's border. */
 export function edges(root) {
   const find = (n) => (n?.content?.tab === "active" ? [n] : (n?.children ?? []).map(find).filter(Boolean).map((r) => [n, ...r])[0]);
@@ -52,7 +54,7 @@ export function edges(root) {
     const row = node.type === "row", next = path[i + 1];
     if (!next || (!row && node.type !== "column")) return;
     const kids = node.children.filter((c) => !c.hidden), at = kids.indexOf(next);
-    kids.forEach((c, j) => { if (j !== at) out[row ? (j < at ? "left" : "right") : j < at ? "top" : "bottom"] += (c.size?.px ?? 0) + (node.gap ?? 0); });
+    kids.forEach((c, j) => { if (j !== at) out[row ? (j < at ? "left" : "right") : j < at ? "top" : "bottom"] += drawn(c) + (node.gap ?? 0); });
   });
   const line = path.at(-1).content?.pane?.border?.width ?? 0;
   for (const k of Object.keys(out)) out[k] += line;
@@ -85,6 +87,11 @@ export function placed(view, size, e, only) {
 
 const BESIDE = "cockpit.web.beside"; // the menu that stays in the sidebar: {mod, id, at} (workdeck-agents/beside.js)
 const GHOST = "workdeck-panel-ghost"; // the sliding side panel: it says itself how long it takes
+const REST = 300; // ms without a change before the page comes back
+/** Whether a pane that had the size `was` ({width, height, at}) is being dragged: one change is a jump, the next soon after a drag. */
+export const dragging = (was, now, at) => Boolean(was) && at - was.at < 250 && (was.width !== now.width || was.height !== now.height);
+/** The page's own window can't keep up with an edge that is dragged: its picture stands in for it until that rests. */
+export function hold(at) { if ((shared("cockpit.web.hold") ?? 0) < at + REST) setShared("cockpit.web.hold", at + REST); }
 export const sliding = () => (shared("cockpit.web.hold") ?? 0) > Date.now();
 /** Whether one of the open popups may lie over the page: any but the one that stays beside it. */
 export function overPage(open, now = Date.now()) {
