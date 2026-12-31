@@ -11,18 +11,17 @@ Implement **only the cases the user agreed to**. You were given them with the us
 
 ## Writing cases
 
-Write the case files only through the commands, which read JSON from standard input and keep the rest of the file as it was (with the path `ls` gave you, as in "The Tests command"):
+Write the case files only through the commands, never with an edit tool: they keep the rest of the file as it was. The JSON goes right after the command, on one line in single quotes (write an apostrophe inside it as `\u0027`), with the path `ls` gave you:
 
 ```sh
-sh "/home/you/.config/herdr-app/mods/workdeck-tests/tests.sh" add <<'JSON'
-{"file":"orders.yaml","seen":"<sha of orders.yaml from state>","next":{"id":"ORD-009","title":"Refuse an order with no items","type":"api","script":"tests/api/orders.js","signed_in_as":"customer","data":{"qty":0},"needs":[{"case":"PRD-001","take":"product_id"}],"steps":[{"do":"POST /orders with qty 0","expect":["status equals 422"]}]}}
-JSON
+sh "/home/you/.config/herdr-app/mods/workdeck-tests/tests.sh" add '{"file":"orders.yaml","seen":"<sha of orders.yaml from state>","next":{"id":"ORD-009","title":"Refuse an order with no items","type":"api","script":"tests/api/orders.js","signed_in_as":"customer","data":{"qty":0},"needs":[{"case":"PRD-001","take":"product_id"}],"steps":[{"do":"POST /orders with qty 0","expect":["status equals 422"]}]}}'
 ```
 
 - `add` puts a case at the end of a file, or after `"after":"<id>"`. Each success prints the new `sha`: use it for the next change.
 - `new-feature`: `{"file":"cart.yaml","feature":"Cart","next":{...first case...}}` for a new file.
 - `save`: `{"file","id","seen","next":{the whole case}}`; `remove`: `{"file","id","seen"}`. Only with the user's yes.
-- `confirm`: `{"id":"ORD-009"}`.
+- `confirm ORD-009`: only the id.
+- No `echo ... |` before a command: that is refused.
 - `{"ok":false,"reason":"changed"}` means the file changed: read `state` again. `invalid` says why.
 
 **API case (k6).** In `tests/api/<feature>.js` add one entry for the case. Add to an existing script; do not rewrite the others.

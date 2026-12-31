@@ -195,7 +195,11 @@ function detail(view, t, run, width) {
     .child(typeTag(t, c.type)).child(div().flex_none().text_size(11).text_color(t.dim).child(took(c.duration_ms)))];
   if (run.live) body.push(div().text_size(12).text_color(t.muted).child(c.status === "running" ? "Running now. The details appear when the run ends." : c.status === "none" ? "Waiting for its turn." : `${STATUS[c.status]}. The details appear when the run ends.`));
   else {
-    if (c.status === "blocked") {
+    if (c.status === "blocked" && c.missing) {
+      const name = c.missing[0];
+      body.push(notice(t, t.ansi3, c.message, [], view.secretNamed(name)?.entries.length || view.secretNamed(name)?.envVar ? []
+        : [button(view, t, "blocked-set", "Set value", (cx) => view.openSet(name, { from: "run" }, cx), { kind: "primary", height: 24 })]));
+    } else if (c.status === "blocked") {
       const cause = findCase(run.cases, c.cause);
       body.push(notice(t, t.ansi3, `Not run, because ${c.cause ?? "another case"}${cause?.title ? ` ${cause.title}` : ""} did not pass.`, [c.message, "This says nothing about the case itself."].filter(Boolean),
         cause ? [button(view, t, "go-cause", `Go to ${c.cause}`, (cx) => view.pickRunCase(c.cause, cx), { kind: "link", height: 18 })] : []));

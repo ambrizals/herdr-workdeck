@@ -151,7 +151,14 @@
                         "outside": "canvas"
                       },
                       "gap": 8,
-                      "lone": true
+                      "lone": false,
+                      "header": {
+                        "content": {
+                          "mod": "workdeck-topbar"
+                        },
+                        "height": 68,
+                        "position": "top"
+                      }
                     }
                   },
                   "background": "canvas"
@@ -175,51 +182,75 @@
               "type": "row",
               "children": [
                 {
-                  "id": "panel-body",
-                  "type": "stack",
+                  "id": "panel-side",
+                  "type": "column",
                   "children": [
                     {
-                      "id": "files",
+                      "id": "side-head",
                       "type": "block",
                       "content": {
-                        "mod": "file-explorer"
+                        "mod": "workdeck-topbar",
+                        "props": {
+                          "sideHead": true
+                        }
                       },
-                      "title": "Files"
+                      "size": {
+                        "px": 0
+                      },
+                      "min": 0,
+                      "window_drag": true,
+                      "resizable": false
                     },
                     {
-                      "id": "changes",
-                      "type": "block",
-                      "content": {
-                        "mod": "git-panel"
-                      },
-                      "title": "Git"
-                    },
-                    {
-                      "id": "prs",
-                      "type": "block",
-                      "content": {
-                        "mod": "branch-pr"
-                      },
-                      "title": "PRs"
-                    },
-                    {
-                      "id": "issues",
-                      "type": "block",
-                      "content": {
-                        "mod": "branch-issue"
-                      },
-                      "title": "Issues"
-                    },
-                    {
-                      "id": "asks",
-                      "type": "block",
-                      "content": {
-                        "mod": "workdeck-asks"
-                      },
-                      "title": "Inbox"
+                      "id": "panel-body",
+                      "type": "stack",
+                      "children": [
+                        {
+                          "id": "files",
+                          "type": "block",
+                          "content": {
+                            "mod": "file-explorer"
+                          },
+                          "title": "Files"
+                        },
+                        {
+                          "id": "changes",
+                          "type": "block",
+                          "content": {
+                            "mod": "git-panel"
+                          },
+                          "title": "Git"
+                        },
+                        {
+                          "id": "prs",
+                          "type": "block",
+                          "content": {
+                            "mod": "branch-pr"
+                          },
+                          "title": "PRs"
+                        },
+                        {
+                          "id": "issues",
+                          "type": "block",
+                          "content": {
+                            "mod": "branch-issue"
+                          },
+                          "title": "Issues"
+                        },
+                        {
+                          "id": "asks",
+                          "type": "block",
+                          "content": {
+                            "mod": "workdeck-asks"
+                          },
+                          "title": "Inbox"
+                        }
+                      ],
+                      "active": "files"
                     }
                   ],
-                  "active": "files"
+                  "gap": 0,
+                  "resizable": false
                 },
                 {
                   "id": "gap-right",

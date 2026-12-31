@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { createSecrets, secretNames, serviceOf, HIDDEN } from "./secrets.mjs";
+import { createSecrets, secretNames, serviceOf, oldServiceOf, hashOf, HIDDEN } from "./secrets.mjs";
 
 // Every temporary folder of this file goes into one scratch folder, removed when the file is done.
 const SCRATCH = fs.mkdtempSync(path.join(os.tmpdir(), "tests-scratch-"));
@@ -35,30 +35,38 @@ test("secretNames finds $NAME references once each, and nothing else", () => {
   assert.deepEqual(secretNames(42), []);
 });
 
-test("the Keychain service is workdeck-tests: and the folder name", () => {
-  assert.equal(serviceOf("/a/b/shop"), "workdeck-tests:shop");
-  assert.equal(serviceOf("/a/b/shop/"), "workdeck-tests:shop");
+test("the Keychain service is workdeck-tests:, the folder name and a mark of the real path", () => {
+  assert.match(serviceOf("/a/b/shop"), /^workdeck-tests:shop:[0-9a-f]{8}$/);
+  assert.equal(serviceOf("/a/b/shop/"), serviceOf("/a/b/shop"));
+  assert.equal(oldServiceOf("/a/b/shop/"), "workdeck-tests:shop");
+});
+
+test("two folders of one name do not share a service; a link to a folder is the same project", () => {
+  const a = path.join(dir(), "shop"), b = path.join(dir(), "shop"), link = path.join(dir(), "shop");
+  fs.mkdirSync(a); fs.mkdirSync(b); fs.symlinkSync(a, link);
+  assert.notEqual(serviceOf(a), serviceOf(b));
+  assert.equal(hashOf(link), hashOf(a));
 });
 
 test("an environment variable wins and the Keychain program is not called", async () => {
-  const fake = fakeKeychain({ "workdeck-tests:shop|PASS": "from-keychain" });
+  const fake = fakeKeychain({ [serviceOf("/x/shop") + "|PASS"]: "from-keychain" });
   const s = createSecrets({ root: "/x/shop", keychain: fake.prog, env: { PASS: "from-env" } });
   assert.equal(await s.read("PASS"), "from-env");
   assert.deepEqual(fake.calls(), []);
 });
 
 test("the Keychain program is asked with the service and the account, and its answer is used", async () => {
-  const fake = fakeKeychain({ "workdeck-tests:shop|PASS": "kc-secret" });
+  const fake = fakeKeychain({ [serviceOf("/x/shop") + "|PASS"]: "kc-secret" });
   const s = createSecrets({ root: "/x/shop", keychain: fake.prog, env: {} });
   assert.equal(await s.read("PASS"), "kc-secret");
-  assert.deepEqual(fake.calls(), [["find-generic-password", "-s", "workdeck-tests:shop", "-a", "PASS", "-w"]]);
+  assert.deepEqual(fake.calls(), [["find-generic-password", "-s", serviceOf("/x/shop"), "-a", "PASS", "-w"]]);
 });
 
 test("a missing secret fails with its name and no other detail", async () => {
-  const fake = fakeKeychain({ "workdeck-tests:shop|OTHER": "zzz-value" });
+  const fake = fakeKeychain({ [serviceOf("/x/shop") + "|OTHER"]: "zzz-value" });
   const s = createSecrets({ root: "/x/shop", keychain: fake.prog, env: {} });
   await assert.rejects(s.read("NOPE"), (e) => {
-    assert.match(e.message, /No secret named NOPE\./);
+    assert.match(e.message, /^NOPE is not set\. Set it in Herdr: Tests, Secrets\. Or set the environment variable NOPE\.$/);
     assert.doesNotMatch(e.message, /zzz-value/);
     return true;
   });
@@ -66,7 +74,7 @@ test("a missing secret fails with its name and no other detail", async () => {
 
 test("a Keychain program that is not there is the same clear message", async () => {
   const s = createSecrets({ root: "/x/shop", keychain: "/nonexistent/keychain-program", env: {} });
-  await assert.rejects(s.read("PASS"), /No secret named PASS\./);
+  await assert.rejects(s.read("PASS"), /PASS is not set\./);
 });
 
 test("hide replaces every known value with dots, longest first", async () => {

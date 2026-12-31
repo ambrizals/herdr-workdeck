@@ -23,8 +23,10 @@ export const runsActions = {
     this.view = name;
     this.store("view", name);
     this.menu = null;
+    this.stopped = null;
     if (name === "runs") { this.runPage = "list"; }
-    if (name !== "cases") cx.spawn(async (cx) => { await this.loadRuns(cx); });
+    if (name === "secrets") cx.spawn(async (cx) => { await this.loadSecrets(cx); });
+    else if (name !== "cases") cx.spawn(async (cx) => { await this.loadRuns(cx); });
     cx.notify();
   },
 

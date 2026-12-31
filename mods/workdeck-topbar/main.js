@@ -3,16 +3,21 @@
 // tabs, and "+", are in the sidebar (workdeck-agents). A changed copy of herdbook-tabs and workdeck-pane-controls.
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex, InputState, Input } from "gpui-base";
-import { spaces, panes, terminals, run, openOverlay, closeOverlay, theme, window, shared, setShared, nextCommand, layout, settings, home, appHome, readTextFile, exec } from "herdr";
+import { spaces, panes, terminals, run, openOverlay, closeOverlay, theme, window, shared, setShared, nextCommand, layout, settings, home, appHome, readTextFile, exec, props } from "herdr";
 import * as herdrAll from "herdr";
 import { cancelModDrag, clearJsDrag, trackDragMove, finishJsDrag, recentlyDragged } from "./drag.js";
-import { pieces } from "./meter.js";
+import { usageBar } from "./usage-bar.js";
+import { folds } from "./usage-logic.js";
+import { Popups, readMotion } from "./usage-control.js";
+import { initPopup, renderPopup } from "./usage-popup.js";
+import { renderPane } from "./usage-pane.js";
+import { initPaneMenu, renderPaneMenu, renderSideHead, SIDE_ICONS, folded } from "./split-menu.js";
 import { view as show, leave } from "./view.js";
 import { dbBar } from "./db-bar.js";
 import { openTests, testsBar } from "./tests-bar.js";
 import { ask, share } from "./helper.js";
 import { isOff, openModule, tellOff } from "./modules.js"; // the parts someone turned off
-const BAR = 42; // this bar's height in the layout
+const BAR = 42, SIDE_HEAD = 40; // this bar's height in the layout, and the sidebar's own strip while it is folded
 const SIDE_TIME = 190; // as in slide.js
 import { fit as fitTabs, MORE } from "./side-tabs.js";
 import { checksOf, checksMark } from "./checks-mark.js";
@@ -32,21 +37,22 @@ function folder(cwd) {
 }
 
 // How full the agents' contexts are (workdeck-pane-controls/context.mjs), by terminal, while the app is in front.
-const context = { at: 0, busy: false, asked: "", by: {} };
+const context = { at: 0, busy: false, asked: "", by: {}, all: [] };
 const EVERY = 6000;
 const REST = 8 * 60_000; // a little less than those servers wait
 const AGENT = /claude|opencode|kilo/i;
 const isAgent = (p) => Boolean(p.terminal) && !p.terminal.includes("/") && AGENT.test(`${p.app ?? ""} ${p.program?.key ?? ""} ${p.program?.name ?? ""}`);
 async function askContext(cx, list) {
   const names = list.filter(isAgent).map((p) => p.terminal).sort();
-  const asked = names.join();
+  const all = context.all.filter((x) => names.includes(x)); // "see all": not only the first 8 subagents
+  const asked = `${names.join()} ${all.join()}`;
   if (!names.length || context.busy || (asked === context.asked && Date.now() - context.at < EVERY)) return;
   context.busy = true;
   context.asked = asked;
   try {
     const dir = `${appHome()}/mods/workdeck-pane-controls`;
-    const got = await ask(cx, "context", { names, file: "topbar" }, async () => {
-      const r = await exec("/bin/sh", [`${appHome()}/mods/workdeck-topbar/node.sh`, `${dir}/context.mjs`, "--state", `${appHome()}/data/workdeck-topbar/context.json`, ...names], { timeout: 20000 });
+    const got = await ask(cx, "context", { names, file: "topbar", ...(all.length && { all }) }, async () => {
+      const r = await exec("/bin/sh", [`${appHome()}/mods/workdeck-topbar/node.sh`, `${dir}/context.mjs`, "--state", `${appHome()}/data/workdeck-topbar/context.json`, ...(all.length ? ["--all", all.join()] : []), ...names], { timeout: 20000 });
       return r.code === 0 ? JSON.parse(r.stdout) : null;
     });
     if (got) context.by = { ...context.by, ...Object.fromEntries(names.map((x) => [x, null])), ...got };
@@ -58,16 +64,8 @@ async function askContext(cx, list) {
 }
 const checking = () => typeof herdrAll.checking === "function" && herdrAll.checking();
 const loading = (p) => isAgent(p) && context.by[p.terminal] === undefined;
-const usd = (n) => (n === 0 ? "$0.00" : n < 0.01 ? "<$0.01" : n >= 1000 ? `$${Math.round(n).toLocaleString("en-US")}` : `$${n.toFixed(2)}`);
-const short = (n) => (n >= 999_500 ? `${(n / 1e6).toFixed(n % 1e6 >= 5e4 && n < 1e7 ? 1 : 0)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
-
-
-// The meter: how the tokens fade in over the bar, and how its colors grow.
-const COUNT = 450; // ms the pills take to open and fill when the reading has loaded
-const SMALL = 48; // px the first pill starts from, and is while loading
+const SMALL = 48; // px of the pill shown while the usage loads
 const BLANK = 5000; // ms the bar waits for a window before it stays empty
-const FADE = { duration: 100, easing: "ease-out" }, GROW = { duration: 250, easing: "ease-out" };
-const KIND_COLORS = { read: "#5b9dff", write: "#3ecf8e", run: "#f0883e" };
 
 import { openFile, openDiff } from "./file-tab.js";
 import { checkBar } from "./check-bar.js"; // the setup check
@@ -87,10 +85,19 @@ const diffName = (p) => { if (p.mod === "file-editor" && !shared("file-editor.sh
 
 export default class TopBar extends View {
   init(_props, cx) {
+    // The same mod is also the popup of subagents and, in a split, each window's header, its menu and the strip above the sidebar.
+    const as = props() ?? {};
+    this.kind = as.usagePopup ? "popup" : as.paneMenu ? "menu" : as.pane ? "pane" : as.sideHead ? "side" : "bar";
+    if (this.kind === "popup") return initPopup(this, cx);
+    if (this.kind === "menu") return initPaneMenu(this, cx);
+    if (this.kind === "side") return;
+    if (this.kind === "pane") return this.initPane(cx);
+    if (shared("my-usage.popup")) setShared("my-usage.popup", null); // left from before a restart
     try { this.panels = JSON.parse(localStorage.getItem("panels") ?? "{}"); } catch { this.panels = {}; }
     if (!this.panels || typeof this.panels !== "object" || Array.isArray(this.panels)) this.panels = {};
     this.has = { menu: false, rename: false };
     if (typeof herdrAll.checking === "function" && herdrAll.checking()) return;
+    readMotion();
     this.address = InputState.new({ placeholder: "Search or enter an address" });
     this.kubeFind = InputState.new({ placeholder: "Search…" });
     this.kubeFind.on("change", () => {
@@ -135,7 +142,7 @@ export default class TopBar extends View {
       this.has = { menu, rename };
       cx.notify();
     });
-    // A choice in the list of subagents (workdeck-sub-list): that popup is gone by now, so it opens from here.
+    // A choice in the popup of subagents: that popup is gone by now, so it opens from here.
     cx.spawn(async (cx) => {
       for (;;) {
         const asked = await nextCommand();
@@ -166,6 +173,7 @@ export default class TopBar extends View {
       this.closePages(cx);
       this.seePage();
       const p = this.current();
+      this.fold(cx, p); // also while this bar is hidden (a FigCraft tab) and isn't drawn
       // Nothing to refresh while Herdr is in the background, but a first reading is still finished.
       if (herdrAll.window?.()?.active === false && !(p && loading(p))) return;
       if (!p) { if (this.blank && Date.now() - this.blank > BLANK) cx.notify(); return; }
@@ -177,6 +185,32 @@ export default class TopBar extends View {
         if (now !== this.drawn) { this.drawn = now; cx.notify(); }
       };
       draw(cx);
+      cx.spawn(async (cx) => { await asking; draw(cx); });
+    });
+  }
+
+  initPane(cx) {
+    this.has = { menu: false, rename: false };
+    if (checking()) return;
+    readMotion();
+    cx.spawn(async (cx) => {
+      const [menu, rename] = await Promise.all([installed("workdeck-menu"), installed("workdeck-rename")]);
+      this.has = { menu, rename };
+      cx.notify();
+    });
+    cx.timer.every(1000, (cx) => {
+      const p = panes().find((x) => x.pane === props().pane);
+      const tab = spaces().find((s) => s.active)?.tabs.find((x) => x.active)?.id;
+      if (!p || p.tab !== tab) return; // a hidden tab asks nothing
+      const parent = this.viewing(p)?.parent;
+      const draw = (cx) => {
+        const now = JSON.stringify([loading(p), context.by[p.terminal] ?? null, parent ? context.by[parent] ?? null : null]);
+        if (now !== this.drawn) { this.drawn = now; cx.notify(); }
+      };
+      draw(cx); // another copy of the bar may have read it meanwhile
+      // In the background only a first reading is finished, as in the top bar.
+      if (herdrAll.window?.()?.active === false && !loading(p)) return;
+      const asking = askContext(cx, [...panes().filter((x) => x.tab === p.tab), ...(parent ? [{ terminal: parent, app: "opencode" }] : [])]);
       cx.spawn(async (cx) => { await asking; draw(cx); });
     });
   }
@@ -204,7 +238,7 @@ export default class TopBar extends View {
     const root = layout(), panel = find(root, "panel"), child = find(root, "panel-body")?.active, sidebar = find(root, "sidebar");
     const open = Boolean(panel?.hidden), drawn = globalThis[Symbol.for("my-panel.drawn")], size = drawn?.get("size");
     const flip = () => run(open ? "layout.show" : "layout.hide", { id: "panel" });
-    if (!drawn?.get(child) || !size || !this.barWidth) return flip(); // not drawn yet
+    if (folded() || !drawn?.get(child) || !size || !this.barWidth) return flip(); // no picture to slide
     const width = size.width + 16, left = (sidebar?.hidden ? 0 : Math.max(sidebar?.min ?? 0, sidebar?.size?.px ?? 0)) + this.barWidth - width, key = Date.now();
     this.sideBusy = true;
     setShared("cockpit.web.hold", Date.now() + SIDE_TIME + 170); // a Browser tab waits for the slide
@@ -285,126 +319,29 @@ export default class TopBar extends View {
         .child(div().relative().flex_none().w(bar).h(16).rounded(8).overflow_hidden().bg(ink + "1a")
           .child(div().id("top-loading-light").absolute().top(0).left(0).w(16).h(16).rounded(8).bg(ink + "40").loop("left", { from: 0, to: bar - 16, period: 1000 }))));
   }
-  // A pill that opens to the right: its content keeps its full width and is cut off at the pill's edge.
-  opening(t, id, from, far, content) {
-    const ink = t.foreground.slice(0, 7), full = this.wide[id];
-    return h_flex().id(id).flex_none().h(24).items_center().rounded(12).bg(ink + "14").border(1).border_color(ink + "1f")
-      .when(far < 1, (el) => el.overflow_hidden().w(full ? from + Math.max(0, full + 2 - from) * far : from))
-      .child(content.id(`${id}-in`).flex_none().h(22).items_center().on_size_change(({ width }) => { this.wide[id] = width; }));
-  }
-  // The first reading of a window, or another window: the bar grows and the numbers count up to it.
-  // Only for that moment: each step redraws the window.
-  wide = {}; // the pills' full widths, by id
-  startCount(cx, key) {
-    if (this.counted === key) return;
-    this.counted = key;
-    // Once for each terminal: it redraws the window some 15 times, too much for every switch.
-    if (key === null || (this.countedOnce ??= new Set()).has(key)) { this.count = null; return; }
-    this.countedOnce.add(key);
-    const mine = this.count = { from: Date.now() };
-    cx.spawn(async (cx) => {
-      while (this.count === mine) {
-        await cx.sleep(30);
-        if (this.count === mine && Date.now() - mine.from >= COUNT) this.count = null;
-        cx.notify();
-      }
+  // The agent in this window and how full its context is; its subagents as a sign, with a popup (usage-control.js).
+  usage(t, p, view = null, { pane = false, room = Infinity } = {}) {
+    this.usageNow = null;
+    const terminal = view ? view.parent : p.terminal;
+    const c = terminal ? context.by[terminal] : null;
+    if (!c) return !view && loading(p) ? this.loadingMeter(t) : null;
+    this.popups ??= new Popups(pane ? p.pane : "top", (all, cx) => {
+      context.all = all ? [all] : [];
+      // Asked for now, not at the next look.
+      if (all) cx.spawn(async (cx) => { while (context.busy) await cx.sleep(100); await askContext(cx, [...panes().filter((x) => x.tab === p.tab), { terminal: all, app: "opencode" }]); this.popups.fresh(context.by[all], all); cx.notify(); });
+    });
+    this.usageNow = { c, terminal, pane: p.pane, tab: p.tab, subs: Boolean(c.subs?.total), viewing: view?.id ?? null };
+    const popups = this.popups;
+    return usageBar(t, {
+      c, id: p.pane, pane, room, bar: pane ? Infinity : this.barWidth ?? 1200, open: popups.open,
+      onHover: (on, cx) => popups.hover(cx, on),
+      onBox: (box) => { if (box) popups.box = box; },
+      onPress: (cx) => cancelModDrag(herdrAll, cx),
+      onClick: (cx) => { popups.send(cx, { type: "drop" }); if (!recentlyDragged()) run("mod.open", { name: "agent-usage" }); },
+      onSign: (cx) => { popups.send(cx, { type: "pin" }); },
     });
   }
-  // How far that is, 0 to 1, slowing down at the end.
-  progress() {
-    if (!this.count) return 1;
-    const x = Math.min(1, (Date.now() - this.count.from) / COUNT);
-    return 1 - (1 - x) ** 3;
-  }
-  // The agent in this window and how full its context is.
-  usage(t, p) {
-    const c = p.terminal ? context.by[p.terminal] : null;
-    if (!c && loading(p)) return this.loadingMeter(t);
-    if (!c) return null;
-    const pct = c.max ? Math.min(100, Math.round((c.used / c.max) * 100)) : null;
-    const color = pct === null ? t.dim : pct >= 90 ? t.blocked : pct >= 70 ? t.working : t.done;
-    const bar = this.room() > 900 ? 180 : this.room() > 520 ? 110 : 56;
-    const soft = t.foreground.slice(0, 7) + "b3";
-    // What fills it: read, written, run, and the rest (talk, thinking, instructions).
-    const k = c.kinds;
-    const parts = k ? [["Reading files and searches", k.read, KIND_COLORS.read, "blue"], ["Writing and editing files", k.write, KIND_COLORS.write, "green"],
-      ["Running commands", k.run, KIND_COLORS.run, "orange"], ["Chat, thinking and instructions", Math.max(0, c.used - k.read - k.write - k.run), t.foreground.slice(0, 7) + "80", "grey"]].filter((x) => x[1] > 0) : null;
-    const filled = pct === null ? 0 : bar * pct / 100, far = this.progress(), counting = far < 1;
-    const split = parts ? "\n" + parts.map(([name, v, , tint]) => `${name} (${tint}): about ${short(Math.round(v))}, ${Math.round(v / c.used * 100)}%`).join("\n") : "";
-    const said = !c.used ? "No reply in this session yet"
-      : c.compacts ? `Context: ${short(c.used)} of ${short(c.max)}. Claude Code last compacted by itself at ${short(c.compacts)}${c.limit ? `; the model allows ${short(c.limit)}` : ""}.`
-      : c.max ? `Context: ${short(c.used)} of the ${short(c.max)} ${c.model} allows` : `Context: ${short(c.used)}; ${c.model}'s limit is unknown`;
-    // The subagents, in a color of their own beside the bar: each has a context of its own, so they don't fill this one.
-    const subs = c.subs?.total ? c.subs : null, violet = "#a78bfa";
-    const subTip = subs ? [`${subs.total} subagent${subs.total === 1 ? "" : "s"}: ${short(subs.used ?? 0)} context together, ${usd(subs.cost)}`,
-      ...subs.list.map((x) => `${x.agent || "subagent"}: ${short(x.used)}, ${usd(x.cost ?? 0)}  ${x.title}`), ...(subs.total > subs.list.length ? [`and ${subs.total - subs.list.length} more`] : [])].join("\n") : "";
-    const subPill = (id, text) => h_flex().id(`${id}-${p.pane}`).flex_none().h(16).px(7).gap(4).items_center().rounded(8).bg(violet + "2e").text_size(11.5).font_medium().text_color(violet)
-      .child(svg("mods/workdeck-pane-controls/subagents.svg").size(10).flex_none().text_color(violet)).child(text);
-    const hasCost = Number.isFinite(c.cost) && (c.used > 0 || c.cost > 0);
-    const named = c.used > 0 && this.room() > (c.subs ? 860 : 640) && Boolean(c.model);
-    // A new session has no cost yet.
-    const paid = !hasCost ? "" : c.agent === "claude"
-      ? `This session at API prices: ${usd(c.cost)}${c.estimated ? ", the latest replies estimated" : ""}.\nOn a Claude subscription this isn't an extra charge.`
-      : `Spent in this session${c.subs ? `, with its ${c.subs.total} subagent${c.subs.total === 1 ? "" : "s"}` : ""}: ${usd(c.cost)}, as ${c.agent === "kilo" ? "Kilo Code" : "OpenCode"} recorded it.\nFree models and models without a price count as $0.`;
-    return h_flex().id(`pane-context-${p.pane}`).flex_none().gap(8).px(7).h(26).rounded(6).items_center().tooltip(`${said}${split}${subTip ? `\n\n${subTip}` : ""}\nClick for agent usage`)
-      .hover((s) => s.bg(t.hover))
-      .on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); cancelModDrag(herdrAll, cx); })
-      .on_click((_e, cx) => { cx.stop_propagation(); if (!recentlyDragged()) run("mod.open", { name: "agent-usage" }); })
-      .when(!c.used, (el) => el.child(div().truncate().text_color(soft).child("New session")))
-      // One pill: the bar, 3 px inside its edge and round at both ends, then the percentage; meter.js
-      // divides it into colors. Corners are rounded piece by piece: a rounded parent doesn't clip.
-      .when(c.used > 0 && pct !== null, (el) => {
-        const drawn = pieces((parts ?? [[, c.used, color]]).map(([, v, tint]) => [v, tint]), filled);
-        const hot = this.hot === p.pane; // under the pointer
-        return el.child(this.opening(t, `pane-meter-${p.pane}`, SMALL, far, h_flex().pl(3)
-          .child(div().relative().flex_none().w(bar).h(16)
-            .child(h_flex().id(`pane-bar-${p.pane}`).w(bar).h(16).gap(2).rounded(8).overflow_hidden().bg(t.foreground.slice(0, 7) + "1a").opacity(hot ? 0.3 : 1).transition("opacity", FADE)
-              .children(drawn.map((x, n) => div().id(`pane-part-${p.pane}-${x.color}`).flex_none().h(16).w(x.width * far).when(!counting, (el) => el.transition("width", GROW)).rounded(2).bg(x.color)
-                .when(n === 0, (el) => el.rounded_tl(8).rounded_bl(8)).when(n === drawn.length - 1, (el) => el.rounded_tr(8).rounded_br(8)))))
-            // Under the pointer the bar dims and the tokens are written over it.
-            .child(h_flex().id(`pane-tokens-${p.pane}`).absolute().top(hot ? 0 : 4).left(0).w(bar).h(16).opacity(hot ? 1 : 0).transition("opacity", FADE).transition("top", FADE).items_center().justify_center().text_size(11.5).font_medium().text_color(t.foreground)
-              .child(bar < 100 ? short(Math.round(c.used * far)) : `${short(Math.round(c.used * far))} of ${short(c.max)}`)))
-          .child(div().flex_none().pl(8).pr(10).text_size(12).font_medium().text_color(pct >= 70 ? color : t.foreground).child(`${Math.round(pct * far)}%`))
-          .when(Boolean(subs?.used) && this.room() > 520, (x) => x.child(div().flex_none().pr(4).child(subPill("sub-used", short(Math.round(subs.used * far)))))))
-          .on_hover((on, cx) => { const now = on ? p.pane : null; if (this.hot !== now) { this.hot = now; cx.notify(); } }));
-      })
-      // Without a known limit there is no bar: then the tokens stay in sight.
-      .when(c.used > 0 && pct === null, (el) => el.child(div().flex_none().text_color(t.foreground).child(short(Math.round(c.used * far)))))
-      // The second pill: the cost in a pill of its own, then the model. Without room for the model, only the cost.
-      .when(hasCost || named, (el) => el.child(this.opening(t, `pane-cost-${p.pane}`, 24, far, h_flex()
-        .text_size(12).when(hasCost, (x) => x.pl(3)
-          .child(div().flex_none().h(16).px(8).flex().items_center().rounded(8).bg(t.foreground.slice(0, 7) + "24").text_size(11.5).font_medium().text_color(t.foreground)
-            .child(`${c.agent === "claude" ? "≈" : ""}${usd(counting ? Math.floor(c.cost * far * 100) / 100 : c.cost)}`))
-          .when(Boolean(subs) && this.room() > 520, (y) => y.child(div().flex_none().pl(4).child(subPill("sub-cost", usd(subs.cost))))))
-        .child(named ? div().flex_none().max_w(190).truncate().pl(hasCost ? 8 : 10).pr(10).text_color(soft).child(c.model.split("/").pop()) : div().w(3))).when(hasCost, (x) => x.tooltip(`${paid}${subTip ? `\n\n${subTip}` : ""}\nClick for agent usage`))));
-  }
-
-  // OpenCode's and Kilo's own subagents: how many run now, else how many there were. Hover for names.
-  subagents(t, p, view) {
-    const terminal = view ? view.parent : p.terminal;
-    const subs = terminal ? context.by[terminal]?.subs : null;
-    if (!subs) return null;
-    const wide = this.room() > 520;
-    const on = subs.running > 0;
-    const count = on ? subs.running : subs.total;
-    const label = !wide ? String(count) : `${count} subagent${count === 1 ? "" : "s"}${on ? " running" : ""}`;
-    const lines = subs.list.map((x) => `${{ running: "Running", completed: "Completed", failed: "Failed" }[x.state] ?? "Stopped"}: ${x.title}${x.used ? ` (${short(x.used)}${x.max ? ` of ${short(x.max)}, ${Math.round((x.used / x.max) * 100)}%` : ""})` : ""}`);
-    if (subs.total > subs.list.length) lines.push(`and ${subs.total - subs.list.length} more`);
-    const soft = t.foreground.slice(0, 7) + "b3";
-    return h_flex().id(`pane-subs-${p.pane}`).flex_none().gap(6).px(10).h(24).rounded(12).border(1).border_color((on ? t.working : t.foreground).slice(0, 7) + "1f").items_center().cursor_pointer()
-      .bg((on ? t.working : t.foreground).slice(0, 7) + (on ? "26" : "14")).text_color(on ? t.working : soft)
-      .tooltip([...lines, "Click to choose one"].join("\n"))
-      .hover((s) => s.bg((on ? t.working : t.foreground).slice(0, 7) + "40"))
-      .on_mouse_down("left", (e, cx) => { this.subsBox = e.bounds ?? this.subsBox; cx.stop_propagation(); cancelModDrag(herdrAll, cx); })
-      .on_click((_e, cx) => {
-        cx.stop_propagation();
-        const box = this.subsBox, rows = Math.min(8, subs.total);
-        openOverlay({ mod: "workdeck-sub-list", kind: "popup", width: 340, height: 12 + 38 + rows * 48 + 8 + 34, props: { pane: p.pane, parent: terminal, reading: context.by[terminal] }, ...(box ? { at: { x: box.x, y: box.y + box.height + 6 } } : {}) });
-      })
-      .child(on ? svg("mods/workspace-chrome/spinner.svg").size(11).flex_none().text_color(t.working).spin(900) : svg("mods/workdeck-pane-controls/subagents.svg").size(12).flex_none().text_color(soft))
-      .child(label)
-      .child(svg("mods/workspace-chrome/chevron-down.svg").size(11).flex_none().text_color(on ? t.working : soft));
-  }
+  titleRoom() { return (this.titleWidth ?? 160) + 16; }
 
   // A Browser tab closed takes its page along, also when it was the last one and no copy of that mod is left to do it.
   /** When a page was last in front and awake: after a while without one, its server ends (workdeck-draw, workdeck-diagram, workdeck-figcraft). */
@@ -563,7 +500,7 @@ export default class TopBar extends View {
       .child(h_flex().flex_none().gap(2).items_center().children(d.items.map((x) => chip(x, x.on, div()))));
   }
 
-  title(t, p) {
+  title(t, p, most) {
     const label = p.terminal ? terminals().find((k) => k.address === p.terminal)?.labels?.["pane-name"] : null;
     const given = herdrAll.agents?.()?.find((a) => (p.terminal && a.address === p.terminal) || a.pane === p.pane)?.pane_name;
     const name = label || diffName(p) || (p.mod === "kube" && (!p.name || p.name === "kube") ? "Kubernetes" : p.name) || given || agentTitle(p) || p.program?.name || (p.mod === "kube" ? "Kubernetes" : p.mod) || "Terminal";
@@ -572,7 +509,8 @@ export default class TopBar extends View {
     const icon = p.program?.icon;
     const more = [p.program?.name !== name ? p.program?.name : "", folder(p.cwd)].filter(Boolean).join("  ");
     const beside = p.program?.agent ? folder(p.cwd) : more; // the icon says which agent it is
-    return h_flex().id("top-title").min_w(40).gap(7).items_center().overflow_hidden().when(known, (el) => el.max_w(Math.max(90, this.room() * 0.34)))
+    return h_flex().id("top-title").min_w(40).gap(7).items_center().overflow_hidden().when(known, (el) => el.max_w(most ?? Math.max(90, this.room() * 0.34)))
+      .on_size_change(({ width }, cx) => { if (width !== this.titleWidth) { this.titleWidth = width; cx.notify(); } })
       .tooltip([name, more].filter(Boolean).join("\n"))
       .on_click((e) => { if (e.click_count === 2 && this.has.rename) openOverlay({ mod: "workdeck-rename", kind: "dialog", width: 380, props: { target } }); })
       .when(this.has.menu, (el) => el.on_mouse_down("right", (_e, cx) => {
@@ -625,7 +563,24 @@ export default class TopBar extends View {
       .child(typeof icon === "string" && icon.endsWith(".svg") ? svg(icon).size(14) : icon);
   }
 
+  // A split: this bar goes to nothing and the sidebar gets its own strip (split-menu.js); else the other way round.
+  fold(cx, p) {
+    if (shared("space.windows")?.only) return false; // a space's own window leaves the main window's sizes alone
+    const root = layout();
+    const yes = folds({ panes: p ? panes().filter((x) => x.tab === p.tab) : [], header: find(root, "main")?.content?.pane?.header?.content?.mod === "workdeck-topbar", spacePage: Boolean(shared("space.page")), buttons: Boolean(window()?.buttons), sidebar: !find(root, "sidebar")?.hidden });
+    for (const [id, px] of [["tabs", yes ? 0 : BAR], ["side-head", yes ? SIDE_HEAD : 0]]) {
+      const node = find(root, id);
+      if (node?.content?.mod === "workdeck-topbar" && (node.size?.px ?? 0) !== px) cx.spawn(async (cx) => { await cx.sleep(1); run("layout.resize", { id, px }); });
+    }
+    return yes;
+  }
+  spaceOf(p) { return spaces().find((s) => s.tabs.some((x) => x.id === p.tab))?.id ?? null; }
+
   render(cx) {
+    if (this.kind === "popup") return renderPopup(this, cx);
+    if (this.kind === "pane") return renderPane(this, cx);
+    if (this.kind === "menu") return renderPaneMenu(this, cx);
+    if (this.kind === "side") return renderSideHead(this, cx, isOff);
     const t = theme();
     const now = Date.now();
     const space = spaces().find((s) => s.active);
@@ -648,7 +603,6 @@ export default class TopBar extends View {
     const sideOpen = Boolean(panel && !panel.hidden);
     // As wide as it is drawn: dragged past its limits, the size goes on while the panel stops there.
     const panelWidth = panel?.size?.px ? Math.min(panel.max ?? Infinity, Math.max(panel.min ?? 0, panel.size.px)) : 0;
-    const SIDE_ICONS = { "git-panel": "git-branch", beads: "circle-check", "branch-issue": "circle-check", "branch-pr": "mods/workdeck-topbar/pull-request.svg", files: "folder", "file-explorer": "folder", "workdeck-asks": "mods/workdeck-asks/inbox.svg", "cockpit-browser": "mods/cockpit-browser/icons/globe.svg" };
     const sideIcon = (c) => {
       const name = SIDE_ICONS[c.content?.mod] ?? "square";
       return name.endsWith(".svg") ? name : `mods/workspace-chrome/${name}.svg`;
@@ -703,15 +657,21 @@ export default class TopBar extends View {
       .when(!unfolded && waits > 0, (el) => el.child(div().flex_none().px(5).h(16).rounded(8).flex().items_center().text_size(10.5).font_bold().bg(t.blocked + "2e").text_color(t.blocked).child(String(waits))));
 
     if (p) this.blank = null;
-    if (!checking()) this.startCount(cx, p?.terminal && context.by[p.terminal] ? p.terminal : null);
     const view = p && this.viewing(p);
+    // In a split each window has its own bar, in its header: then this one only has the title and the buttons.
     const own = (name) => `mods/workdeck-pane-controls/${name}.svg`;
+    const split = Boolean(p) && panes().filter((x) => x.tab === p.tab).length > 1 && !panes().some((x) => x.tab === p.tab && x.zoomed) && find(layout(), "main")?.content?.pane?.header?.content?.mod === "workdeck-topbar";
     const canMove = this.has.menu && p && (Boolean(p.terminal) || (herdrAll.commands?.() ?? []).some((c) => c.name === "pane.move" && (c.args ?? []).some((a) => a.name === "space")));
     const only = shared("space.windows")?.only;
     if (p?.mod === "cockpit-browser" && !this.away && !checking()) cx.spawn(async () => this.stepAside()); // at once, not at the next look
-    if (shared("space.page")) return this.pageBar(t, lightsPadding);
+    const shown = p ? panes().filter((x) => x.tab === p.tab) : [];
+    const fold = this.fold(cx, p);
+    if (fold) { this.popups?.sync(cx, null); this.usageNow = null; return div().id("tabs-root").size_full(); }
+    if (shared("space.page")) { this.popups?.sync(cx, null); return this.pageBar(t, lightsPadding); }
     const tools = p && (view || ["cockpit-browser", "workdeck-db-explorer", "kube", "workdeck-setup-check", "workdeck-tests"].includes(p.mod) || this.fileOf(p)); // these need their bar
-    if (only && !sideOpen && !this.sideBusy && !this.over && !tools) return this.quiet(t, p, space, lightsPadding);
+    if (only && !sideOpen && !this.sideBusy && !this.over && !tools) { this.popups?.sync(cx, null); return this.quiet(t, p, space, lightsPadding); }
+    this.popups?.sync(cx, this.usageNow);
+    this.usageNow = null;
     return h_flex().id("tabs-root").when(Boolean(only), (el) => el.on_hover((on, cx) => { if (!on) { this.over = false; cx.notify(); } })).on_size_change(({ width }) => { this.barWidth = width; globalThis[Symbol.for("workdeck-topbar.width")] = width; }).size_full().min_w(0).px(12).pl(Math.max(14, lightsPadding)).gap(3).items_center().text_size(12)
       .bg(t.chrome).border_b(1).border_color(t.border)
       .on_mouse_down_out(() => clearJsDrag(herdrAll))
@@ -723,7 +683,7 @@ export default class TopBar extends View {
           : p.mod === "workdeck-db-explorer" && shared("workdeck-db-explorer.top")?.[p.pane] ? [dbBar(this, t, p, shared("workdeck-db-explorer.top")[p.pane])]
           : p.mod === "workdeck-setup-check" ? [checkBar(this, t)]
           : p.mod === "workdeck-tests" && shared("workdeck-tests.top")?.[space?.id] ? [testsBar(this, t, shared("workdeck-tests.top")[space.id])]
-          : p.mod === "kube" && shared("kube.top")?.[p.pane] ? [this.kubeBar(t, p, shared("kube.top")[p.pane])] : view ? [this.back(t, view), this.subagents(t, p, view)].filter(Boolean) : [this.title(t, p), this.usage(t, p), this.subagents(t, p)].filter(Boolean)))
+          : p.mod === "kube" && shared("kube.top")?.[p.pane] ? [this.kubeBar(t, p, shared("kube.top")[p.pane])] : view && !split ? [this.back(t, view), this.usage(t, p, view, { room: (this.width ?? 800) - 260 })].filter(Boolean) : [this.title(t, p), split ? null : this.usage(t, p, null, { room: (this.width ?? 800) - this.titleRoom(p) })].filter(Boolean)))
       .when(Boolean(p), (el) => el
         .when(Boolean(canMove), (el) => el.child(this.button(t, "top-move", own("move-space"), "Move to another workspace", () =>
           openOverlay({ mod: "workdeck-menu", kind: "popup", width: 228, height: 320, props: { tab: "move-space", target: { kind: "pane", pane: p.pane, terminal: p.terminal, space: space?.id ?? null } } }))))

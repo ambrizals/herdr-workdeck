@@ -117,3 +117,16 @@ test("the command runs as a program: node tests.mjs check prints and exits with 
   assert.equal(code, 1);
   assert.match(out, /tests\/config\.yaml: file not found/);
 });
+
+test("a case can be given as an argument, and confirm takes just the id", () => {
+  assert.equal(parseArgs(["add", '{"file":"a.yaml"}', "--project", "/p"]).input, '{"file":"a.yaml"}');
+  assert.equal(parseArgs(["add", "--project", "/p"]).input, undefined);
+  assert.throws(() => parseArgs(["run", "ORD-001"]), /unknown option ORD-001/);
+  const root = proj();
+  write(root, "tests/config.yaml", "environments:\n  local:\n    ui: http://localhost:1\n    api: http://localhost:2\n");
+  const go = (...args) => JSON.parse(execFileSync(process.execPath, [path.join(HERE, "tests.mjs"), ...args, "--project", root, "--data", path.join(root, "data")], { encoding: "utf8", input: "" }));
+  const next = { id: "ORD-001", title: "It\u0027s listed", type: "ui", steps: [{ do: "open the list", expect: ["one row"] }] };
+  assert.equal(go("new-feature", JSON.stringify({ file: "orders.yaml", feature: "Orders", next })).ok, true);
+  assert.equal(go("confirm", "ORD-001").ok, true);
+  assert.equal(go("state").cases[0].title, "It's listed");
+});

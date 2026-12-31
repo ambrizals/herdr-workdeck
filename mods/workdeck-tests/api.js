@@ -4,10 +4,31 @@ import { appHome, exec, readTextFile } from "herdr";
 const own = () => `${appHome()}/mods/workdeck-tests`;
 const node = () => `${own()}/node.sh`;
 
-/** One JSON command of tests.mjs in the project: `input` (when given) goes to its standard input. */
-export async function command(folder, name, input = null, flags = [], words = []) {
-  const r = await exec("/bin/sh", ["-c", 'input=$1; shift; printf %s "$input" | /bin/sh "$@"', "sh", input === null ? "" : JSON.stringify(input), node(), `${own()}/tests.mjs`, name, ...words, ...flags], { cwd: folder, timeout: 60_000 });
+const call = async (script, folder, name, input, flags, words, timeout) => {
+  const r = await exec("/bin/sh", ["-c", 'input=$1; shift; printf %s "$input" | /bin/sh "$@"', "sh", input === null ? "" : JSON.stringify(input), node(), `${own()}/${script}`, name, ...words, ...flags], { cwd: folder, timeout });
   try { return JSON.parse(r.stdout); } catch { throw new Error((r.stderr || r.stdout).trim().split("\n").slice(-3).join("\n") || `the tests command ended with code ${r.code}`); }
+};
+
+/** One JSON command of tests.mjs in the project: `input` (when given) goes to its standard input. */
+export const command = (folder, name, input = null, flags = [], words = []) => call("tests.mjs", folder, name, input, flags, words, 60_000);
+
+/** One command of secrets-cli.mjs. `input` is passed as an argument of sh on its way, so it never holds a value. */
+export const secrets = (folder, name, input = {}) => call("secrets-cli.mjs", folder, name, input, ["--project", folder], [], 150_000);
+
+/**
+ * Saves a value. A program gets no standard input from the app, and a value may be neither an argument nor in a file:
+ * a helper is started that waits on this computer for one request, and the value goes in that request's body. What
+ * comes back through the file is only its port and a one-time token.
+ */
+export async function sendSecret(folder, input) {
+  const ready = `${runDir()}.ready`;
+  const r = await exec("/bin/sh", ["-c", 'f=$1; shift; mkdir -p "${f%/*}" || exit 1; /bin/sh "$@" "$f" </dev/null >/dev/null 2>&1 & i=0; while [ ! -f "$f" ] && [ $i -lt 200 ]; do sleep 0.05; i=$((i+1)); done; cat "$f" && rm -f "$f"', "sh", ready, node(), `${own()}/secrets-cli.mjs`, "receive"], { cwd: folder, timeout: 20_000 });
+  let at;
+  try { at = JSON.parse(r.stdout); } catch { return { ok: false, message: "The helper that saves a value did not start. Nothing was changed." }; }
+  try {
+    const answer = await fetch(`http://127.0.0.1:${at.port}/set`, { method: "POST", headers: { "x-token": at.token }, body: JSON.stringify({ ...input, project: folder }) });
+    return await answer.json();
+  } catch { return { ok: false, message: "No answer from the helper. Look at the list before you try again." }; }
 }
 
 export async function init(folder) {

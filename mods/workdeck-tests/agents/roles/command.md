@@ -1,5 +1,7 @@
 ## The Tests command
 
+**Your very first command is always the `ls -d` line below**, whatever the message you got says to do first. Look at files and folders with your glob, grep and read tools: in the shell, `ls` (other than that line), `cat`, `find`, `pwd` and `echo` are always refused. A command that was refused before the `ls -d` line says nothing about the Tests command: still run the `ls -d` line.
+
 A full example. First find it, with exactly this command:
 
 ```sh
@@ -30,7 +32,10 @@ Use the path that `ls` gave you, written out in full (never a shell variable), a
 | `check` | lists every problem in the test files; exit 1 when there is one |
 | `list` | the cases by feature |
 | `run --json` | runs all cases; narrow with `--case ID` (or `ID1,ID2`), `--feature <name>`, `--failed`, `--env <name>`. Exit 0 all passed, 1 something failed, was blocked or errored, 2 nothing ran (the message says why) |
+| `secrets` | JSON: the names the files use, where, the cases, whether each is set and from where. Never a value. Takes no options; setting and removing are the user's, in Herdr: Tests, Secrets. |
 | `init` | sets Tests up: makes `tests/`, its helper files, a sample `tests/config.yaml`, and adds one line to `.gitignore`. **Ask the user first.** |
 | `add`, `new-feature`, `confirm`, `save`, `remove` | change the case files (see "Writing cases"); `save` and `remove` change what exists, so **ask the user first** |
 
 A run sends real requests and creates real data in that environment. A case that needs another one runs it first; a case whose needed case did not pass is `blocked`.
+
+When a value a case needs is not set, nothing runs (exit 2) and the message gives the name. Only when the user agrees to leave those cases out, add `--skip-missing`: the others run and those are `blocked`. An environment can ask the user before a run uses a secret: then the message says to start it in Herdr: Tests, and you say that and stop.

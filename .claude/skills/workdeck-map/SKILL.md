@@ -12,7 +12,8 @@ Each folder in `mods/` is one mod. `mod.json` describes it and `main.js` draws i
 | Place | Mods |
 |---|---|
 | Sidebar, top to bottom | `workdeck-chrome` (name, search, footer), `workdeck-spaces` (spaces), `workdeck-agents` (tabs as cards), `workdeck-balance`, `yt-music` |
-| Subagents in a tab's card | `workdeck-agents`, `workdeck-sub-list`; their history opens in `workdeck-subagents` |
+| Subagents in a tab's card | `workdeck-agents`; their history opens in `workdeck-subagents` |
+| The usage bar and its list of subagents | `workdeck-topbar/usage-*.js`; in a split, each window's header is `usage-pane.js` and its menu `split-menu.js` |
 | Top bar | `workdeck-topbar`: the one bar for every page and tab |
 | Centre, when a space is clicked | `workdeck-space-page`: tabs as cards, the Git row (`facts-view.js`, `facts.js`), and History (`closed-view.js`, `closed.js`) |
 | Whether a space opens its page or its tab | `workdeck-spaces/choose.js`, `pick()` in its `main.js` |
@@ -36,6 +37,7 @@ Each folder in `mods/` is one mod. `mod.json` describes it and `main.js` draws i
 | Database engines and SQL | `workdeck-db-explorer/logic.js`, `catalog.js`, `ddl.js`, `edit.js`; running it in `connect.js` |
 | Production protection | `workdeck-db-explorer/guard.js` |
 | Agents drawing designs or diagrams | `workdeck-figcraft`, `workdeck-draw` (Excalidraw) and `workdeck-diagram` (draw.io): `connect.mjs`, `mcp.sh`, `agent/guide.md` |
+| Secrets for tests | `workdeck-tests/secrets-*.mjs`, `keychain.mjs`; the hidden field is `secret-input.js` |
 | Test cases, and running them with k6 and Playwright | `workdeck-tests/tests.mjs` (commands), `run.mjs`, `save.mjs`; its top bar is `workdeck-topbar/tests-bar.js` |
 | Agents that suggest, write and run test cases | `workdeck-tests/agents`: change `roles/*.md`, then run `build.mjs`; `connect.mjs` installs them |
 | Which Playwright a project uses | `workdeck-tests/playwright.mjs`, shown by `workdeck-space-page/playwright-part.js` |

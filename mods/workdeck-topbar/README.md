@@ -8,6 +8,7 @@
 - `helper.mjs` is the program that answers what mods ask again and again. A new question is a new entry in its `jobs`, with everything that comes in checked. `helper.js` asks it, and works without it too.
 - The helper listens on 127.0.0.1 only and needs a key.
 - `file-tab.js`, `design-tab.js`, `draw-tab.js` and `diagram-tab.js` open tabs for files, FigCraft, drawings and draw.io diagrams.
+- In a split of terminals only, this bar folds away: each window has its own header (`usage-pane.js`) and the right panel its own strip. The layout has both places ready (`header` of the panes, and `side-head`).
 - `modules.js` knows which parts are turned off.
 
 ## Files
@@ -30,7 +31,12 @@
 | `fill.mjs` | Fills OpenCode's and Kilo's windows up to the border |
 | `helper.js` | Asks the helper (helper.mjs), and does it the slow way, a program for each look, whenever that doesn't answer |
 | `helper.mjs` | One small server for what the mods read again and again (context, cost, subagents, questions, sessions): starting Node for every look costs more than the look |
-| `meter.js` | How wide each color of the usage meter is drawn |
+| `usage-bar.js` | The usage bar: context, what is left, cost, model and the sign of its subagents |
+| `usage-logic.js` | What the bar and its popup say and what fits, and the steps of opening and closing, with nothing drawn |
+| `usage-control.js` | When the popup is open: one per bar. Reads macOS's Reduce motion |
+| `usage-popup.js` | The popup of subagents that rolls down under the bar |
+| `usage-pane.js` | In a split, each window's own header with its title and usage bar |
+| `split-menu.js` | In a split, a window's "…" menu, and the strip with the right panel's tabs |
 | `modules.js` | The parts someone turned off in Setup check (shared "modules.off"): they are left out here, and say so when asked for |
 | `node.sh` | Runs node wherever it is installed: an app started from the Dock doesn't have the terminal's PATH |
 | `pins.js` | A copy of workdeck-agents/pins.js (a mod can't import another's files): change them together |

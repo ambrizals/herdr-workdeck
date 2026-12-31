@@ -6,7 +6,9 @@ import { fileURLToPath } from "node:url";
 import { spawn, spawnSync } from "node:child_process";
 import { loadProject } from "./config.mjs";
 import { choose, failedIn, order } from "./order.mjs";
-import { createSecrets, SECRET_REF } from "./secrets.mjs";
+import { createSecrets, notSet, SECRET_REF } from "./secrets.mjs";
+import { askMessage, asksFor, readStore, storeDirOf, takeAllowance } from "./secrets-store.mjs";
+import { needsByCase } from "./secrets-uses.mjs";
 import { generate, newSeed } from "./data.mjs";
 import { inspect } from "./playwright.mjs";
 import { defaultDataDir, fileNameFor, gitFacts, latest, readRun, writeResult } from "./results.mjs";
@@ -133,13 +135,13 @@ const STATUS_RANK = { passed: 0, failed: 1, error: 2 };
 /**
  * Runs the project's cases. Returns { code, lines, result, file }: code 0 when all passed, 1 when something failed,
  * blocked or errored, 2 when nothing could run. Every line and the result are free of secret values.
- * Options: root, env, ids, feature, failed, sameValues, dataDir, here, keychain, k6, timeout, owner (a process id: when
+ * Options: root, env, ids, feature, failed, skipMissing, storeDir, sameValues, dataDir, here, keychain, k6, timeout, owner (a process id: when
  * that process is gone the run stops as for SIGTERM).
  */
 export async function run(opts = {}) {
   const root = path.resolve(opts.root ?? process.cwd());
   const here = opts.here;
-  const secrets = createSecrets({ root, keychain: opts.keychain });
+  let secrets = createSecrets({ root, keychain: opts.keychain });
   const lines = [];
   const out = (s = "") => lines.push(s);
   const finish = (code, extra = [], result = null, file = null) => {
@@ -192,16 +194,18 @@ export async function run(opts = {}) {
   }
 
   // The secrets: read now, so a missing one stops the run before the first request.
-  const names = new Set();
-  for (const id of plan) {
-    const c = byId.get(id);
-    for (const m of JSON.stringify({ data: c.data, rows: c.rows }).matchAll(SECRET_REF)) names.add(m[1]);
-    if (c.signed_in_as) for (const n of signs[c.signed_in_as].secrets) names.add(n);
+  secrets = createSecrets({ root, keychain: opts.keychain, environment: envName });
+  const needs = needsByCase(loaded);
+  const names = new Set(plan.flatMap((id) => [...(needs.get(id)?.names ?? [])]));
+  // An environment can ask the person first: then only a run that they allowed on the screen goes on.
+  const store = opts.storeDir ?? storeDirOf(here ?? path.dirname(fileURLToPath(import.meta.url)));
+  if (names.size && asksFor(readStore(store, root).ask, envName) && !takeAllowance(store, root, envName)) return finish(2, [askMessage(envName), "Nothing ran."]);
+  const values = new Map(), missing = [];
+  for (const n of names) {
+    try { values.set(n, await secrets.read(n)); } catch { missing.push(n); }
   }
-  const values = new Map();
-  try {
-    for (const n of names) values.set(n, await secrets.read(n));
-  } catch (e) { return finish(2, [e.message, "Nothing ran."]); }
+  if (missing.length && !opts.skipMissing) return finish(2, [...missing.map(notSet), `Or set the environment variable ${missing.join(", ")}.`, "Nothing ran."]);
+  const lacking = (id) => missing.filter((n) => needs.get(id)?.names.has(n));
   const fill = (text) => String(text).replace(SECRET_REF, (_, n) => {
     if (!values.has(n)) throw new Error(`secret ${n} was not read`);
     return values.get(n);
@@ -470,9 +474,24 @@ export async function run(opts = {}) {
       };
     }
 
+    /** A case that cannot run for lack of a value (with --skip-missing): blocked, and nothing is sent for it. */
+    function without(c, names) {
+      const why = needs.get(c.id).why.get(names[0]);
+      return { ...base(c), place: c.id, seed: null, data: {}, needs: [], duration_ms: 0, checks: [], given: {}, cause: null, started: false, signed_in: null,
+        status: "blocked", missing: names, message: `Not run: ${names.join(", ")} ${names.length === 1 ? "is" : "are"} not set, and ${why}. No request was sent.` };
+    }
+
     /** A case that the plan asks for, once: kept for the cases that need it. */
     async function runStore(id) {
       if (done.has(id)) return done.get(id);
+      const lack = lacking(id);
+      if (lack.length) {
+        const r = without(byId.get(id), lack);
+        emit({ event: "case", id, state: r.status, ms: 0 });
+        done.set(id, r);
+        results.push({ ...r, steps: byId.get(id).steps });
+        return r;
+      }
       emit({ event: "case", id, state: "running", ms: 0 });
       const r = await attempt(byId.get(id), {}, id);
       emit({ event: "case", id, state: r.status, ms: r.duration_ms });
@@ -487,7 +506,7 @@ export async function run(opts = {}) {
     try {
       for (const id of plan) {
         const c = byId.get(id);
-        if (c.type === "ui" && c.signed_in_as && c.login !== "fresh") await storageOf(c.signed_in_as, false);
+        if (c.type === "ui" && c.signed_in_as && c.login !== "fresh" && !lacking(id).length) await storageOf(c.signed_in_as, false);
       }
       for (const id of plan) await runStore(id);
     } catch (e) {
@@ -507,7 +526,7 @@ export async function run(opts = {}) {
     };
     for (const r of results) {
       out(`${r.id.padEnd(10)} ${r.status.padEnd(8)} ${String(r.duration_ms).padStart(6)} ms  ${r.title}`);
-      if (r.status === "blocked") out(`             blocked by ${r.cause}`);
+      if (r.status === "blocked") out(`             ${r.missing ? r.message : `blocked by ${r.cause}`}`);
       for (const x of r.rows ?? []) out(`             row ${x.row}: ${x.status}`);
       for (const c of r.checks ?? []) {
         if (!c.ok) out(`             ${c.row ? `row ${c.row} ` : ""}${c.step != null ? `step ${c.step} ` : ""}${c.name}: expected ${JSON.stringify(c.expected)}, got ${JSON.stringify(c.actual)}`);

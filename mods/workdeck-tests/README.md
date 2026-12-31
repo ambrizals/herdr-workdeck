@@ -6,7 +6,8 @@ Runs a project's tests from `tests/`: API cases with k6, UI cases with Playwrigh
 node tests.mjs init                          # copies tests/lib/case.js, makes a sample config, ignores config.local.yaml
 node tests.mjs check                         # reads and checks every file; lists all problems
 node tests.mjs list [--json]                 # the cases, by feature
-node tests.mjs run [--env local] [--feature orders] [--case ORD-004] [--failed] [--same-values <run>] [--json]
+node tests.mjs run [--env local] [--feature orders] [--case ORD-004] [--failed] [--same-values <run>] [--skip-missing] [--json]
+node tests.mjs secrets                       # JSON: the names, where they are used, set or not; never a value
 ```
 
 Exit codes: 0 all passed, 1 something failed, was blocked or errored, 2 nothing could run (bad files, unknown or refused environment, no k6, nothing selected). `check` exits 1 when it finds problems. A signal stops the run at once, after stopping its running child: SIGINT exits 130, SIGTERM 143, SIGHUP 129; the private folder is deleted.
@@ -25,6 +26,18 @@ A project with no case yet starts in Cases.
 
 For driving the tab from a script: `workdeck-tests.do:<space>:press:<id>` presses an element, `workdeck-tests.do:<space>:type:<field>:<text>` types in a field.
 
+## Secrets
+
+Files, results and agents have only the name, `$NAME`. A person sets the value in the Secrets view (the fourth one): Set, Replace, Remove and "New secret".
+
+- Kept in the Mac's Keychain: service `workdeck-tests:<folder name>:<8 letters from a hash of the folder's real path>`, account `NAME` (all environments) or `NAME@environment`. A run takes the environment variable `NAME` first, then the one for its environment, then the one for all. A run started in a terminal can have other environment variables than the app.
+- Two folders with one name do not share values, and a moved or copied folder starts with none. An entry under the old service (`workdeck-tests:<folder name>`) is not used until "Use it here" is pressed.
+- A value goes from the screen to `secrets-cli.mjs` once, over a local address with a one-time word, and from there to `security -i` on standard input: never an argument of a program, never a file. It is read back and compared. Line breaks are refused.
+- Outside the project, `data/my-tests-secrets/` keeps names, dates, the fields marked "not a secret" and the "ask before a run" choice. No values. `TESTS_SECRETS_DATA` changes the folder.
+- "Ask me before each run that uses it" is off for `local` and suggested for other environments. When it is on, the tab asks first, and a run from a terminal stops before anything is sent.
+- The Overview shows a plain password, token or key found in `config.yaml` or a case, with "Move to Secrets". A value that was committed must be changed too.
+- These are guard rails: a program running under your account, a test script among them, can read what you can.
+
 ## The project's files
 
 - `tests/config.yaml`: environments (`ui`, `api`, `apis`, `run: never`) and sign-ins. Git holds it; no secrets in it.
@@ -37,7 +50,7 @@ For driving the tab from a script: `workdeck-tests.do:<space>:press:<id>` presse
 
 ## Rules that matter
 
-- A secret is `$NAME`. It is read from the environment variable `NAME`, else from the Keychain (service `workdeck-tests:<project folder>`, account `NAME`). `TESTS_KEYCHAIN` names another program to read it (tests use a fake one). A missing secret stops the run before the first request and names only the secret.
+- A secret is `$NAME`. It is read from the environment variable `NAME`, else from the Keychain (see "Secrets"). A missing secret stops the run before the first request and names only the secret; `run --skip-missing` runs the other cases instead.
 - Secret values, tokens and cookie values are replaced by dots in every result and line of output.
 - An environment with `run: never` is never run, and neither is one that shares a host with it. This is checked before the first request.
 - Random values come from a seed per case per run. The results keep the seed and the values; `--same-values <run>` repeats them.
@@ -88,6 +101,13 @@ On the space's page a part says which one is used. It is drawn only when the fol
 | `order.mjs` | Which cases run, and in which order, with what they need |
 | `data.mjs` | Random values from a seed |
 | `secrets.mjs` | Gets secrets by name; hides them in text, data and results |
+| `keychain.mjs` | The Keychain through `security`: look up, read, add, remove |
+| `secrets-cli.mjs` | What the screen calls to list, save, remove and move secrets |
+| `secrets-store.mjs`, `secrets-uses.mjs`, `secrets-list.mjs` | What is kept outside the project; where each name is used; the rows of the view |
+| `secrets-find.mjs`, `secrets-lines.mjs`, `secrets-write.mjs` | Plain passwords in the files; the lines a new secret adds; writing them |
+| `secret-model.js`, `secret-input.js` | The logic of the view with nothing drawn; the hidden field |
+| `secrets-view.js`, `secrets-dialogs.js`, `secrets-actions.js` | The Secrets view, its questions, and what it does |
+| `fake-security.mjs` | A stand-in for `security`, for the tests |
 | `playwright.mjs` | Which Playwright and Chromium a project uses, and what would add either |
 | `add-window.js`, `add-model.js` | The window that adds Playwright or downloads Chromium |
 | `run.mjs` | The safety check, sign-ins, running k6 and Playwright, the results |
@@ -161,7 +181,7 @@ Reads the files, the results and the tools. It sends no request and reads no sec
 
 ### The saving commands
 
-Each reads one JSON object on standard input and prints one result. Only the lines of the case that changes are written; the comments, blank lines, the other cases and the line ends stay byte for byte. The new text is read back and checked with the project's own checks first (a new problem refuses the save). Written through a temporary file and a rename. `config.local.yaml` is never written.
+Each reads one JSON object, given in quotes after the command or on standard input, and prints one result (`confirm` also takes just the id). Only the lines of the case that changes are written; the comments, blank lines, the other cases and the line ends stay byte for byte. The new text is read back and checked with the project's own checks first (a new problem refuses the save). Written through a temporary file and a rename. `config.local.yaml` is never written.
 
 | Command | Input | Result |
 |---|---|---|

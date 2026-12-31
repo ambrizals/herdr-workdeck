@@ -26,9 +26,21 @@ Under a space's tabs: its conversations with every agent, and closed terminals. 
 
 ### Tabs with subagents
 
-Each tab is a card. Its subagents are listed inside with status and time, and the top bar counts them. Their context and cost show there in purple once they report it.
+Each tab is a card. Its subagents are listed inside with status and time.
 
 ![Tabs with subagents](screenshots/subagents.png)
+
+### Context and cost
+
+The bar beside the title shows how full the agent's context is, what is left and what the session cost. Point at it, and a list of its subagents rolls down, each with its own context, cost, time and model. Click the purple sign to keep the list open, or a row to read that subagent.
+
+![The usage bar with its list of subagents](screenshots/usage.png)
+
+### Split windows
+
+Split a tab, and each terminal gets its own title, usage bar and **…** menu (split, zoom, close). The right sidebar stays, with its tabs above it.
+
+![Three agents in one tab, with the Git panel](screenshots/split.png)
 
 ### Inbox
 
@@ -87,6 +99,14 @@ A case has its steps, test data and expected results, with its script beside it.
 After a run you see expected and actual values, and for a UI test also the page and what it asked the API.
 
 ![A run with a failed UI test](screenshots/tests-runs.png)
+
+**Secrets** keeps test passwords and keys in the Keychain. Your files hold only the name, and so does what agents are given. How safe that is, and what it can't prevent, is explained behind **How safe is a value?**
+
+![Names of secrets, where they are used, and which one is missing](screenshots/tests-secrets.png)
+
+If a project has UI cases but no Playwright, its space's page says so and shows the command that adds it.
+
+![The window that adds Playwright to a project](screenshots/playwright.png)
 
 ### Setup check
 
@@ -241,12 +261,7 @@ Pick **Tests** in the **+** menu and press **Set up tests**. That adds a `tests/
 - **Scripts:** a case describes the steps and expected results. You or an agent write its k6 or Playwright script; Tests runs it.
 - **Order:** a case can need another one first, such as signing in, and use a value from it. If that one fails, the case is blocked and not run.
 - **Test data:** fixed or random values. A failed case can run again with the same values.
-- **Passwords** don't belong in these files. Write `$CUSTOMER_PASSWORD` there and keep the value in an environment variable, or in the macOS Keychain. This asks for it:
-
-  ```sh
-  security add-generic-password -s "workdeck-tests:<project folder>" -a "CUSTOMER_PASSWORD" -w
-  ```
-
+- **Passwords** don't belong in these files. Write a name such as `$CUSTOMER_PASSWORD` there, and set its value in **Tests**, **Secrets**. It is kept in the macOS Keychain, and agents are only given the name. An environment variable of that name works too.
 - **Protection:** an environment marked `run: never`, such as production, can't be run.
 
 Tests run on your computer, not on GitHub. Results stay there too, outside the project. There is no screen for sign-ins yet: edit `config.yaml`. The file format is in [the full guide](mods/workdeck-tests/README.md).

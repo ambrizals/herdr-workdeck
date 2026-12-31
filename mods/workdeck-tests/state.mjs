@@ -141,6 +141,8 @@ export function projectState(root, { dataDir, k6 = k6Present(), brief = false, c
     problems: r.problems,
     environments,
     sign_ins: Object.keys(r.config.sign_ins),
+    // The names the files use; whether they are set is not looked up here.
+    secrets: r.secrets,
     features: [...features.values()],
     cases,
     tools: toolsHere(root, cases, k6, playwright ?? { cache }),

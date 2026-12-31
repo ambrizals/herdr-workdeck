@@ -5,6 +5,7 @@ import { v_flex, h_flex } from "gpui-base";
 import { attention, bars, featureRows, numbers } from "./overview-model.js";
 import { headline, when } from "./runs-model.js";
 import * as M from "./model.js";
+import { foundHints, missingBanner } from "./secrets-view.js";
 import { button, mark, tint } from "./ui.js";
 
 const toneColor = (t, tone) => ({ passed: t.ansi2, failed: t.ansi1, blocked: t.ansi3, error: t.ansi5, update: t.ansi3, running: t.accent }[tone] ?? t.dim);
@@ -39,9 +40,13 @@ const BAR = [["passed", "passed"], ["failed", "failed"], ["error", "error"], ["b
 function features(view, t, width) {
   const rows = featureRows(view.data.features, view.data.cases, view.live), env = view.environment();
   const roomy = width >= 720, barWidth = width >= 900 ? 180 : 100;
+  const missing = view.missingHere();
   return panel(t).child(panelHead(t, "Features"))
     .children(rows.map((r, i) => {
       const off = (env?.allowed ? null : env?.why ?? "No environment") ?? M.whyNotCases(view.data.cases.filter((c) => c.file === r.file), view.data.tools);
+      // What this feature waits for, when a value is not set here.
+      const needs = missing.filter((n) => view.data.cases.some((c) => c.file === r.file && n.cases.includes(c.id))).map((n) => n.name);
+      const says = needs.length ? { words: `Needs ${needs.join(", ")}`, tone: "blocked" } : r;
       return h_flex().id(`feature-${i}`).flex_none().h(44).px(12).gap(12).items_center().when(i > 0, (x) => x.border_t(1).border_color(line(t)))
         .child(v_flex().flex_1().min_w(0)
           .child(div().w_full().truncate().text_size(12.5).child(r.feature))
@@ -50,7 +55,7 @@ function features(view, t, width) {
           .child(div().text_color(t.ansi4).child(`${r.api} API`)).child(div().text_color(t.ansi5).child(`${r.ui} UI`))))
         .child(h_flex().flex_none().w(barWidth).h(6).gap(2).children(BAR.filter(([k]) => r.counts[k]).map(([k]) =>
           div().flex_none().h(6).rounded(3).bg(k === "none" ? tint(t.foreground, "30") : toneColor(t, k)).w(Math.max(4, Math.floor((barWidth - 8) * r.counts[k] / r.total))))))
-        .child(div().flex_none().w(roomy ? 130 : 100).truncate().text_size(11.5).text_color(toneColor(t, r.tone)).child(r.words))
+        .child(div().flex_none().w(missing.length ? (roomy ? 240 : 130) : roomy ? 130 : 100).truncate().text_size(11.5).text_color(toneColor(t, says.tone)).tooltip(says.words).child(says.words))
         .when(width >= 620, (x) => x.child(div().flex_none().w(84).truncate().text_size(11).text_color(t.dim).child(r.last ? when(r.last) : "never run")))
         .child(button(view, t, `run-feature-${i}`, "Run", (cx) => view.runFeature(r.file, cx), { disabled: Boolean(view.running) || Boolean(off), tooltip: off ?? `Run the ${r.total} cases of ${r.feature}`, height: 24 }));
     }));
@@ -96,8 +101,10 @@ function lastRuns(view, t) {
 export function overview(view, t, size) {
   const side = size.width >= 820;
   return v_flex().id("tests-overview").flex_1().min_h(0).overflow_y_scroll().px(12).py(12).gap(10)
+    .children([missingBanner(view, t)].filter(Boolean))
     .child(cards(view, t, size.width - 24))
     .child(features(view, t, size.width - 24))
+    .children(foundHints(view, t))
     .child(side
       ? h_flex().flex_none().gap(10).items_start().child(needs(view, t).flex_1()).child(lastRuns(view, t).w(Math.round(Math.min(420, size.width * 0.34))))
       : v_flex().flex_none().gap(10).child(needs(view, t)).child(lastRuns(view, t)));

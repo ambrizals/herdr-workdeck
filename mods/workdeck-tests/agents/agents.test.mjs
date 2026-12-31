@@ -62,15 +62,15 @@ test("what each agent may do, by the last rule that matches", () => {
     const may = (agent, action, resource) => effectFor(rules(agent, v1), [action], resource);
     const sh = v1 ? "bash" : "shell", sub = v1 ? "task" : "subagent";
     for (const a of ["e2e", "e2e-writer"]) {
-      for (const c of ["state --brief", "check", "list", "run --json", "run --case ORD-001 --json", "run --env local", "run --env local --case A", "add <<'JSON'\n{\"t\":\"a > b\"}\nJSON", "new-feature <<'JSON'\n{}\nJSON", "confirm <<'JSON'\n{}\nJSON"]) assert.equal(may(a, sh, `${S} ${c}`), "allow", `${a} ${c}`);
+      for (const c of ["state --brief", "check", "list", "secrets", "run --json", "run --case ORD-001 --json", "run --env local", "run --env local --case A", "add <<'JSON'\n{\"t\":\"a > b\"}\nJSON", "new-feature <<'JSON'\n{}\nJSON", "confirm <<'JSON'\n{}\nJSON", "confirm ORD-009", `add '{"t":"a > b"}'`, `new-feature '{"t":"a > b"}'`]) assert.equal(may(a, sh, `${S} ${c}`), "allow", `${a} ${c}`);
       for (const c of ["init", "save <<'JSON'\n{}\nJSON", "remove <<'JSON'\n{}\nJSON", "run --env staging"]) assert.equal(may(a, sh, `${S} ${c}`), "ask", c);
       for (const f of forms) {
         for (const c of ["state --brief", "check", "run --case A", "confirm <<'JSON'\n{}\nJSON"]) assert.equal(may(a, sh, `${f} ${c}`), "allow", `${f} ${c}`);
         for (const c of ["remove <<'JSON'\n{}\nJSON", "run --env staging"]) assert.equal(may(a, sh, `${f} ${c}`), "ask", `${f} ${c}`);
-        for (const c of ["run > src/app.js", "state >> x", "list 2>&1", "confirm <<'JSON' > x\n{}\nJSON", "add > x"]) assert.equal(may(a, sh, `${f} ${c}`), "deny", `${f} ${c}`);
+        for (const c of ["run > src/app.js", "state >> x", "list 2>&1", "confirm <<'JSON' > x\n{}\nJSON", "add > x", `add '{"t":1}' > x`, `add '{"t":1}'>x`, `new-feature '{}' 2>&1`, "confirm A > x", "add x > y"]) assert.equal(may(a, sh, `${f} ${c}`), "deny", `${f} ${c}`);
       }
       for (const c of wrong) assert.equal(may(a, sh, c), "deny", c);
-      for (const c of ["echo x", "rm -rf tests", "npm install", "npx playwright install chromium", "k6 run x.js", "git commit -m x", "git push", "security find-generic-password", "printenv", `sh "/h/x.sh"`, "head -5", "cat x"]) assert.equal(may(a, sh, c), "deny", c);
+      for (const c of ["echo x", "rm -rf tests", "npm install", "npx playwright install chromium", "k6 run x.js", "git commit -m x", "git push", "security find-generic-password", "security -i", "node secrets-cli.mjs list", `sh "${dir}/node.sh" "${dir}/secrets-cli.mjs" list`, `${S} secrets set`, `${S} secrets remove A`, `${S} secrets > x`, `${S} set A`, "printenv", `sh "/h/x.sh"`, "head -5", "cat x"]) assert.equal(may(a, sh, c), "deny", c);
       assert.equal(may(a, sh, `ls -d "\${HERDR_APP_HOME:-$HOME/.config/herdr-app}/mods/${MODNAME}/tests.sh"`), "allow");
       for (const f of ["tests/cases/a.yaml", "tests/api/a.js", "tests/ui/a.spec.js", "playwright.config.js"]) assert.equal(may(a, "edit", f), "allow", f);
       for (const f of ["src/app.js", "package.json", ".env", "tests/config.local.yaml", "src/tests/a.js"]) assert.equal(may(a, "edit", f), "deny", f);
@@ -109,11 +109,12 @@ test("every text names the Tests command the same way, and Tests knows the comma
   const { parseArgs } = await import("../tests.mjs");
   const table = read("roles/command.md");
   for (const [rel, text] of Object.entries(files())) assert.doesNotMatch(text, /node\.sh|sh "[^"\n]*tests\.mjs/, `${rel} has the old two-path form`);
-  for (const c of ["state --brief", "check", "list", "run --json", "init", "add", "new-feature", "confirm", "save", "remove"]) {
+  for (const c of ["state --brief", "check", "list", "secrets", "run --json", "init", "add", "new-feature", "confirm", "save", "remove"]) {
     assert.ok(table.includes(c.split(" ")[0]), c);
     assert.equal(parseArgs(c.split(" ")).command, c.split(" ")[0]);
   }
-  for (const flag of ["--case", "--feature", "--failed", "--env"]) assert.ok(table.includes(flag));
+  for (const flag of ["--case", "--feature", "--failed", "--env", "--skip-missing"]) assert.ok(table.includes(flag) || table.includes("`" + flag + "`"), flag);
+  assert.match(read("roles/rules.md"), /is not set\. Set it in Herdr: Tests, Secrets\./);
   parseArgs(["run", "--case", "A,B", "--feature", "x", "--failed", "--env", "local", "--json"]);
   for (const [rel, text] of Object.entries(files())) {
     for (const m of text.matchAll(/mods\/([A-Za-z0-9_-]+)/g)) assert.equal(m[1], MODNAME, rel);
@@ -197,8 +198,12 @@ test("the commands and examples in the texts work on the demo", { skip: !DEMO ? 
   const ok = (rest, input, code = 0) => { const r = sh(rest, input); assert.equal(r.status, code, `${rest}: ${r.stdout}${r.stderr}`); return r.stdout; };
   const state = () => JSON.parse(ok("state --brief"));
   const sha = (f) => state().features.find((x) => x.file === `tests/cases/${f}`).sha;
-  assert.deepEqual(state().tools, { k6: true, playwright: true });
+  const tools = state().tools;
+  assert.deepEqual([tools.k6, tools.playwright], [true, true]);
   ok("check"); ok("list"); ok("init");
+  const secrets = ok("secrets");
+  assert.ok(JSON.parse(secrets).secrets.some((x) => x.name === "CUSTOMER_PASSWORD" && x.set && x.from === "environment"));
+  assert.ok(!secrets.includes("demo-pass-123"), "names only, never a value");
   assert.equal(JSON.parse(ok("run --json --case ORD-001")).counts.failed, 0);
   ok("run --env local --feature orders", null, 1);
   ok("run --failed", null, 1);

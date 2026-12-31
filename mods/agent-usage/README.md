@@ -19,7 +19,8 @@
 | `forecast-schedule.js` | Local minutes since midnight, Monday first |
 | `glance.js` | The glance of the limits: the sidebar widget (props `{ role: "side" }`) |
 | `limits.js` | A limit reading as words and as a block: the dialog's verdict and limits column, and the sidebar widget say it this way |
-| `local-run.js` | Herdr keeps the installed mod on Windows even when local commands run in WSL |
+| `local-run.js` | Runs `collect.mjs` on this computer, also when an app started from the Dock doesn't find Node.js, and in WSL |
+| `node.sh` | Runs node wherever it is installed |
 | `model-rules.js` | the person's say on other models (issue #38): the models that aren't Anthropic's through Claude Code or OpenAI's through Codex (Ollama, LM Studio, DeepSeek, GLM, a gateway's), counted apart … |
 | `pace.js` | The default schedule preserves the original weekly forecast |
 | `pi-quotas.js` | Optional Pi extension |
@@ -41,4 +42,4 @@ This mod has no tests here.
 
 ## Where it comes from
 
-A copy from herdr-powertools. Unchanged, so prefer changing it there. Credits and licence: [NOTICE](../../NOTICE).
+A copy from herdr-powertools. Changed: finds Node.js when Herdr is started from the Dock. Credits and licence: [NOTICE](../../NOTICE).

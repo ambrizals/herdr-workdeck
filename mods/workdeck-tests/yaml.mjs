@@ -157,6 +157,7 @@ const QUOTE_ESCAPES = { '"': '\\"', "\\": "\\\\", "\n": "\\n", "\r": "\\r", "\t"
 
 /** Text that reads back as itself without quotes. */
 function plainSafe(s) {
+  if (/^\$[A-Z_][A-Z0-9_]*$/.test(s)) return true; // a secret's name stands as it is
   if (s === "" || s !== s.trim() || /[\u0000-\u001f\u007f]/.test(s)) return false;
   if (/^[-?:,[\]{}#&*!|>'"%@`$]/.test(s)) return false;
   if (s.includes(": ") || s.endsWith(":") || s.includes(" #")) return false;

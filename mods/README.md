@@ -24,7 +24,6 @@ Each folder is one Herdr mod: `mod.json` describes it, `main.js` draws it. Its R
 | [workdeck-side-menu](workdeck-side-menu/README.md) | More panels | The menu with the right panel's tabs that don't fit in the top bar |
 | [workdeck-space-page](workdeck-space-page/README.md) | Space page | The page of a space: its question, Git and Playwright facts, its tabs as cards, and its History |
 | [workdeck-spaces](workdeck-spaces/README.md) | Spaces | The list of spaces in the sidebar, closed spaces, and spaces in a window of their own |
-| [workdeck-sub-list](workdeck-sub-list/README.md) | Subagent list | The list behind the subagents button in the top bar |
 | [workdeck-subagents](workdeck-subagents/README.md) | Subagent history | What a subagent was asked, thought, ran and said |
 | [workdeck-tests](workdeck-tests/README.md) | Tests | Test cases of a project in a tab: write them, run them with k6 and Playwright, see the results |
 | [workdeck-toast](workdeck-toast/README.md) | Messages | The short messages that appear over the window |

@@ -1,39 +1,48 @@
 // Gets secrets by name (environment variable first, then the Keychain program) and hides every known secret value in text and data.
+import crypto from "node:crypto";
+import fs from "node:fs";
 import path from "node:path";
-import { execFile } from "node:child_process";
+import { programOf, readValue } from "./keychain.mjs";
 
 export const SECRET_REF = /\$([A-Z_][A-Z0-9_]*)/g;
+export const SECRET_NAME = /^[A-Z_][A-Z0-9_]*$/;
 /** The names of the secrets a piece of text refers to, as "$NAME". */
 export function secretNames(text) {
   return [...new Set([...String(text ?? "").matchAll(SECRET_REF)].map((m) => m[1]))];
 }
-/** The Keychain service of a project: "workdeck-tests:" and the project's folder name. */
-export const serviceOf = (root) => `workdeck-tests:${path.basename(path.resolve(root))}`;
+/** A short mark of where a project really is: two folders of one name, or a copy of a project, are not the same. */
+export function hashOf(root) {
+  let real = path.resolve(root);
+  try { real = fs.realpathSync(real); } catch { /* not there: the path as written */ }
+  return crypto.createHash("sha256").update(real).digest("hex").slice(0, 8);
+}
+/** The Keychain service of a project: "workdeck-tests:", the folder name and the mark of its real path. */
+export const serviceOf = (root) => `workdeck-tests:${path.basename(path.resolve(root))}:${hashOf(root)}`;
+/** The service of before, by folder name alone. Never read for a run: only offered to the person to take over. */
+export const oldServiceOf = (root) => `workdeck-tests:${path.basename(path.resolve(root))}`;
+/** The account of a value: NAME for all environments, NAME@environment for one. */
+export const accountOf = (name, environment = null) => (environment ? `${name}@${environment}` : name);
+export const notSet = (name) => `${name} is not set. Set it in Herdr: Tests, Secrets.`;
 export const HIDDEN = "........";
 const STORAGE_MIN = 8;
 
 /**
- * A store of secrets for one run. `keychain` is the program that reads the Keychain (default: TESTS_KEYCHAIN, else
- * "security"); it is called as `security find-generic-password -s <service> -a <NAME> -w`.
+ * A store of secrets for one run in one environment. `keychain` is the program that reads the Keychain (default:
+ * TESTS_KEYCHAIN, else "security").
  */
-export function createSecrets({ root, keychain, env = process.env } = {}) {
-  const program = keychain ?? env.TESTS_KEYCHAIN ?? "security";
+export function createSecrets({ root, keychain, environment = null, env = process.env } = {}) {
+  const program = keychain ?? programOf(env);
   const service = serviceOf(root ?? process.cwd());
   const known = new Set();
 
-  /** The value of a secret by name. Throws with the name only when it is in neither place. */
+  /** The value by name: the environment variable, else the one of this environment, else the one for all. */
   async function read(name) {
     if (env[name] !== undefined && env[name] !== "") { remember(env[name]); return env[name]; }
-    const value = await new Promise((resolve) => {
-      execFile(program, ["find-generic-password", "-s", service, "-a", name, "-w"], { timeout: 10_000 }, (err, stdout) => {
-        resolve(err ? null : stdout.replace(/\r?\n$/, ""));
-      });
-    });
-    if (value === null || value === "") {
-      throw new Error(`No secret named ${name}. Set the environment variable ${name}, or add it to the Keychain under service "${service}" and account "${name}".`);
+    for (const e of environment ? [environment, null] : [null]) {
+      const value = await readValue(program, service, accountOf(name, e));
+      if (value !== null && value !== "") { remember(value); return value; }
     }
-    remember(value);
-    return value;
+    throw new Error(`${notSet(name)} Or set the environment variable ${name}.`);
   }
 
   /** Every later hide() removes this value. */

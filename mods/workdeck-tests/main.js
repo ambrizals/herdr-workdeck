@@ -15,6 +15,8 @@ import { runsList, runPage } from "./runs-view.js";
 import { overview } from "./overview-view.js";
 import { runsActions } from "./runs-actions.js";
 import { AddWindow } from "./add-window.js";
+import { secretsActions } from "./secrets-actions.js";
+import { secretsPage, stoppedCard } from "./secrets-view.js";
 
 const TOP = "workdeck-tests.top"; // { space: what the top bar draws for that space's Tests tab }
 
@@ -47,6 +49,8 @@ export default class Tests extends View {
     this.runFilter = "all";
     this.scriptText = null;
     this.scriptState = "none";
+    this.secrets = null;
+    this.stopped = null;
     this.visible = true;
     this.codeScroll = VirtualListScrollHandle.new();
     if (checking() || this.machine) return;
@@ -65,11 +69,15 @@ export default class Tests extends View {
         cx.notify();
       }
     });
-    this.load(cx);
+    cx.spawn(async (cx) => {
+      await this.load(cx);
+      if (this.data && !this.data.empty) await this.loadSecrets(cx);
+    });
   }
 
   async close() {
     this.closed = true;
+    this.dialog?.onClose?.();
     this.watching?.cancel();
     const dir = this.running?.dir;
     if (dir) await api.stop(dir).then(() => api.forget(dir)).catch(() => {});
@@ -98,7 +106,7 @@ export default class Tests extends View {
           this.data = data;
           // With no case yet, the first one is written in Cases.
           if (!data.empty && !data.cases.length) this.view = "cases";
-          if (!data.empty && this.view !== "cases") await this.loadRuns(cx);
+          if (!data.empty && this.view !== "cases" && this.view !== "secrets") await this.loadRuns(cx);
           if (!data.empty) {
             this.reconcile();
             await this.readScript();
@@ -121,6 +129,8 @@ export default class Tests extends View {
           const paths = await this.watching;
           if (!paths.length || this.closed) break;
           await this.load(cx);
+          // The files changed: the names in them may have too.
+          await this.loadSecrets(cx);
         }
       } catch { /* the folder cannot be watched: it is read when the tab is shown again */ }
       this.watching = null;
@@ -270,8 +280,8 @@ export default class Tests extends View {
   askNeed(cx) { askNeed(this, cx); }
   askRemove(cx) { askRemove(this, cx); }
 
-  openDialog(dialog, cx) { this.menu = null; this.dialog = dialog; cx.notify(); }
-  closeDialog(cx) { this.dialog = null; this.handle.focus(); cx.notify(); }
+  openDialog(dialog, cx) { this.menu = null; this.stopped = null; this.dialog?.onClose?.(cx); this.dialog = dialog; cx.notify(); }
+  closeDialog(cx) { this.dialog?.onClose?.(cx); this.dialog = null; this.handle.focus(); cx.notify(); }
 
   openMenu(event, items, cx, width = 220) {
     const zoom = settings().zoom || 1, from = this.origin ?? { x: 0, y: 0 };
@@ -383,6 +393,8 @@ export default class Tests extends View {
     if (what === "run-again") return this.rerun("again", cx);
     if (what === "run-failed") return this.rerun("failed", cx);
     if (what === "run-all") return this.rerun("all", cx);
+    if (what === "new-secret") return this.newSecret(cx);
+    if (what === "views") return this.viewsMenu(cx);
     if (what !== "run-case" && what !== "run-feature") return;
     if (this.view !== "cases") return;
     const d = this.draft, env = this.environment();
@@ -400,6 +412,14 @@ export default class Tests extends View {
     return { case: M.whyNotCase(this.saved(), d.tools), feature: M.whyNotCases(mine, d.tools) };
   }
 
+  /** The views as a menu, for a narrow top bar. */
+  viewsMenu(cx) {
+    const n = this.unset().length;
+    this.menu = { at: { x: 6, y: 4 }, width: 180, items: [["overview", "Overview"], ["cases", "Cases"], ["runs", "Runs"], ["secrets", "Secrets"]]
+      .map(([key, label]) => ({ label, hint: key === "secrets" && n ? String(n) : "", checked: this.view === key, run: (cx) => this.setView(key, cx) })) };
+    cx.notify();
+  }
+
   envMenu(cx) {
     if (this.menu?.env) { this.menu = null; return cx.notify(); }
     const chosen = this.environment()?.name;
@@ -412,8 +432,10 @@ export default class Tests extends View {
     cx.notify();
   }
 
-  start(args, cx) {
+  /** `checked`: the secrets the run needs have been looked at (checkRun), so it starts. */
+  start(args, cx, checked = false) {
     if (this.running) return;
+    if (!checked) return this.checkRun(args, cx);
     const now = this.running = { dir: api.runDir(), done: 0, total: 0, current: null, order: [], stopping: false };
     // The Runs view follows the run.
     if (this.view === "runs") { this.runPage = "live"; this.runCase = null; this.runFilter = "all"; }
@@ -472,6 +494,7 @@ export default class Tests extends View {
         env: env && { name: env.name, ui: M.shortAddress(env.ui), api: M.shortAddress(env.api), ok: env.allowed, why: env.why },
         feature: d ? this.data.features.find((f) => f.file === this.meta.file)?.feature ?? this.meta.feature ?? null : null,
         caseReady: Boolean(d) && !this.meta.isNew, off: this.offRuns(),
+        unset: this.unset().length,
         run: this.running && { done: this.running.done, total: this.running.total, current: this.running.current, stopping: this.running.stopping },
       };
     }
@@ -498,7 +521,10 @@ export default class Tests extends View {
     const held = e.modifiers.platform || e.modifiers.control;
     if (held && e.key === "s") { cx.stop_propagation(); this.save(cx); }
     else if (held && e.key === "enter") { cx.stop_propagation(); this.fromBar("run-case", cx); }
-    else if (e.key === "escape" && (this.menu || this.dialog)) { cx.stop_propagation(); this.menu = null; this.closeDialog(cx); }
+    else if (e.key === "escape" && (this.menu || this.dialog || this.stopped)) {
+      cx.stop_propagation();
+      if (this.menu) { this.menu = null; cx.notify(); } else if (this.stopped) { this.stopped = null; cx.notify(); } else this.closeDialog(cx);
+    }
   }
 
   // ---------------------------------------------------------------- drawing
@@ -538,8 +564,9 @@ export default class Tests extends View {
     this.editorWidth = size.width - listWidth;
     if (this.view !== "cases") {
       const inner = { width: size.width, height: size.height };
-      const page = this.view === "overview" ? overview(this, t, inner) : this.runPage !== "list" ? runPage(this, t, inner) : runsList(this, t, inner);
+      const page = this.view === "overview" ? overview(this, t, inner) : this.view === "secrets" ? secretsPage(this, t, inner) : this.runPage !== "list" ? runPage(this, t, inner) : runsList(this, t, inner);
       root.child(v_flex().size_full().min_h(0).child(this.banners(t)).child(page));
+      if (this.stopped) root.child(stoppedCard(this, t));
       if (this.dialog) root.child(drawDialog(this, t, size));
       if (this.menu) root.child(menu(this, t, this.menu, size, (cx) => { this.menu = null; cx.notify(); }));
       this.codeAt = null;
@@ -560,6 +587,7 @@ export default class Tests extends View {
       .child(listView(this, t, listWidth))
       .child(editor)
       .when(wide && Boolean(this.draft), (x) => x.child(scriptView(this, t, scriptWidth, cx))));
+    if (this.stopped) root.child(stoppedCard(this, t));
     if (!this.codeShown) this.codeAt = null; // drawn again later, it scrolls to the case again
     if (this.dialog) root.child(drawDialog(this, t, size));
     if (this.menu) root.child(menu(this, t, this.menu, size, (cx) => { this.menu = null; cx.notify(); }));
@@ -605,4 +633,4 @@ export default class Tests extends View {
   }
 }
 
-Object.assign(Tests.prototype, runsActions);
+Object.assign(Tests.prototype, runsActions, secretsActions);

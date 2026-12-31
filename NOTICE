@@ -26,7 +26,7 @@ From herdr-powertools, https://github.com/stefanoginella/herdr-powertools (044d1
   mods/file-explorer             changed: sliding, files open in new tabs, the last folders kept, pinned files and folders, no title
   mods/file-editor               changed: changed lines are highlighted, top bar controls
   mods/editor-links              changed: opens files in new tabs
-  mods/agent-usage               (188f2a8) unchanged
+  mods/agent-usage               (188f2a8) changed: finds Node.js when Herdr is started from the Dock
 
 From munza's herdr-mods, https://github.com/munza/herdr-mods (35425e6), Apache-2.0
   mods/branch-pr                 changed: sliding, how files open, live checks, names of agents, folders without Git
@@ -60,5 +60,5 @@ is not in this repository; changes.patch and patch-shell.py hold lines of it, an
 
 In every changed copy, names of the mods it refers to were changed to workdeck-*.
 Everything else, by the author of this repository: workdeck-asks, workdeck-balance,
-workdeck-diagram, workdeck-draw, workdeck-figcraft, workdeck-panel-ghost, workdeck-panel-toggle, workdeck-setup-check, workdeck-side-menu, workdeck-sub-list,
+workdeck-diagram, workdeck-draw, workdeck-figcraft, workdeck-panel-ghost, workdeck-panel-toggle, workdeck-setup-check, workdeck-side-menu,
 workdeck-subagents, workdeck-tests, workdeck-yt-queue, scripts/ and extras/.

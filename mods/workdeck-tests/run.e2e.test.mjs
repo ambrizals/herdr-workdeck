@@ -336,7 +336,7 @@ test("a missing secret stops the run before the first request, naming only the s
     const before = { ...hits };
     const r = await run(opts(root, { env: "local" }));
     assert.equal(r.code, 2);
-    assert.match(r.lines.join("\n"), new RegExp(`No secret named ${SECRET_ENV}\\.`));
+    assert.match(r.lines.join("\n"), new RegExp(`^${SECRET_ENV} is not set\\. Set it in Herdr: Tests, Secrets\\.$`, "m"));
     assert.deepEqual(hits, before, "no request reached a server");
   } finally {
     process.env[SECRET_ENV] = saved;

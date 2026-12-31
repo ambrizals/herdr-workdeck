@@ -260,6 +260,6 @@ export function loadProject(root, { texts = null } = {}) {
     if (!fs.existsSync(path.join(root, c.script))) problems.push({ file: c.file, message: `case ${c.id}: script ${c.script} does not exist` });
   }
   if (cases.some((c) => c.type === "api") && !fs.existsSync(path.join(root, LIB))) problems.push({ file: LIB, message: "missing: run node tests.mjs init in this project" });
-  const secrets = [...new Set([...Object.values(signs).flatMap((s) => s.secrets), ...cases.flatMap((c) => secretNames(JSON.stringify(c.data)))])];
+  const secrets = [...new Set([...Object.values(signs).flatMap((s) => s.secrets), ...cases.flatMap((c) => secretNames(JSON.stringify({ data: c.data, rows: c.rows })))])];
   return { problems, config: { environments: envs, sign_ins: signs }, cases, secrets };
 }
