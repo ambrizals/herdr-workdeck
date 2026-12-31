@@ -73,7 +73,7 @@ test("a port taken by a program that does not pass the check: named, left alone,
     p.allow();
     const r = await p.cli(["startup", "start"]);
     assert.equal(r.code, 2);
-    assert.match(r.out, new RegExp(`Startup {2}Backend {2}did not start: port ${port} is used by a program called "node", which does not answer at /health\\. Tests leaves it alone`));
+    assert.match(r.out, new RegExp(`Startup {2}Backend {2}did not start: port ${port} is used by ${process.platform === "darwin" ? 'a program called "node"' : "(?:a program called \\S+|another program)"}, which does not answer at /health\\. Tests leaves it alone`));
     assert.match(r.out, /Startup {2}After {4}not started/);
     assert.equal(other.listening, true);
     assert.equal(p.log("After"), null);

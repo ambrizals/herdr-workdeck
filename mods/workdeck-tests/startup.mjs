@@ -127,7 +127,9 @@ export function localPort(ready) {
 
 /** The name of the program that listens on a port, or null. Only asks lsof; nothing is sent to the program. */
 export function programOn(port) {
-  const r = spawnSync("/usr/sbin/lsof", ["+c", "0", "-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-Fc"], { encoding: "utf8", timeout: 5000 });
+  const lsof = ["/usr/sbin/lsof", "/usr/bin/lsof"].find((f) => fs.existsSync(f)); // macOS, Linux
+  if (!lsof) return null;
+  const r = spawnSync(lsof, ["+c", "0", "-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-Fc"], { encoding: "utf8", timeout: 5000 });
   const line = String(r.stdout ?? "").split("\n").find((l) => l.startsWith("c"));
   return line ? line.slice(1).replace(/\\x20/g, " ") : null;
 }
