@@ -15,15 +15,13 @@ concurrency:
 
 jobs:
   unit:
-    name: Unit (${{ matrix.os }}, Node ${{ matrix.node }})
-    runs-on: ${{ matrix.os }}
+    # On macOS they are in tests-macos.yml, so that a missing Mac never fails this workflow.
+    name: Unit (Linux, Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
     timeout-minutes: 10
-    # Optional on macOS: GitHub often has no Mac free, and gives up after 15 minutes. Its result still shows.
-    continue-on-error: ${{ matrix.os == 'macos-latest' }}
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-latest]
         # 22.13 is the oldest version Workdeck supports.
         node: ["22.13", "24"]
     steps:

@@ -1,0 +1,32 @@
+# The unit tests on a Mac, apart from tests.yml: GitHub often has no Mac free and gives up after 15 minutes, which
+# marks a whole workflow as failed whatever continue-on-error says. Nothing depends on this one.
+name: Tests on macOS (optional)
+
+on:
+  push:
+    branches: [main, dev, "ci/**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    name: Unit (macOS, Node ${{ matrix.node }})
+    runs-on: macos-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["22.13", "24"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+      - run: node --test scripts/*.test.mjs mods/*/*.test.*js

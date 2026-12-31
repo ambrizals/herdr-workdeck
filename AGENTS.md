@@ -16,6 +16,7 @@ Workdeck is a layout for the [Herdr](https://herdr.dev) desktop app: 33 mods (sm
 | `extras/kilo`, `extras/cockpit-browser` | Kilo's status plugin, and browser tabs for people who have Cockpit |
 | `scripts/` | `sync.py` is only for the maintainer. See below |
 | `.github/workflows/tests.yml` | Unit, integration and Go tests |
+| `.github/workflows/tests-macos.yml` | The unit tests on a Mac. Optional |
 
 `README.md` is for people. `RECIPE.md` is for an agent that installs the layout. Herdr's own guide for mods is `~/.config/herdr-app/AGENTS.md` on a computer with Herdr: read it before writing interface code.
 

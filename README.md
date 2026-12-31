@@ -226,7 +226,7 @@ node --test $(find mods scripts -name '*.test.*js')
 for m in branch-pr branch-issue; do (cd helper/$m && go test ./...); done
 ```
 
-GitHub runs these on Linux for each change, and DB Explorer's tests with a real Postgres and MySQL. It runs them on macOS too when it has a machine free; those jobs are optional.
+GitHub runs these on Linux for each change, and DB Explorer's tests with a real Postgres and MySQL. It runs them on macOS too, in a workflow of its own, when it has a machine free; that one is optional.
 
 ## Credits
 

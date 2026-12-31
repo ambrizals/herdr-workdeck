@@ -33,11 +33,11 @@ Ask before starting Docker or removing a container you didn't start.
 
 `.github/workflows/tests.yml` runs on every push to `main`, `dev` and `ci/**`, and on pull requests:
 
-- **Unit** on macOS and Linux, with Node 22.13 and 24.
+- **Unit** on Linux, with Node 22.13 and 24.
 - **Integration** on Linux with Postgres 17, MySQL 8.4 and SQLite. A skipped test counts as a failure here.
 - **Go helpers**: vet, test and build.
 
-The macOS jobs are optional: GitHub often has no Mac free, so they can wait and then give up without failing the run. A green run therefore doesn't prove macOS: open those jobs, or run the tests on a Mac before a release. CI has no Herdr, so `herdr-app check` and how things look must be checked on a computer with Herdr.
+The same unit tests run on macOS in their own workflow, `.github/workflows/tests-macos.yml`. It is optional: GitHub often has no Mac free, and then that workflow fails without a test having failed. A green **Tests** run therefore doesn't prove macOS: open the macOS run, or run the tests on a Mac before a release.
 
 When only Linux fails, look for a program that is in another place, or an argument over 128 kB. Fix the cause; don't skip the test.
 
