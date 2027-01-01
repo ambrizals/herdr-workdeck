@@ -8,6 +8,7 @@ import { spaces, panes, terminals, run, theme, shared, setShared, layout, openOv
 import { card, follow, waiting, ago, LABEL } from "./page.js";
 import { Closed, menuView, readKey } from "./closed-view.js";
 import { Facts, BranchMenu } from "./facts-view.js";
+import { under } from "./under.js";
 import { PlaywrightPart } from "./playwright-part.js";
 import { startModDrag, trackDragMove, finishJsDrag, recentlyDragged, clearJsDrag } from "./drag.js";
 
@@ -137,7 +138,12 @@ export default class SpacePage extends View {
           .child(div().text_size(11).text_color(t.dim).child("Drag a tab onto another space to move it")))
         .children(rows.map((r, n) => h_flex().flex_none().gap(10).items_start().children(r.map((c, k) => this.card(t, m, c, n * cols + k))).children(Array.from({ length: cols - r.length }, () => div().flex_1()))))
         .child(h_flex().id("page-new").flex_none().h(34).items_center().justify_center().rounded(10).border(1).border_color(t.border).cursor_pointer().text_size(12).text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground))
-          .on_click(() => (m.own ? run("tab.new", { space: m.id, focus: false }) : run("mod.open", { name: "workdeck-new-menu" }))).child("+  New tab in this space"))
+          .on_mouse_down("left", (e) => { this.newBox = e.bounds ?? null; }) // a click doesn't say where the button is
+          .on_click(() => {
+            if (m.own) return run("tab.new", { space: m.id, focus: false });
+            const at = under(this.newBox, 240, { zoom: herdrAll.settings?.()?.zoom ?? 1 }); // the menu under this button
+            return at.at ? openOverlay({ mod: "workdeck-new-menu", kind: "popup", width: 240, height: 512, ...at }) : run("mod.open", { name: "workdeck-new-menu" });
+          }).child("+  New tab in this space"))
         .when(!m.machine, (el) => el.child(this.closed.list(t, m, (this.width ?? 800) > 560))));
   }
 }

@@ -3,7 +3,7 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { button, mono, tint } from "./ui.js";
-import { andList, casesOf, day, envWords, groups, many, usedBy } from "./secret-model.js";
+import { andList, casesOf, day, envWords, groups, many, tableWidths, usedBy } from "./secret-model.js";
 import { code } from "./secrets-dialogs.js";
 
 const line = (t) => tint(t.foreground, "10");
@@ -44,7 +44,9 @@ export function secretsPage(view, t, size) {
   const g = groups(list.names);
   const narrow = size.width < 720;
   const tight = size.width < 900;
-  const cols = narrow ? null : { name: Math.floor(size.width * 0.24), used: Math.floor(size.width * (tight ? 0.24 : 0.26)), from: Math.floor(size.width * 0.22), on: tight ? 56 : 90 };
+  // The columns leave room for the buttons of a row. A tab too narrow for them, with the right sidebar open, scrolls sideways.
+  const { wide, cols } = narrow ? { wide: size.width, cols: null } : tableWidths(size.width);
+  const sideways = wide > size.width;
   const col = (w) => div().w(w).flex_none().min_w(0).overflow_hidden();
   const two = (top, bottom, color) => v_flex().w_full().min_w(0)
     .child(div().w_full().truncate().text_size(12).text_color(color).child(top))
@@ -83,9 +85,10 @@ export function secretsPage(view, t, size) {
       .child(div().flex_1().min_w(0).whitespace_normal().child(`${g.count.missing === 1 ? "1 name has" : `${g.count.missing} names have`} no value, so ${many(waiting, "case")} cannot run.`))
       .when(!tight, (x) => x.child(div().flex_none().text_size(11).text_color(t.muted).child(`Files only ever hold the name, such as $${g.missing[0].name}`))));
   }
+  const table = sideways ? v_flex().id("secret-table").w(wide).flex_none().min_h(0) : root;
   if (!narrow) {
     const th = (w, s) => col(w).text_size(11).text_color(t.dim).child(s);
-    root.child(h_flex().flex_none().h(28).px(14).gap(10).items_center().bg(tint(t.foreground, "08"))
+    table.child(h_flex().flex_none().h(28).px(14).gap(10).items_center().bg(tint(t.foreground, "08"))
       .child(th(cols.name, "Name")).child(th(cols.used, "Used by")).child(th(cols.from, "Value comes from")).child(th(cols.on, "Set on")));
   }
   const rows = [
@@ -93,8 +96,9 @@ export function secretsPage(view, t, size) {
     ...group("set", "Set", g.count.set, g.set, t.muted),
     ...group("unused", narrow ? "Not used" : "Saved, not used any more", g.count.unused, g.unused, t.muted),
   ];
-  root.child(v_flex().id("secret-rows").flex_1().min_h(0).overflow_y_scroll()
+  table.child(v_flex().id("secret-rows").flex_1().min_h(0).overflow_y_scroll()
     .children(rows.length ? rows : [div().px(14).py(12).whitespace_normal().text_size(12).text_color(t.muted).child("No file uses a secret yet. Write $NAME where a password or key goes, or press New secret.")]));
+  if (sideways) root.child(h_flex().id("secret-sideways").flex_1().min_w(0).min_h(0).items_stretch().overflow_x_scrollbar().mode("always").child(table));
   return root.child(h_flex().flex_none().min_h(36).px(14).py(6).gap(9).items_center().border_t(1).border_color(t.border).text_size(11.5).text_color(t.muted)
     .child(dot(t.accent))
     .child(div().flex_1().min_w(0).whitespace_normal().child(narrow ? "AI agents are given the names, never the values." : "AI agents are given the names, never the values. A value is kept in this Mac's Keychain or in your environment, not in the project."))

@@ -7,6 +7,7 @@ import { run } from "./run.mjs";
 import { projectState } from "./state.mjs";
 import { saveCase, addCase, removeCase, newFeature } from "./save.mjs";
 import { saveStartup } from "./startup-save.mjs";
+import { listSignIns, saveSignIn, useSignIn } from "./signins-save.mjs";
 import { fingerprint, confirm as confirmCase } from "./fingerprint.mjs";
 import { defaultDataDir } from "./results.mjs";
 import { KEEP, listRuns, oldRuns, removeRuns, runDetail } from "./runs.mjs";
@@ -20,9 +21,9 @@ import { keepEnded, runsDirOf } from "./ended.mjs";
 import { addSent, listSent, sentDirOf } from "./sent.mjs";
 
 /** The commands that print one JSON object, and read their input as JSON: the argument after the command, else standard input (save and the rest). */
-const JSON_COMMANDS = ["secrets", "playwright", "state", "save", "add", "remove", "new-feature", "confirm", "runs", "run-detail", "remove-runs", "startup-save", "ended", "sent", "sent-add"];
+const JSON_COMMANDS = ["secrets", "playwright", "state", "save", "add", "remove", "new-feature", "confirm", "runs", "run-detail", "remove-runs", "startup-save", "sign-ins", "signin-save", "signin-use", "ended", "sent", "sent-add"];
 
-const TAKES_JSON = ["save", "add", "remove", "new-feature", "confirm", "startup-save", "sent-add"];
+const TAKES_JSON = ["save", "add", "remove", "new-feature", "confirm", "startup-save", "signin-save", "signin-use", "sent-add"];
 /** The input as JSON: the argument, else standard input; a bad input is returned as { __error }. */
 function readInput(given) {
   try { return JSON.parse(given ?? fs.readFileSync(0, "utf8")); } catch (e) { return { __error: e.message }; }
@@ -66,9 +67,13 @@ async function jsonCommand(root, o) {
   if (!fs.existsSync(path.join(root, CONFIG))) return out({ ok: false, reason: "missing", messages: ["no tests/config.yaml in this project"] }, 2);
   // For agents: names and where they come from. Entries are looked up, never read.
   if (o.command === "secrets") return out(await agentList({ root, storeDir: storeDirOf(HERE) }), 0);
+  // The sign-ins with the cases that use each; only what the files say ($NAME for a secret, never a value).
+  if (o.command === "sign-ins") return out(listSignIns(root));
   const input = o.command === "confirm" && /^[\w.-]+$/.test(o.input ?? "") ? { id: o.input } : readInput(o.input);
   if (input.__error) return out({ ok: false, reason: "invalid", messages: [`the input is not JSON: ${input.__error}`] }, 2);
   if (o.command === "startup-save") return out(saveStartup({ root, ...input }));
+  if (o.command === "signin-save") return out(saveSignIn({ root, seen: input.seen, name: input.name, was: input.was ?? null, next: input.next ?? null }));
+  if (o.command === "signin-use") return out(useSignIn({ root, name: input.name, use: input.use ?? [], drop: input.drop ?? [], fresh: input.fresh ?? [], seen: input.seen ?? {} }));
   if (o.command === "save") return out(saveCase({ root, file: input.file, id: input.id, next: input.next, seen: input.seen }));
   if (o.command === "add") return out(addCase({ root, file: input.file, next: input.next, seen: input.seen, after: input.after ?? null }));
   if (o.command === "remove") return out(removeCase({ root, file: input.file, id: input.id, seen: input.seen }));

@@ -94,7 +94,7 @@ export const startupActions = {
   },
 
   addMenu(cx) {
-    this.openMenu({ at: this.lastAt }, [{ label: "Add by hand", run: (cx) => this.addStep(cx) }, { label: "Look in the project", sub: "package.json scripts and compose files", run: (cx) => this.lookFound(cx) }], cx, 250);
+    this.openMenu({ box: this.lastBox, at: this.lastAt }, [{ label: "Add by hand", run: (cx) => this.addStep(cx) }, { label: "Look in the project", sub: "package.json scripts and compose files", run: (cx) => this.lookFound(cx) }], cx, 250);
   },
 
   addStep(cx, from = null) {

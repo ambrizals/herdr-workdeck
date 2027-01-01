@@ -7,7 +7,7 @@ import * as herdrAll from "herdr";
 import { cancelModDrag, recentlyDragged } from "./drag.js";
 
 const OWN = "mods/workdeck-tests/icons/";
-const VIEWS = [["overview", "Overview"], ["cases", "Cases"], ["runs", "Runs"], ["startup", "Startup"], ["secrets", "Secrets"]];
+const VIEWS = [["overview", "Overview"], ["cases", "Cases"], ["runs", "Runs"], ["signins", "Sign-ins"], ["startup", "Startup"], ["secrets", "Secrets"]];
 
 /** Opens the Tests tab of the shown space, or shows the one it has. */
 export function openTests() {
@@ -23,14 +23,17 @@ export function openTests() {
 export function testsBar(bar, t, d) {
   const ink = t.foreground.slice(0, 7);
   const room = bar.room();
-  const press = (el, what) => el.cursor_pointer().on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); cancelModDrag(herdrAll, cx); })
-    .on_click((_e, cx) => { cx.stop_propagation(); if (!recentlyDragged()) run(`workdeck-tests.top:${d.key}:${what}`); });
+  // The press says where the button is: the tab draws the menu of Environment and of the views under it.
+  let box = null;
+  const where = () => (box && Number.isFinite(box.x) && Number.isFinite(box.width) ? `:${Math.round(box.x)}:${Math.round(box.width)}` : "");
+  const press = (el, what) => el.cursor_pointer().on_mouse_down("left", (e, cx) => { box = e.bounds ?? null; bar.testsBox = box; cx.stop_propagation(); cancelModDrag(herdrAll, cx); })
+    .on_click((_e, cx) => { cx.stop_propagation(); box = bar.testsBox ?? box; if (!recentlyDragged()) run(`workdeck-tests.top:${d.key}:${what}${what === "env" || what === "views" ? where() : ""}`); });
   const button = (id, label, what, tip, primary, off) => {
     const e = h_flex().id(id).h(27).px(11).flex_none().items_center().rounded(7).text_size(11.5).font_medium().tooltip(tip)
       .bg(off ? ink + "0a" : primary ? t.accent : ink + "14").text_color(off ? t.dim : primary ? t.accent_foreground : t.foreground).child(label);
     return off ? e : press(e, what).hover((s) => s.opacity(0.85));
   };
-  const narrow = room < 680;
+  const narrow = room < 760;
   const badge = (n) => div().flex_none().min_w(16).h(16).px(4).flex().items_center().justify_center().rounded(8).bg(t.ansi3).text_size(10).font_semibold().text_color(t.background).child(String(n));
   const env = d.env;
   const address = (kind, color, value) => h_flex().flex_none().gap(4).items_center().child(div().text_size(10).font_semibold().text_color(color).child(kind)).child(div().text_color(t.muted).child(value));
@@ -40,11 +43,11 @@ export function testsBar(bar, t, d) {
     .child(svg(`${OWN}tests.svg`).size(14).flex_none().text_color(t.foreground))
     .child(div().min_w(30).truncate().text_size(12.8).font_medium().text_color(t.foreground).child("Tests"))
     .child(narrow
-      // No room for five names: the one shown, and a menu with the others.
+      // No room for six names: the one shown, and a menu with the others.
       ? press(h_flex().id("tests-views").flex_none().h(27).px(9).gap(6).items_center().rounded(14).border_1().border_color(t.border).bg(ink + "0a").text_size(11.5).text_color(t.foreground)
         .child(VIEWS.find(([key]) => key === d.view)?.[1] ?? "Overview"), "views").when(d.unset > 0, (x) => x.child(badge(d.unset))).child(svg(`${OWN}down.svg`).size(11).flex_none().text_color(t.dim))
       : h_flex().flex_none().h(27).p(2).gap(1).items_center().rounded(8).bg(ink + "0a")
-        .children(VIEWS.map(([key, label]) => press(h_flex().id(`tests-view-${key}`).h_full().px(room > 720 ? 10 : 6).gap(6).items_center().rounded(6).text_size(11.5)
+        .children(VIEWS.map(([key, label]) => press(h_flex().id(`tests-view-${key}`).h_full().px(room > 820 ? 10 : 6).gap(6).items_center().rounded(6).text_size(11.5)
           .text_color(d.view === key ? t.foreground : t.muted).when(d.view === key, (x) => x.bg(ink + "1e")).child(label)
           .when(key === "secrets" && d.unset > 0, (x) => x.child(badge(d.unset))), `view-${key}`).hover((s) => s.text_color(t.foreground)))))
     .child(div().flex_1())
@@ -67,6 +70,7 @@ export function testsBar(bar, t, d) {
       .when(d.again.bad > 0 && room > 500, (x) => x.child(button("tests-run-failed", `Run not passed ${d.again.bad}`, "run-failed", d.again.badOff ?? "Run the cases that did not pass", false, Boolean(d.again.badOff))))
       .child(button("tests-run-again", room > 560 ? "Run again" : "Run", "run-again", d.again.off ?? "Run the same again", true, Boolean(d.again.off))))
     .when(d.page === "secrets", (el) => el.child(button("tests-new-secret", narrow ? "+ New" : "+ New secret", "new-secret", "Add a new secret", true, false)))
+    .when(d.page === "signins", (el) => el.child(button("tests-new-signin", narrow ? "+ New" : "+ New sign-in", "new-signin", "Add a new sign-in", true, false)))
     .when(!runs && d.page === "cases" && Boolean(d.feature), (el) => el
       .when(room > 460, (x) => x.child(button("tests-run-feature", room > 700 ? `Run ${d.feature}` : "Run all", "run-feature", off ? env?.why ?? "No environment" : d.off?.feature ?? `Run every case of ${d.feature}`, false, off || Boolean(d.off?.feature))))
       .child(button("tests-run-case", room > 560 ? "Run this case" : "Run", "run-case", off ? env?.why ?? "No environment" : d.off?.case ?? (d.caseReady ? "Run this case (⌘↩)" : "Save the new case first"), true, off || !d.caseReady || Boolean(d.off?.case))));

@@ -32,6 +32,7 @@
 | `hub.js` | What GitHub knows about a repository: its open pull requests, its workflow runs and its releases, read with the `gh` program on the repository's own machine |
 | `lanes.js` | Where each commit of a history is drawn, and the lines between them |
 | `menu.js` | The panel's right-click menu, opened as a popup with props { menu: { root, on, branch, head, remotes, hub, forge, kind, … } }. `branch` is the one HEAD is on (null: detached) and `head` its … |
+| `under.js` | Where a menu goes that a button opens: under the button and in line with it, inside the window. The same file is in each mod that opens such a menu |
 | `naming.js` | Names a new branch or tag |
 | `ops.js` | What the panel does to a repository, and how its menu and dialogs ask for it |
 | `refs.js` | What the Refs view lists, from what the panel read: its sections, their rows in order, what a filter leaves of them and how many are held back |

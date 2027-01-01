@@ -116,3 +116,13 @@ export function afterSave(names, saved, environment) {
   const still = (mine?.cases ?? []).filter((id) => waiting.has(id)).length;
   return { can, still, next: missing[0] ?? null, waited: mine?.cases ?? [] };
 }
+
+/** The table of the Secrets view in a tab `width` px wide: how wide it is drawn (`wide`; more than the tab, and it
+ *  scrolls sideways) and its columns, which leave room for the buttons at the end of a row. */
+export const TABLE_LEAST = 760;
+export function tableWidths(width) {
+  const wide = Math.max(Math.floor(width) || 0, TABLE_LEAST);
+  const on = wide < 1000 ? 56 : 90, buttons = 170, around = 28 + 5 * 10; // a row's padding, and the gaps between its six parts
+  const rest = wide - around - buttons - on;
+  return { wide, cols: { name: Math.floor(rest * 0.33), used: Math.floor(rest * 0.36), from: Math.floor(rest * 0.31), on } };
+}

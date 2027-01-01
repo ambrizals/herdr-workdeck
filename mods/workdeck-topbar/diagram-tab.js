@@ -82,7 +82,7 @@ export function diagramBar(bar, t, page, d) {
   }
   const press = (what) => () => { call({ do: "press", page: page.url, what }).catch((e) => say("The diagram didn't answer", `${e?.message ?? e}. Reload the tab.`)); };
   if (d.file && bar.diagramLook !== look()) { bar.diagramLook = look(); call({ do: "press", page: page.url, what: look() }).catch(() => { bar.diagramLook = null; }); }
-  const menu = (kind, width, height) => () => openOverlay({ mod: "workdeck-diagram", kind: "popup", width, height, props: { menu: kind, file: d.file, root: d.root, page: page.url } });
+  const menu = (kind, width, height) => () => openOverlay({ mod: "workdeck-diagram", kind: "popup", width, height, ...bar.menuAt(width, height), props: { menu: kind, file: d.file, root: d.root, page: page.url } });
   const near = agentsNear(), icon = (n) => svg(own(n)).size(14), state = d.state;
   const STATES = { saved: ["Saved", t.dim], saving: ["Saving…", t.working], clash: ["Changed outside", t.working], failed: ["Not saved", t.blocked] };
   const choice = (id, text, what, tip, main) => div().id(id).h(24).px(10).flex().flex_none().items_center().rounded(6).text_size(12).font_medium().cursor_pointer()

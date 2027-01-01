@@ -89,7 +89,7 @@ function keyed(Kind, id, o, act, say) {
   if (act || !ready(o)) {
     el.on_mouse_down("left", (_e, cx) => {
       cx.stop_propagation();
-      o.press?.(cx);
+      o.press?.(cx, _e); // the event has the control's `bounds`: where a menu it opens goes
     });
   }
   if (o.off) el.opacity(0.4);

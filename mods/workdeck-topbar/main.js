@@ -8,6 +8,7 @@ import * as herdrAll from "herdr";
 import { cancelModDrag, clearJsDrag, trackDragMove, finishJsDrag, recentlyDragged } from "./drag.js";
 import { usageBar } from "./usage-bar.js";
 import { folds } from "./usage-logic.js";
+import { under } from "./under.js";
 import { Popups, readMotion } from "./usage-control.js";
 import { initPopup, renderPopup } from "./usage-popup.js";
 import { renderPane } from "./usage-pane.js";
@@ -227,7 +228,7 @@ export default class TopBar extends View {
   }
   openMore(tabs) {
     const box = this.moreBox;
-    openOverlay({ mod: "workdeck-side-menu", kind: "popup", width: 190, height: 12 + tabs.length * 32, props: { tabs }, ...(box ? { at: { x: box.x, y: box.y + box.height + 6 } } : {}) });
+    openOverlay({ mod: "workdeck-side-menu", kind: "popup", width: 190, height: 12 + tabs.length * 32, props: { tabs }, ...under(box, 190, { height: 12 + tabs.length * 32, zoom: settings()?.zoom ?? 1, gap: 6 }) });
   }
   // The width left for the title and the readings.
   room() { return this.width ?? 800; }
@@ -557,10 +558,12 @@ export default class TopBar extends View {
   button(t, id, icon, tip, action) {
     return div().id(id).size(26).flex_none().flex().items_center().justify_center().rounded(6).text_color(t.muted)
       .hover((s) => s.bg(t.hover).text_color(t.foreground)).tooltip(tip)
-      .on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); cancelModDrag(herdrAll, cx); })
+      .on_mouse_down("left", (e, cx) => { this.pressed = e.bounds ?? null; cx.stop_propagation(); cancelModDrag(herdrAll, cx); })
       .on_click((_e, cx) => { cx.stop_propagation(); if (!recentlyDragged()) action(); })
       .child(typeof icon === "string" && icon.endsWith(".svg") ? svg(icon).size(14) : icon);
   }
+  /** For openOverlay(): a menu of the button pressed last goes under that button (under.js). */
+  menuAt(width, height = 0) { return under(this.pressed, width, { height, zoom: settings()?.zoom ?? 1 }); }
 
   // A split, or a FigCraft tab: this bar goes to nothing and the sidebar gets its own strip (split-menu.js); else the other way round.
   fold(cx, p) {
@@ -685,7 +688,7 @@ export default class TopBar extends View {
           : p.mod === "kube" && shared("kube.top")?.[p.pane] ? [this.kubeBar(t, p, shared("kube.top")[p.pane])] : view && !split ? [this.back(t, view), this.usage(t, p, view, { room: (this.width ?? 800) - 260 })].filter(Boolean) : [this.title(t, p), split ? null : this.usage(t, p, null, { room: (this.width ?? 800) - this.titleRoom(p) })].filter(Boolean)))
       .when(Boolean(p), (el) => el
         .when(Boolean(canMove), (el) => el.child(this.button(t, "top-move", own("move-space"), "Move to another workspace", () =>
-          openOverlay({ mod: "workdeck-menu", kind: "popup", width: 228, height: 320, props: { tab: "move-space", target: { kind: "pane", pane: p.pane, terminal: p.terminal, space: space?.id ?? null } } }))))
+          openOverlay({ mod: "workdeck-menu", kind: "popup", width: 228, height: 320, ...this.menuAt(228), props: { tab: "move-space", target: { kind: "pane", pane: p.pane, terminal: p.terminal, space: space?.id ?? null } } }))))
         .child(this.button(t, "top-right", own("split-right"), "Split right", () => run("pane.split", { direction: "right", pane: p.pane })))
         .child(this.button(t, "top-down", own("split-down"), "Split down", () => run("pane.split", { direction: "down", pane: p.pane })))
         .child(this.button(t, "top-zoom", own(p.zoomed ? "unzoom" : "zoom"), p.zoomed ? "Restore window" : "Zoom window", () => run("pane.zoom", { pane: p.pane })))

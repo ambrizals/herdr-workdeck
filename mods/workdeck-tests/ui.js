@@ -1,6 +1,7 @@
 // The small pieces the Tests screen draws with. Everything that can be pressed goes through `tap`, so that the same
 // handler also answers the command `workdeck-tests.do:<space>:press:<id>` (for keys.json and for trying the screen out).
 import { div, svg } from "gpui-kit";
+import { spot } from "./menu-place.js";
 import { v_flex, h_flex, Input, InputState, Textarea, TextareaState } from "gpui-base";
 import { settings } from "herdr";
 
@@ -28,6 +29,7 @@ export function button(view, t, id, label, run, { kind = "plain", disabled = fal
   const e = h_flex().id(id).h(height).px(link ? 4 : 12).flex_none().gap(6).items_center().justify_center().rounded(7).text_size(12).text_color(color)
     .when(!link, (x) => x.bg(solid ?? tint(t.foreground, disabled ? "08" : "12")))
     .when(Boolean(tooltip), (x) => x.tooltip(tooltip)).child(label);
+  if (!disabled) e.on_mouse_down("left", (ev) => { view.lastBox = ev.bounds ?? null; }); // where a menu it opens goes
   return disabled ? e : view.tap(id, e.cursor_pointer().hover((s) => s.bg(solid ?? t.hover)), run);
 }
 
@@ -116,13 +118,12 @@ export class Fields {
   }
 }
 
-/** A menu at a point of the tab. items: { label, hint, sub, disabled, checked, run }. */
+/** A menu at a place of the tab: under the control that opened it (menu-place.js). items: { label, hint, sub, disabled, checked, run }. */
 export function menu(view, t, m, size, close) {
   const width = m.width ?? 220;
   const height = m.items.reduce((h, it) => h + (it.sub ? 40 : 27), 10);
   const room = size?.height ?? 600;
-  const left = Math.max(6, Math.min(m.at?.x ?? (size?.width ?? 900), (size?.width ?? 900) - width - 8));
-  const top = Math.max(6, Math.min(m.at?.y ?? 6, room - Math.min(height, room - 12) - 6));
+  const { left, top } = spot(m.at, width, height, size);
   return v_flex().id("tests-menu").absolute().left(left).top(top).w(width).max_h(Math.max(80, room - 12)).overflow_y_scroll().p(4).rounded(9).border_1().border_color(t.input ?? t.border).bg(t.popover)
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
     .on_scroll_wheel((_e, cx) => cx.stop_propagation())
