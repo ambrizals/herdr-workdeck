@@ -4,7 +4,9 @@ import test, { beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { writeFileSync } from "node:fs";
+import http from "node:http";
 import os from "node:os";
+import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { run } from "./run.mjs";
@@ -494,4 +496,156 @@ cases:
   const whole = fs.readFileSync(path.join(outputs, r.result.output.file), "utf8");
   assert.ok(whole.includes("case UI-EV"));
   assert.equal((text + whole).includes(PASSWORD) || (text + whole).includes(COOKIE), false, "no secret value in a kept output");
+});
+
+// ---------------------------------------------------------------- one sign-in for a run (the real k6, the fake playwright)
+
+const K6 = process.env.TESTS_K6 ?? "k6";
+const NO_K6 = spawnSync(K6, ["version"], { stdio: "ignore" }).status === 0 ? false : `k6 is not installed (tried "${K6}")`;
+
+/**
+ * A shop that keeps one session per user, as a server: every POST /auth/login ends the session before it. The page
+ * login of the fake playwright stands for the session the cookie COOKIE belongs to.
+ */
+async function sharedProject(answers, { take = "sid: cookie.sid" } = {}) {
+  const state = { logins: 0, session: COOKIE };
+  const server = http.createServer((req, res) => {
+    const send = (code, data, more = {}) => { res.writeHead(code, { "Content-Type": "application/json", ...more }); res.end(JSON.stringify(data)); };
+    req.resume();
+    req.on("end", () => {
+      if (req.method === "POST" && req.url === "/auth/login") {
+        state.logins++;
+        state.session = `by-request-${state.logins}-abcdef`;
+        return send(200, { token: state.session }, { "Set-Cookie": `sid=${state.session}; Path=/` });
+      }
+      if (req.url === "/me") return String(req.headers.cookie ?? "") === `sid=${state.session}` ? send(200, { user: "ana" }) : send(401, { error: "signed out" });
+      return send(404, {});
+    });
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const root = project(answers), api = `http://127.0.0.1:${server.address().port}`;
+  const write = (rel, text) => { fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true }); fs.writeFileSync(path.join(root, rel), text); };
+  write("tests/config.yaml", `environments:
+  local:
+    ui: http://127.0.0.1:9
+    api: ${api}
+sign_ins:
+  customer:
+    request: POST /auth/login
+    body:
+      email: ana@example.com
+      password: $${SECRET_ENV}
+    take:
+      ${take}
+    send:
+      Cookie: sid={sid}
+    ui_case: LOG-001
+`);
+  write("tests/cases/api.yaml", `feature: Account
+cases:
+  - id: API-1
+    title: Who am I
+    type: api
+    script: tests/api/me.js
+    signed_in_as: customer
+  - id: API-2
+    title: Who am I, again
+    type: api
+    script: tests/api/me.js
+    signed_in_as: customer
+  - id: API-3
+    title: Who am I, after my own login
+    type: api
+    script: tests/api/me.js
+    signed_in_as: customer
+    login: fresh
+`);
+  write("tests/lib/case.js", fs.readFileSync(path.join(HERE, "lib", "case.js"), "utf8"));
+  write("tests/api/me.js", `import http from "k6/http";
+import { cases, expect, API } from "../lib/case.js";
+export { options } from "../lib/case.js";
+const me = ({ me }) => { const r = http.get(\`\${API}/me\`, me); expect(1, { status: [r.status, 200] }); };
+export default cases({ "API-1": me, "API-2": me, "API-3": me });
+`);
+  return { root, state, close: () => new Promise((resolve) => server.close(resolve)) };
+}
+const PASS = { cases: { "LOG-001": { status: "passed" }, "UI-002": { status: "passed" } } };
+
+test("one sign-in for a run: the page logs in once, and the saved API cases use its cookies with no request", { skip: NO_K6, timeout: 60_000 }, async () => {
+  const p = await sharedProject(PASS);
+  try {
+    const r = await run(base(p.root, { env: "local", ids: ["API-1", "UI-002", "API-2"] }));
+    assert.equal(r.code, 0, r.lines.join("\n"));
+    assert.equal(p.state.logins, 0, "no sign-in request was sent");
+    assert.deepEqual(log(p.root).map((c) => c.id), ["LOG-001", "UI-002"], "the page logged in once, before the first case");
+    for (const id of ["API-1", "API-2"]) {
+      assert.equal(byId(r, id).status, "passed");
+      assert.deepEqual(byId(r, id).signed_in, { as: "customer", login: "saved", via: "LOG-001" });
+    }
+    assert.ok(!JSON.stringify(r.result).includes(COOKIE) && !r.lines.join("\n").includes(COOKIE), "the cookie is dots in the result");
+  } finally { await p.close(); }
+});
+
+test("one sign-in for a run: the login page case in the run is enough, also after the API cases in the order", { skip: NO_K6, timeout: 60_000 }, async () => {
+  const p = await sharedProject(PASS);
+  try {
+    const r = await run(base(p.root, { env: "local", ids: ["API-1", "LOG-001"] }));
+    assert.equal(r.code, 0, r.lines.join("\n"));
+    assert.equal(p.state.logins, 0);
+    assert.deepEqual(log(p.root).map((c) => c.id), ["LOG-001"], "it ran once, as the sign-in and as the case");
+  } finally { await p.close(); }
+});
+
+test("without the page login in the run, the request signs in once as before; a fresh login signs in by itself", { skip: NO_K6, timeout: 60_000 }, async () => {
+  const p = await sharedProject(PASS);
+  try {
+    let r = await run(base(p.root, { env: "local", ids: ["API-1", "API-2"] }));
+    assert.equal(r.code, 0, r.lines.join("\n"));
+    assert.equal(p.state.logins, 1, "one request for both cases");
+    assert.equal(log(p.root).length, 0, "the page was not opened");
+    assert.equal(byId(r, "API-1").signed_in.via, "request");
+    // A fresh login is as it always was: its own request, also in a run that shares the page login.
+    p.state.logins = 0;
+    r = await run(base(p.root, { env: "local", ids: ["UI-002", "API-3"] }));
+    assert.equal(r.code, 0, r.lines.join("\n"));
+    assert.equal(p.state.logins, 1);
+    assert.deepEqual(byId(r, "API-3").signed_in, { as: "customer", login: "fresh", via: "request" });
+  } finally { await p.close(); }
+});
+
+test("a sign-in that takes something else than cookies is not shared: request and page each sign in", { skip: NO_K6, timeout: 60_000 }, async () => {
+  const p = await sharedProject(PASS, { take: "sid: body.token" });
+  try {
+    const r = await run(base(p.root, { env: "local", ids: ["UI-002", "API-1"] }));
+    assert.equal(r.code, 0, r.lines.join("\n"));
+    assert.equal(p.state.logins, 1);
+    assert.equal(byId(r, "API-1").signed_in.via, "request");
+  } finally { await p.close(); }
+});
+
+test("when the one login fails, the API cases that share it are blocked by it, not failed", { skip: NO_K6, timeout: 60_000 }, async () => {
+  const p = await sharedProject({ cases: { "LOG-001": { status: "failed", message: "no welcome" }, "UI-002": { status: "passed" } } });
+  try {
+    const r = await run(base(p.root, { env: "local", ids: ["API-1", "UI-002"] }));
+    assert.equal(r.code, 1);
+    assert.equal(p.state.logins, 0, "nothing was sent in its place");
+    for (const id of ["API-1", "UI-002"]) {
+      assert.equal(byId(r, id).status, "blocked");
+      assert.equal(byId(r, id).cause, "LOG-001");
+    }
+    assert.match(byId(r, "API-1").message, /sign-in customer needs LOG-001, which did not pass/);
+  } finally { await p.close(); }
+});
+
+test("a fresh login of a shared sign-in runs after the cases that share the login, so it does not end their session", { skip: NO_K6, timeout: 60_000 }, async () => {
+  const p = await sharedProject(PASS);
+  try {
+    // API-3 signs in by itself: asked for first, it still runs last, and API-1 and API-2 keep the session of the page.
+    const r = await run(base(p.root, { env: "local", ids: ["API-3", "API-1", "UI-002", "API-2"] }));
+    assert.equal(r.code, 0, r.lines.join("\n"));
+    assert.equal(p.state.logins, 1, "only the fresh login sent a request");
+    const ran = r.result.cases.map((c) => c.id);
+    assert.equal(ran.at(-1), "API-3", ran.join(" "));
+    for (const id of ["API-1", "API-2", "API-3"]) assert.equal(byId(r, id).status, "passed");
+  } finally { await p.close(); }
 });

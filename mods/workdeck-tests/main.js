@@ -22,6 +22,8 @@ import { askStartup } from "./startup-dialogs.js";
 import { readStartup } from "./startup-model.js";
 import { startupPage } from "./startup-view.js";
 import { sendActions } from "./send-actions.js";
+import { signInsActions } from "./signins-actions.js";
+import { signInsPage } from "./signins-view.js";
 import { wholeWindow } from "./output-window.js";
 
 const TOP = "workdeck-tests.top"; // { space: what the top bar draws for that space's Tests tab }
@@ -60,6 +62,8 @@ export default class Tests extends View {
     this.stepDraft = null;
     this.starting = null;
     this.stopped = null;
+    this.signs = null; // the sign-ins, with the cases that use each
+    this.signDraft = null;
     this.visible = true;
     this.codeScroll = VirtualListScrollHandle.new();
     this.wholeScroll = VirtualListScrollHandle.new();
@@ -118,6 +122,7 @@ export default class Tests extends View {
           // With no case yet, the first one is written in Cases.
           if (!data.empty && !data.cases.length) this.view = "cases";
           if (!data.empty && this.view === "startup") this.loadStartup(cx);
+          else if (!data.empty && this.view === "signins") this.loadSignIns(cx);
           else if (!data.empty && this.view !== "cases" && this.view !== "secrets") await this.loadRuns(cx);
           if (!data.empty) {
             this.reconcile();
@@ -406,6 +411,7 @@ export default class Tests extends View {
     if (what === "run-failed") return this.rerun("failed", cx);
     if (what === "run-all") return this.rerun("all", cx);
     if (what === "new-secret") return this.newSecret(cx);
+    if (what === "new-signin") return this.newSign(cx);
     if (what === "stop-all") return this.stopSteps(null, cx);
     if (what === "views") return this.viewsMenu(cx);
     if (what !== "run-case" && what !== "run-feature") return;
@@ -428,7 +434,7 @@ export default class Tests extends View {
   /** The views as a menu, for a narrow top bar. */
   viewsMenu(cx) {
     const n = this.unset().length;
-    this.menu = { at: { x: 6, y: 4 }, width: 180, items: [["overview", "Overview"], ["cases", "Cases"], ["runs", "Runs"], ["startup", "Startup"], ["secrets", "Secrets"]]
+    this.menu = { at: { x: 6, y: 4 }, width: 180, items: [["overview", "Overview"], ["cases", "Cases"], ["runs", "Runs"], ["signins", "Sign-ins"], ["startup", "Startup"], ["secrets", "Secrets"]]
       .map(([key, label]) => ({ label, hint: key === "secrets" && n ? String(n) : "", checked: this.view === key, run: (cx) => this.setView(key, cx) })) };
     cx.notify();
   }
@@ -615,7 +621,7 @@ export default class Tests extends View {
     this.editorWidth = size.width - listWidth;
     if (this.view !== "cases") {
       const inner = { width: size.width, height: size.height };
-      const page = this.view === "overview" ? overview(this, t, inner) : this.view === "secrets" ? secretsPage(this, t, inner) : this.view === "startup" ? startupPage(this, t, inner) : this.runPage !== "list" ? runPage(this, t, inner) : runsList(this, t, inner);
+      const page = this.view === "overview" ? overview(this, t, inner) : this.view === "secrets" ? secretsPage(this, t, inner) : this.view === "startup" ? startupPage(this, t, inner) : this.view === "signins" ? signInsPage(this, t, inner) : this.runPage !== "list" ? runPage(this, t, inner) : runsList(this, t, inner);
       root.child(v_flex().size_full().min_h(0).child(this.banners(t)).child(page));
       if (this.stopped) root.child(stoppedCard(this, t));
       if (this.whole) root.child(wholeWindow(this, t, size));
@@ -689,4 +695,4 @@ export default class Tests extends View {
   }
 }
 
-Object.assign(Tests.prototype, runsActions, secretsActions, startupActions, sendActions);
+Object.assign(Tests.prototype, runsActions, secretsActions, startupActions, sendActions, signInsActions);

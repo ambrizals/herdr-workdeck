@@ -287,24 +287,72 @@ export async function run(opts = {}) {
           takes[n] = String(v);
         }
       }
-      const sent = {};
-      for (const [h, t] of Object.entries(s.send ?? {})) {
-        sent[h] = fill(String(t).replace(/\{([A-Za-z_][A-Za-z0-9_]*)\}/g, (m, n) => takes[n] ?? m));
-      }
-      return { headers: sent };
+      return { headers: sendOf(s, takes) };
     }
+    /** The headers a sign-in sends, with the values it took. */
+    const sendOf = (s, takes) => Object.fromEntries(Object.entries(s.send ?? {}).map(([h, t]) => [h, fill(String(t).replace(/\{([A-Za-z_][A-Za-z0-9_]*)\}/g, (m, n) => takes[n] ?? m))]));
     const cached = (map, key, make) => {
-      if (!map.has(key)) map.set(key, make().then((v) => ({ ok: true, v }), (e) => ({ ok: false, message: e.message })));
+      if (!map.has(key)) map.set(key, make().then((v) => ({ ok: true, v }), (e) => ({ ok: false, message: e.message, blocked: e.blocked ?? null })));
       return map.get(key);
     };
+
+    /**
+     * One sign-in for a run. A sign-in with a request and a login page case would sign in twice in a run that has
+     * both kinds of case, once for each, and an app that keeps one session per user then ends the first. So when the
+     * page login runs in this run anyway, and the sign-in takes only cookies, the saved API cases use the cookies of
+     * that one login and no request is sent. A fresh login is as it always was.
+     */
+    // A login page case that itself needs an API case of its own sign-in cannot be what that case waits for.
+    const waitsForItself = (name, start) => {
+      const seen = new Set(), todo = [start];
+      while (todo.length) {
+        const c = byId.get(todo.pop());
+        if (!c || seen.has(c.id)) continue;
+        seen.add(c.id);
+        if (c.id !== start && c.type === "api" && c.signed_in_as === name && c.login !== "fresh") return true;
+        for (const n of c.needs ?? []) todo.push(typeof n === "string" ? n : n.case);
+      }
+      return false;
+    };
+    const savedAs = (name, type) => plan.some((id) => { const c = byId.get(id); return c.type === type && c.signed_in_as === name && c.login !== "fresh"; });
+    const shared = new Set(Object.entries(signs).filter(([name, s]) => s.request && s.ui_case && byId.get(s.ui_case)?.type === "ui"
+      && Object.keys(s.take).length > 0 && Object.values(s.take).every((from) => from.startsWith("cookie."))
+      && (plan.includes(s.ui_case) || savedAs(name, "ui")) && savedAs(name, "api") && !waitsForItself(name, s.ui_case)).map(([name]) => name));
+
+    // A case with a fresh login of a shared sign-in signs in by itself, which in an app with one session per user
+    // ends the shared one. It runs after the cases that share the login, unless one of those needs it.
+    const needed = (id, seen = new Set()) => {
+      for (const n of byId.get(id)?.needs ?? []) { const k = typeof n === "string" ? n : n.case; if (!seen.has(k)) { seen.add(k); needed(k, seen); } }
+      return seen;
+    };
+    const late = new Set(plan.filter((id) => { const c = byId.get(id); return c.signed_in_as && c.login === "fresh" && shared.has(c.signed_in_as); }));
+    for (let changed = true; changed;) {
+      changed = false;
+      for (const id of plan) if (!late.has(id)) for (const k of needed(id)) if (late.delete(k)) changed = true;
+    }
+    const inOrder = [...plan.filter((id) => !late.has(id)), ...plan.filter((id) => late.has(id))];
+
+    /** The headers of a shared sign-in, from the cookies its login page case left. */
+    async function fromPage(name) {
+      const s = signs[name], st = await storageOf(name, false);
+      if (st.failed) throw Object.assign(new Error(st.message), { blocked: st.failed });
+      const cookies = JSON.parse(fs.readFileSync(st.path, "utf8")).cookies ?? [], takes = {};
+      for (const [n, from] of Object.entries(s.take)) {
+        const v = cookies.find((c) => c.name === from.slice(7))?.value;
+        if (v === undefined || v === null || v === "") throw new Error(`sign-in ${name}: ${s.ui_case} logged in, but left no cookie called ${from.slice(7)}`);
+        secrets.remember(String(v));
+        takes[n] = String(v);
+      }
+      return { headers: sendOf(s, takes) };
+    }
 
     /** The headers of a sign-in for an api case: saved once per run, or fresh. */
     async function headersOf(c) {
       if (!c.signed_in_as) return {};
       const res = c.login === "fresh"
         ? await signIn(c.signed_in_as).then((v) => ({ ok: true, v }), (e) => ({ ok: false, message: e.message }))
-        : await cached(saved, c.signed_in_as, () => signIn(c.signed_in_as));
-      if (!res.ok) throw new Error(res.message);
+        : await cached(saved, c.signed_in_as, () => (shared.has(c.signed_in_as) ? fromPage(c.signed_in_as) : signIn(c.signed_in_as)));
+      if (!res.ok) throw Object.assign(new Error(res.message), { blocked: res.blocked ?? null });
       return res.v;
     }
 
@@ -447,7 +495,7 @@ export async function run(opts = {}) {
       try {
         if (c.signed_in_as && c.type === "api") {
           me = await headersOf(c);
-          signed = { as: c.signed_in_as, login: c.login, via: signs[c.signed_in_as].request ? "request" : "headers" };
+          signed = { as: c.signed_in_as, login: c.login, via: c.login !== "fresh" && shared.has(c.signed_in_as) ? signs[c.signed_in_as].ui_case : signs[c.signed_in_as].request ? "request" : "headers" };
         }
         if (c.signed_in_as && c.type === "ui") {
           const st = await storageOf(c.signed_in_as, c.login === "fresh");
@@ -456,6 +504,8 @@ export async function run(opts = {}) {
           signed = { as: c.signed_in_as, login: c.login, via: signs[c.signed_in_as].ui_case };
         }
       } catch (e) {
+        // The one login of the run did not pass: this case was not run, and says which case caused it.
+        if (e.blocked) return make({ status: "blocked", cause: e.blocked, message: e.message, data: all });
         return make({ status: "error", message: e.message, data: all });
       }
       if (c.type === "api" && !env.api) return make({ status: "error", data: all, message: `environment ${envName} has no api address` });
@@ -575,14 +625,15 @@ export async function run(opts = {}) {
       }
     }
 
-    // The saved UI sign-ins of the plan first: their ui_case runs once, so that the UI cases after it get its storage state.
+    // The saved UI sign-ins of the plan first: their ui_case runs once, so that the UI cases after it get its storage
+    // state, and the API cases of a shared sign-in its cookies.
     let stopped = null;
     try {
       for (const id of plan) {
         const c = byId.get(id);
-        if (c.type === "ui" && c.signed_in_as && c.login !== "fresh" && !lacking(id).length) await storageOf(c.signed_in_as, false);
+        if (c.signed_in_as && c.login !== "fresh" && (c.type === "ui" || shared.has(c.signed_in_as)) && !lacking(id).length) await storageOf(c.signed_in_as, false);
       }
-      for (const id of plan) await runStore(id);
+      for (const id of inOrder) await runStore(id);
     } catch (e) {
       stopped = String(e?.message ?? e);
       out(`Stopped: ${stopped}`);

@@ -100,6 +100,10 @@ After a run you see expected and actual values, and for a UI test also the page 
 
 ![A run with a failed UI test](screenshots/tests-runs.png)
 
+**Sign-ins** are for everything behind a login. You set one up once (a login request, an API key, or the login page itself) and add the cases that use it: they are listed under it. One sign-in is shared by as many cases as you add: a run signs in once, and all of them start from it, API and UI cases alike when the app keeps its session in a cookie.
+
+![Sign-ins: the cases of a sign-in listed under it, and its form](screenshots/tests-signins.png)
+
 **Secrets** keeps test passwords and keys in the Keychain. Your files hold only the name, and so does what agents are given. How safe that is, and what it can't prevent, is explained behind **How safe is a value?**
 
 ![Names of secrets, where they are used, and which one is missing](screenshots/tests-secrets.png)
@@ -285,7 +289,7 @@ Pick **Tests** in the **+** menu and press **Set up tests**. That adds a `tests/
 - **Passwords** don't belong in these files. Write a name such as `$CUSTOMER_PASSWORD` there, and set its value in **Tests**, **Secrets**. It is kept in the macOS Keychain, and agents are only given the name. An environment variable of that name works too.
 - **Protection:** an environment marked `run: never`, such as production, can't be run.
 
-Tests run on your computer, not on GitHub. Results stay there too, outside the project. There is no screen for sign-ins yet: edit `config.yaml`. The file format is in [the full guide](mods/workdeck-tests/README.md).
+Tests run on your computer, not on GitHub. Results stay there too, outside the project. Sign-ins have their own view; the other parts of `config.yaml` are edited as text. The file format is in [the full guide](mods/workdeck-tests/README.md).
 
 ### Let an agent do it
 

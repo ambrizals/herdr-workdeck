@@ -23,7 +23,8 @@ The views, remembered per space:
 - Overview (first): cases, passed, failed (blocked and error named), needs update; each feature with its bar and a run button; what needs attention; the last 12 runs.
 - Cases: the list, the editor of one case and its script, with the case's part marked.
 - Runs: earlier runs and one run (cases, "What happened" on one that did not pass, steps, checks, values, the output from its first error, what a failed UI case saw), following a run live; run again, run what did not pass, run with the same values, add made-up values to the list, remove old runs.
-- Startup (after Runs): what runs before the tests on the chosen environment, and the form of one step. See "Startup".
+- Sign-ins (after Runs): who the tests can be, with the cases of the chosen sign-in listed under it, and its form. See "Sign-ins".
+- Startup: what runs before the tests on the chosen environment, and the form of one step. See "Startup".
 
 A project with no case yet starts in Cases.
 
@@ -60,6 +61,30 @@ sh tests.sh why ORD-006 --json        # the same as JSON: kind, headline, senten
 Without an id, a run that did not begin or ended early is explained as a whole, and `--output` prints the whole run's output. Exit code 2 when there is no such run or case. `TESTS_COMMAND` (set by `tests.sh`) is how the hints name the command.
 
 Limits: a run whose runner is killed leaves no results for the cases it had done; it is kept as "ended early" with what the runner printed, and only secrets held in environment variables are hidden there (the Keychain is not read for it). The output of a UI case is made from Playwright's JSON report (steps, what the test printed, errors, the failed requests and console errors Tests records), not from a terminal recording.
+
+## Sign-ins
+
+For everything behind a login. A sign-in is written once in `tests/config.yaml`, and a case only says who it is signed in as (`signed_in_as`). **One sign-in is for as many cases as name it**: a run signs in once (`login: saved`, the default) and every one of those cases starts from it; a case with `login: fresh` signs in again by itself. When a sign-in has both a request and a login page case, a run that has both kinds of case signs in once for both: see "One sign-in for a run" below.
+
+The view:
+
+- **Who the tests can be**: each sign-in with its kind and how many cases use it, and "Nobody" with the cases that have none. "+ New sign-in" is in the top bar and under the list.
+- **The form**, in one of three kinds. *Request*: the request that signs in (method, path, body), what to take from the answer (`body.<name>`, `header.<name>`, `cookie.<name>`) and the headers sent with every API request (`{token}` is a value taken). *Header*: an API key or a token you already have; no request is made. *Test case*: the login page itself, a UI case that runs once per run before the others. "UI cases start from" adds such a case to a Request or Header sign-in, so UI cases can use it too.
+- **Its cases, under it**: the chosen sign-in shows the cases that sign in with it in the list, each with its id, title and API or UI; a case with a fresh login says "fresh". A press opens the case in Cases. After seven it says how many more; a press shows all. The cross on a row takes that case out (it signs in as nobody), and **Undo** puts it back as it was. **+ Add a case** opens the cases that do not use it yet, with a search: a press adds one at once, and the window stays for the next. A case that used another sign-in moves to this one, and its row says which ("now Admin"). A UI case can be added only when the sign-in has a login page case, and that case itself never. In a narrow tab, where the list and the form are not side by side, the cases are below the form.
+- **What goes in Git**: the lines as they will be written. A password is `$NAME`; its value is set in Secrets.
+- A sign-in that cases use keeps its name and cannot be deleted: choose other cases first. One that is only in `tests/config.local.yaml` is shown and changed in that file.
+
+Saving changes only the lines of that sign-in in `tests/config.yaml` (`signins-save.mjs`): comments, the environments and the other sign-ins stay byte for byte, the new text is read back, and a new problem in the project refuses the save. Adding or taking out a case saves that case the way Cases does.
+
+**One sign-in for a run.** A sign-in with a `request` and a `ui_case` would sign in twice in a run that has API and UI cases, once for each, and an app that keeps one session per user ends the first when the second starts. So when all of this holds, the saved API cases send the cookies that the login page case left, and no sign-in request is sent:
+
+- the sign-in has `request` and `ui_case`, and everything in `take` is a `cookie.<name>`;
+- the run has the login page case itself, or a UI case that signs in with it (`login: saved`);
+- the run has an API case that signs in with it (`login: saved`).
+
+The login page case then runs once, before the first case. The result of such an API case says `via: <the login page case>`. If that case does not pass, the API cases are `blocked` by it, as the UI cases are. A cookie that the page did not leave is an error that names it. Everything else is as before: a run with API cases only sends the request once, a `take` from the body or a header keeps request and page apart, and `login: fresh` always signs in by itself (an API case with its request, a UI case with the login page case), which in a one-session app ends the shared session. So in a run that shares a login, the cases with a fresh login of that sign-in run after the cases that share it (unless one of those needs it). A case whose own script logs in as that user, such as a test of the login request, gets `signed_in_as` with `login: fresh` for the same reason: that is how the run knows to keep it for the end.
+
+Not there yet: trying a sign-in from the view, keeping one between runs, cookies typed by hand, and signing in by hand in a browser.
 
 ## Secrets
 
@@ -210,6 +235,9 @@ On the space's page a part says which one is used. It is drawn only when the fol
 | `startup-model.js` | The logic of the view with nothing drawn: form and file, words of a state and a failure, the question |
 | `startup-view.js`, `startup-dialogs.js`, `startup-actions.js` | The Startup view and what it adds to Runs; its questions; what it does |
 | `startup-fixtures.mjs` | For the startup tests: a made-up project with tiny servers |
+| `signins-save.mjs` | The sign-ins with the cases that use each; writing one sign-in into `tests/config.yaml`; adding a case to one and taking it out |
+| `signin-model.js` | The logic of the Sign-ins view with nothing drawn: form and file, mistakes in words, the lines for Git, which cases can be added to a sign-in |
+| `signins-view.js`, `signins-dialogs.js`, `signins-actions.js` | The Sign-ins view; "Add a case" and the question before removing; what it does |
 | `fake-security.mjs` | A stand-in for `security`, for the tests |
 | `playwright.mjs` | Which Playwright and Chromium a project uses, and what would add either |
 | `add-window.js`, `add-model.js` | The window that adds Playwright or downloads Chromium |
@@ -298,6 +326,9 @@ Each reads one JSON object, given in quotes after the command or on standard inp
 | `remove` | `{ "file", "id", "seen" }` | `{ ok, sha, messages }` |
 | `new-feature` | `{ "file": "shop.yaml", "feature": "Shop: new", "next": { ...its first case... } }` | `{ ok, sha, messages }` (a file with no case is refused) |
 | `confirm` | `{ "id": "ORD-1" }` | `{ ok, fingerprint, kept }`: the fingerprint of the case as it is in the files now, kept in `confirmed.json` |
+| `sign-ins` | | `{ ok, seen, files, sign_ins, nobody }`: each sign-in with `name`, `edit` (as `tests/config.yaml` alone has it, `null` when only the local file has it), `shown` (what a run uses), `local`, `secrets` (names) and `cases` (`id`, `title`, `type`, `login`, `file`); `nobody`: the cases without one; `seen`: the sha of `tests/config.yaml`; `files`: the sha of each case file. Only what the files say: a secret is its `$NAME` |
+| `signin-save` | `{ "seen", "name": "customer", "was": "<its name until now, or omit for a new one>", "next": { request, body, take, send, ui_case } }`; `"next": null` removes it | `{ ok, sha, messages }`. A sign-in that cases use keeps its name and is not removed |
+| `signin-use` | `{ "name": "customer", "use": ["ORD-2", "ORD-3"], "drop": ["ORD-9"], "fresh": ["ORD-3"], "seen": { "<case file>": "<sha>" } }` | `{ ok, done, files, messages }`: the cases in `use` sign in as `name` from now on (those also in `fresh` with `login: fresh`), those in `drop` as nobody. Refused as a whole for an unknown case or a changed file; else the first case that cannot be saved stops it, and `done` says which were |
 
 A failed save answers `{ ok: false, reason, messages }`: `changed` (the file was edited since `seen`: load it again and choose), `invalid` (the text would not be read back as asked, or the project would get a new problem; the file is not touched), or `missing` (no such file or case). `messages` lists the reasons, and the comments that a change removed.
 

@@ -27,6 +27,7 @@ export const runsActions = {
     if (name === "runs") { this.runPage = "list"; }
     if (name === "secrets") cx.spawn(async (cx) => { await this.loadSecrets(cx); });
     else if (name === "startup") cx.spawn(async (cx) => { await this.loadStartup(cx); });
+    else if (name === "signins") cx.spawn(async (cx) => { await this.loadSignIns(cx); });
     else if (name !== "cases") cx.spawn(async (cx) => { await this.loadRuns(cx); });
     cx.notify();
   },
