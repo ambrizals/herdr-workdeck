@@ -5,8 +5,8 @@ import { spot, underBar, underBox } from "./menu-place.js";
 const origin = { x: 300, y: 50 }, size = { width: 1000, height: 600 };
 
 test("under a control, in the tab's own px", () => {
-  assert.deepEqual(underBox({ x: 400, y: 150, width: 120, height: 28 }, origin), { x: 100, y: 132, right: 220, above: 96 });
-  assert.deepEqual(underBox({ x: 450, y: 200, width: 150, height: 30 }, origin, 1.5), { x: 100, y: 124, right: 200, above: 96 });
+  assert.deepEqual(underBox({ x: 400, y: 150, width: 120, height: 28 }, origin), { x: 100, y: 130, right: 220, above: 98 });
+  assert.deepEqual(underBox({ x: 450, y: 200, width: 150, height: 30 }, origin, 1.5), { x: 100, y: 122, right: 200, above: 98 });
 });
 
 test("no bounds or no origin: not known", () => {
@@ -16,7 +16,8 @@ test("no bounds or no origin: not known", () => {
 });
 
 test("under a button of the top bar", () => {
-  assert.deepEqual(underBar(900, 80, origin), { x: 600, y: 4, right: 680 });
+  assert.deepEqual(underBar(900, 80, origin), { x: 600, y: 1, right: 680, flush: true });
+  assert.deepEqual(spot(underBar(900, 80, origin), 320, 100, size), { left: 600, top: 1 });
   assert.equal(underBar(NaN, 80, origin), null);
   assert.equal(underBar(900, 80, null), null);
 });

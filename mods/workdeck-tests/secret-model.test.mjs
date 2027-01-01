@@ -69,3 +69,15 @@ test("words", () => {
   assert.equal(day(null), "—");
   assert.deepEqual(runAsked(["--env", "staging", "--case", "A,B", "--skip-missing"]), { env: "staging", ids: ["A", "B"], feature: null, skip: true });
 });
+
+test("the table leaves room for a row's buttons, and is never narrower than it can be read", async () => {
+  const { tableWidths, TABLE_LEAST } = await import("./secret-model.js");
+  for (const width of [720, 800, 860, 900, 1000, 1400]) {
+    const { wide, cols } = tableWidths(width);
+    assert.equal(wide, Math.max(width, TABLE_LEAST));
+    assert.ok(cols.name + cols.used + cols.from + cols.on + 170 + 78 <= wide, `fits at ${width}`);
+    assert.ok(cols.name >= 150, `a name can be read at ${width}`);
+  }
+  assert.equal(tableWidths(730).wide, 760); // a tab narrower than that scrolls sideways
+  assert.equal(tableWidths(1200).wide, 1200);
+});
