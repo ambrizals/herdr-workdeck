@@ -17,6 +17,7 @@
 | `context.mjs` | How full each terminal's agent context is: `node context.mjs [--state <file>] t8 t1r …` prints { t8: { agent, used, max, model, compacts } }. A terminal without a session is left out |
 | `drag.js` | Dual-engine cross-surface drag (Workspace / Tab / Pane) + edge auto-scroll |
 | `place.js` | Where a pane's buttons go |
+| `under.js` | Where a menu goes that a button opens: under the button and in line with it, inside the window. The same file is in each mod that opens such a menu |
 
 Tests: `node --test mods/workdeck-pane-controls/*.test.*js` from the top of the repository.
 

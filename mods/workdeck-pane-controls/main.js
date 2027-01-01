@@ -6,7 +6,8 @@
 
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { panes, props, run, shared, setShared, theme, layout, terminals, spaces, openOverlay, appHome, readTextFile, exec } from "herdr";
+import { panes, props, run, shared, setShared, settings, theme, layout, terminals, spaces, openOverlay, appHome, readTextFile, exec } from "herdr";
+import { under } from "./under.js";
 import * as herdrAll from "herdr";
 import { GAP, riseOf, loneRise } from "./place.js";
 import {
@@ -99,7 +100,7 @@ export default class Pane extends View {
       .text_color(t.foreground)
       .hover((s) => s.bg(t.hover).text_color(t.foreground))
       .when(Boolean(tip), (el) => el.tooltip(tip))
-      .on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); cancelModDrag(herdrAll, cx); })
+      .on_mouse_down("left", (e, cx) => { this.pressed = e.bounds ?? null; cx.stop_propagation(); cancelModDrag(herdrAll, cx); })
       .on_click((_e, cx) => {
         cx.stop_propagation();
         action();
@@ -107,8 +108,9 @@ export default class Pane extends View {
       .child(svg(`mods/workdeck-pane-controls/${iconName}.svg`).size(13));
   }
 
-  menu(tab, target) {
-    openOverlay({ mod: "workdeck-menu", kind: "popup", width: 228, height: 320, props: { tab, target } });
+  // `box`: the button that opens it, and the menu goes under that (under.js). A right-click has none: at the pointer.
+  menu(tab, target, box = null) {
+    openOverlay({ mod: "workdeck-menu", kind: "popup", width: 228, height: 320, ...under(box, 228, { zoom: settings()?.zoom ?? 1 }), props: { tab, target } });
   }
 
   // A subagent shown in this window (workdeck-agents/view.js), and the way back to the agent itself.
@@ -278,7 +280,7 @@ export default class Pane extends View {
       .when(!targeted && st === "done", (el) => el.child(div().size(7).flex_none().rounded(4).bg(t.done)))
       .when(!targeted, (el) => el
         .when(this.has.menu && (Boolean(p.terminal) || hasNativeMove), (el) => el.child(this.button(t, `ph-m-${pane}`, "move-space",
-          () => this.menu("move-space", { kind: "pane", ...target, space: spaceOfTab(p.tab) }), "Move to another workspace")))
+          () => this.menu("move-space", { kind: "pane", ...target, space: spaceOfTab(p.tab) }, this.pressed), "Move to another workspace")))
         .child(this.button(t, `ph-r-${pane}`, "split-right", () => run("pane.split", { direction: "right", pane }), "Split right"))
         .child(this.button(t, `ph-d-${pane}`, "split-down", () => run("pane.split", { direction: "down", pane }), "Split down"))
         .child(this.button(t, `ph-z-${pane}`, p.zoomed ? "unzoom" : "zoom", () => run("pane.zoom", { pane }), p.zoomed ? "Restore window" : "Zoom window"))

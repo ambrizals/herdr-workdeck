@@ -22,6 +22,7 @@ import { keep, bringBack } from "./keep.js";
 import { View, div, svg, PathBuilder } from "gpui-kit";
 import { v_flex, h_flex, TextareaState, Textarea, InputState, ScrollHandle, Scrollbar, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
 import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, props, openOverlay, nextCommand, run, shared, setShared, layout, checking, keys, window as app } from "herdr";
+import { fresh, under } from "./under.js";
 import Menu, { any, height } from "./menu.js";
 import Naming from "./naming.js";
 import BranchPicker, { missingUpstreamBadge } from "./review-base.js";
@@ -955,6 +956,7 @@ class GitPanel extends View {
   // Opens the picker. It waits for the lists only while an installed program has given none yet;
   // else it shows the last ones, and newer ones are there the next time.
   chooseWriter(cx) {
+    this.writerBox = fresh(this.pressed); // null after a right-click: at the pointer
     const lacking = [...this.writerTools ?? []].some((tool) => !this.models[tool]);
     if (!(Date.now() - this.askedAt < ASK_AGAIN)) this.askModels(cx);
     if (this.askingModels && lacking) this.picking = true;
@@ -963,7 +965,7 @@ class GitPanel extends View {
 
   showWriters() {
     const chosen = this.chosenWriter, tools = this.writerCheckError ? null : this.writerTools ?? null;
-    this.menu({ kind: "writer", groups: write.choices(tools, this.models, chosen), writer: chosen?.id });
+    this.menu({ kind: "writer", groups: write.choices(tools, this.models, chosen), writer: chosen?.id }, false, this.writerBox ?? null);
   }
 
   writerProblem(who) {
@@ -1273,9 +1275,14 @@ class GitPanel extends View {
   // click of a double-click would land on it, on Apply at worst.
   settled() { return Date.now() - (this.shifted ?? 0) > 500; }
 
+  // What a button or a dropdown says when it is pressed: where it is, for the menu it opens (under.js).
+  pressAt(e) { this.pressed = { box: e?.bounds ?? null, at: Date.now() }; }
+
   // `refocus`: opened with M, so the list takes the keyboard back after it (close()). It opens at the
-  // pointer then too: Herdr tells a mod where a row is only with an event of the mouse.
-  menu(m, refocus = false) {
+  // pointer then too: Herdr tells a mod where a row is only with an event of the mouse. A menu that a
+  // button opens goes under that button (`box`, or the press just before); a right-click's at the pointer.
+  menu(m, refocus = false, box = refocus ? null : fresh(this.pressed)) {
+    this.pressed = null;
     const all = { ...this.about(), tab: focused()?.tab, ...m, refocus };
     // The keyboard is only lent: it comes back to the row it was on (takeKeys()).
     if (refocus) this.gaveKeys = false;
@@ -1283,7 +1290,8 @@ class GitPanel extends View {
       const { staged, unstaged } = this.status;
       all.untrackedOnly = !staged.length && unstaged.every((file) => Boolean(file.untracked));
     }
-    if (this.root && any(all)) openOverlay({ mod: MOD, kind: "popup", width: m.kind === "repos" ? 381 : 268, height: height(all), props: { menu: all } });
+    const width = m.kind === "repos" ? 381 : 268;
+    if (this.root && any(all)) openOverlay({ mod: MOD, kind: "popup", width, height: height(all), ...under(box, width, { zoom: settings()?.zoom ?? 1 }), props: { menu: all } });
   }
 
   // What the menu of a commit offers to switch to: { name, checkedOut } for a local branch, and
@@ -1521,7 +1529,7 @@ class GitPanel extends View {
   // row of a list. While a request runs, none of them takes a click and none looks disabled.
   button(t, id, icon, tip, act, o = {}) {
     const run = (cx) => { if (this.settled()) act(cx); };
-    const own = { tip, name: o.name, off: o.off, spin: o.spin, place: o.place, still: Boolean(this.busy) };
+    const own = { tip, name: o.name, off: o.off, spin: o.spin, place: o.place, still: Boolean(this.busy), press: (_cx, e) => this.pressAt(e) };
     return o.label ? C.tool(t, id, o.label, run, { ...own, icon }) : C.icon(t, id, icon, tip, run, own);
   }
 
@@ -1540,7 +1548,7 @@ class GitPanel extends View {
     return v_flex().flex_none().when(!bare, (e) => e.border_b(1).border_color(t.border))
       .child(h_flex().id("git-head").h(bare ? 38 : 46).pl(12).pr(10).gap(5).items_center()
         .on_mouse_down("right", () => this.menu({ kind: "repo", name }))
-        .when(many, (e) => e.child(C.dropdown(t, "git-repo", name, () => this.menu({ kind: "repos", repos, base: survey.base, states }), { tip: `${repos.length} repositories here: choose which one to show` }).h(28)))
+        .when(many, (e) => e.child(C.dropdown(t, "git-repo", name, () => this.menu({ kind: "repos", repos, base: survey.base, states }), { tip: `${repos.length} repositories here: choose which one to show`, press: (_cx, e) => this.pressAt(e) }).h(28)))
         .when(!this.root, (e) => e.child(div().font_semibold().child("Git")))
         .when(Boolean(this.root), (e) => e
           .child(C.dropdown(t, "git-branch-picker-button", branch, () => this.branches(), { icon: CHROME("git-branch"), tip: `Switch branch in ${name}…` }).h(28).px(10).rounded(8).text_size(12.5).font_medium())

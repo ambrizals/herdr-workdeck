@@ -460,7 +460,7 @@ export default class Agents extends View {
   newTab(t, id) {
     return div().id(id).size(22).flex_none().flex().items_center().justify_center().rounded(5).text_color(t.muted).tooltip("New tab")
       .hover((s) => s.bg(t.hover).text_color(t.foreground))
-      .on_mouse_down("left", (e, cx) => { this.plusAt = e; cancelModDrag(herdrAll, cx); })
+      .on_mouse_down("left", (e, cx) => { this.plusAt = e.bounds ? { position: { x: e.bounds.x, y: e.bounds.y + e.bounds.height + 4 } } : e; cancelModDrag(herdrAll, cx); }) // under the button, not at the pointer
       .on_click(() => { this.lastSelfActionAt = Date.now(); openBeside({ mod: "workdeck-new-menu", kind: "popup", width: 240, height: 512 }, this.plusAt); })
       .child(svg("mods/workspace-chrome/plus.svg").size(14));
   }

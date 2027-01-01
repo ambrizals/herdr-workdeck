@@ -11,6 +11,7 @@ import { editorView, footerView, messagesView } from "./editor-view.js";
 import { scriptView } from "./script-view.js";
 import { askNeed, askNew, askRemove, askLeave, askRun, drawDialog } from "./dialogs.js";
 import { Fields, button, menu, notice } from "./ui.js";
+import { underBar, underBox } from "./menu-place.js";
 import { runsList, runPage } from "./runs-view.js";
 import { overview } from "./overview-view.js";
 import { runsActions } from "./runs-actions.js";
@@ -74,7 +75,7 @@ export default class Tests extends View {
       for (;;) {
         const [what, key, act, ...rest] = String(await nextCommand()).split(":");
         if (key !== this.space) continue;
-        if (what === "top") this.fromBar(act, cx);
+        if (what === "top") this.fromBar(act, cx, rest);
         else if (what === "do" && act === "press") {
           const hit = this.hits.get(rest.join(":"));
           if (hit) hit(cx); else console.log(`workdeck-tests: nothing to press called ${rest.join(":")}; there is: ${[...this.hits.keys()].join(" ")}`);
@@ -302,7 +303,8 @@ export default class Tests extends View {
 
   openMenu(event, items, cx, width = 220) {
     const zoom = settings().zoom || 1, from = this.origin ?? { x: 0, y: 0 };
-    const at = event.at ?? (event.position ? { x: (event.position.x - from.x) / zoom, y: (event.position.y - from.y) / zoom } : null);
+    // Under the control that was pressed (its `bounds`, or `box` for a button's click). Without one: at the pointer.
+    const at = underBox(event.bounds ?? event.box, this.origin, zoom) ?? event.at ?? (event.position ? { x: (event.position.x - from.x) / zoom, y: (event.position.y - from.y) / zoom } : null);
     this.menu = { at, items, width };
     cx.notify();
   }
@@ -401,9 +403,11 @@ export default class Tests extends View {
     return allowed(this.env) ?? allowed("local") ?? list.find((e) => e.allowed) ?? list[0] ?? null;
   }
 
-  fromBar(what, cx) {
+  // `where`: the x and the width of the top bar's button, in the window's px, when the bar knows them.
+  fromBar(what, cx, where = []) {
     if (!this.data || this.data.empty) return;
-    if (what === "env") return this.envMenu(cx);
+    const under = where.length > 1 ? underBar(Number(where[0]), Number(where[1]), this.origin, settings().zoom || 1) : null;
+    if (what === "env") return this.envMenu(cx, under);
     if (what === "stop") return this.stopRun(cx);
     if (what.startsWith("view-")) return this.setView(what.slice(5), cx);
     if (what === "all-runs") return this.setView("runs", cx);
@@ -413,7 +417,7 @@ export default class Tests extends View {
     if (what === "new-secret") return this.newSecret(cx);
     if (what === "new-signin") return this.newSign(cx);
     if (what === "stop-all") return this.stopSteps(null, cx);
-    if (what === "views") return this.viewsMenu(cx);
+    if (what === "views") return this.viewsMenu(cx, under);
     if (what !== "run-case" && what !== "run-feature") return;
     if (this.view !== "cases") return;
     const d = this.draft, env = this.environment();
@@ -432,14 +436,14 @@ export default class Tests extends View {
   }
 
   /** The views as a menu, for a narrow top bar. */
-  viewsMenu(cx) {
+  viewsMenu(cx, under = null) {
     const n = this.unset().length;
-    this.menu = { at: { x: 6, y: 4 }, width: 180, items: [["overview", "Overview"], ["cases", "Cases"], ["runs", "Runs"], ["signins", "Sign-ins"], ["startup", "Startup"], ["secrets", "Secrets"]]
+    this.menu = { at: under ?? { x: 6, y: 4 }, width: 180, items: [["overview", "Overview"], ["cases", "Cases"], ["runs", "Runs"], ["signins", "Sign-ins"], ["startup", "Startup"], ["secrets", "Secrets"]]
       .map(([key, label]) => ({ label, hint: key === "secrets" && n ? String(n) : "", checked: this.view === key, run: (cx) => this.setView(key, cx) })) };
     cx.notify();
   }
 
-  envMenu(cx) {
+  envMenu(cx, under = null) {
     if (this.menu?.env) { this.menu = null; return cx.notify(); }
     const chosen = this.environment()?.name;
     const items = this.data.environments.map((e) => ({
@@ -447,7 +451,7 @@ export default class Tests extends View {
       sub: [`UI ${e.ui ?? "-"}`, `API ${e.api ?? "-"}`, ...Object.entries(e.apis).map(([n, a]) => `${n} ${a}`), ...(e.allowed ? [] : [e.why])].join("\n"),
       run: (cx) => { this.env = e.name; this.store("env", e.name); if (this.view === "startup") { this.stepDraft = null; this.loadStartup(cx); } cx.notify(); },
     }));
-    this.menu = { env: true, at: null, items, width: 320 };
+    this.menu = { env: true, at: under, items, width: 320 };
     cx.notify();
   }
 

@@ -20,6 +20,7 @@
 | `closed.js` | The rules of History without app imports: joining, filtering, days, folding an agent's work into lines |
 | `drag.js` | Dual-engine cross-surface drag (Workspace / Tab / Pane) + edge auto-scroll |
 | `facts.js` | The rules of the Git row without app imports: what `git` and `gh` print, the words, and the list of branches |
+| `under.js` | Where a menu goes that a button opens: under the button and in line with it, inside the window. The same file is in each mod that opens such a menu |
 | `facts-view.js` | Reads and draws the Git row, and the menu that switches the branch |
 | `playwright-part.js` | The Playwright box of that row: only in a space with Tests set up and UI cases |
 | `page.js` | What a space's page shows, worked out from Herdr's lists |

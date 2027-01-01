@@ -3,10 +3,11 @@
 // own above it (this mod, props { sideHead }, the layout's "side-head"), and while it is closed each header has its button.
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { closeOverlay, layout, openOverlay, panes, props, run, setShared, theme } from "herdr";
+import { closeOverlay, layout, openOverlay, panes, props, run, setShared, settings, theme } from "herdr";
 import * as herdrAll from "herdr";
 import { MENU, menuHeight, menuRows } from "./usage-logic.js";
 import { widthOf } from "./side-tabs.js";
+import { under } from "./under.js";
 import { waiting } from "./asks-watch.js";
 
 export const find = (n, id) => !n ? null : n.id === id ? n : (n.children ?? []).reduce((hit, c) => hit ?? find(c, id), null);
@@ -35,8 +36,9 @@ export function paneTools(view, t, p) {
     press(small(t, `pane-menu-${p.pane}`, "Window tools"), (e) => {
       const space = view.spaceOf?.(p) ?? null, canMove = Boolean(view.has.menu && p.terminal);
       const height = menuHeight(menuRows({ canMove }));
-      const at = e?.position ? { at: { x: Math.max(8, e.position.x - MENU.width + 12), y: e.position.y + 12 } } : {};
-      openOverlay({ mod: "workdeck-topbar", kind: "popup", width: MENU.width, height, ...at, props: { paneMenu: true, pane: p.pane, canMove, space } });
+      // Under the button, whichever part of it was pressed. "Move to another workspace" opens its list in the same place.
+      const at = under(e?.bounds, MENU.width, { height, zoom: settings()?.zoom ?? 1 });
+      openOverlay({ mod: "workdeck-topbar", kind: "popup", width: MENU.width, height, ...at, props: { paneMenu: true, pane: p.pane, canMove, space, from: at.at ?? null } });
     }).child(svg("mods/workdeck-topbar/more.svg").size(14).flex_none().text_color(t.muted)),
     press(small(t, `pane-close-${p.pane}`, "Close window"), () => run("pane.close", { pane: p.pane }))
       .child(svg("mods/workdeck-pane-controls/close.svg").size(14).flex_none().text_color(t.muted)),
@@ -50,10 +52,10 @@ export function initPaneMenu(view, cx) {
 }
 
 function choose(row) {
-  const { pane, space, overlay } = props(), p = panes().find((x) => x.pane === pane);
+  const { pane, space, overlay, from } = props(), p = panes().find((x) => x.pane === pane);
   closeOverlay(overlay);
   if (!p || !row) return;
-  if (row.id === "move") openOverlay({ mod: "workdeck-menu", kind: "popup", width: 228, height: 320, props: { tab: "move-space", target: { kind: "pane", pane, terminal: p.terminal, space } } });
+  if (row.id === "move") openOverlay({ mod: "workdeck-menu", kind: "popup", width: 228, height: 320, ...(from ? { at: from } : {}), props: { tab: "move-space", target: { kind: "pane", pane, terminal: p.terminal, space } } });
   else if (row.id === "right" || row.id === "down") run("pane.split", { direction: row.id, pane });
   else if (row.id === "zoom") run("pane.zoom", { pane });
 }

@@ -233,6 +233,7 @@ On the space's page a part says which one is used. It is drawn only when the fol
 | `startup-cli.mjs`, `startup-find.mjs`, `startup-save.mjs` | The `startup` commands; commands found in a project; writing the steps into `tests/config.yaml` |
 | `startup-allow.mjs` | The only way to allow a command: one request from the tab |
 | `startup-model.js` | The logic of the view with nothing drawn: form and file, words of a state and a failure, the question |
+| `menu-place.js` | Where a menu of the tab stands: under the control that opens it and in line with it, inside the tab |
 | `startup-view.js`, `startup-dialogs.js`, `startup-actions.js` | The Startup view and what it adds to Runs; its questions; what it does |
 | `startup-fixtures.mjs` | For the startup tests: a made-up project with tiny servers |
 | `signins-save.mjs` | The sign-ins with the cases that use each; writing one sign-in into `tests/config.yaml`; adding a case to one and taking it out |

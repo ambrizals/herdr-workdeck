@@ -113,7 +113,7 @@ export function drawBar(bar, t, page, d) {
   }
   const press = (what) => call({ do: "press", page: page.url, what }).catch((e) => say("The drawing didn't answer", `${e?.message ?? e}. Reload the tab.`));
   if (d.file && bar.drawLook !== look()) { bar.drawLook = look(); call({ do: "press", page: page.url, what: look() }).catch(() => { bar.drawLook = null; }); }
-  const menu = (kind, height) => () => openOverlay({ mod: "workdeck-draw", kind: "popup", width: 236, height, props: { menu: kind, file: d.file, page: page.url } });
+  const menu = (kind, height) => () => openOverlay({ mod: "workdeck-draw", kind: "popup", width: 236, height, ...bar.menuAt(236, height), props: { menu: kind, file: d.file, page: page.url } });
   const near = agentsNear();
   const icon = (n) => svg(own(n)).size(14);
   return h_flex().id("draw-bar").flex_1().min_w(0).h_full().gap(8).items_center()

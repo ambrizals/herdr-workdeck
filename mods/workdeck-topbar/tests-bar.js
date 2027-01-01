@@ -23,8 +23,11 @@ export function openTests() {
 export function testsBar(bar, t, d) {
   const ink = t.foreground.slice(0, 7);
   const room = bar.room();
-  const press = (el, what) => el.cursor_pointer().on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); cancelModDrag(herdrAll, cx); })
-    .on_click((_e, cx) => { cx.stop_propagation(); if (!recentlyDragged()) run(`workdeck-tests.top:${d.key}:${what}`); });
+  // The press says where the button is: the tab draws the menu of Environment and of the views under it.
+  let box = null;
+  const where = () => (box && Number.isFinite(box.x) && Number.isFinite(box.width) ? `:${Math.round(box.x)}:${Math.round(box.width)}` : "");
+  const press = (el, what) => el.cursor_pointer().on_mouse_down("left", (e, cx) => { box = e.bounds ?? null; bar.testsBox = box; cx.stop_propagation(); cancelModDrag(herdrAll, cx); })
+    .on_click((_e, cx) => { cx.stop_propagation(); box = bar.testsBox ?? box; if (!recentlyDragged()) run(`workdeck-tests.top:${d.key}:${what}${what === "env" || what === "views" ? where() : ""}`); });
   const button = (id, label, what, tip, primary, off) => {
     const e = h_flex().id(id).h(27).px(11).flex_none().items_center().rounded(7).text_size(11.5).font_medium().tooltip(tip)
       .bg(off ? ink + "0a" : primary ? t.accent : ink + "14").text_color(off ? t.dim : primary ? t.accent_foreground : t.foreground).child(label);
