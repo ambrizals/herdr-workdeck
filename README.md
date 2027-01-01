@@ -38,7 +38,7 @@ The bar beside the title shows how full the agent's context is, what is left and
 
 ### Split windows
 
-Split a tab, and each terminal gets its own title, usage bar and **…** menu (split, zoom, close). The right sidebar stays, with its tabs above it.
+Split a tab, and each terminal gets its own title, usage bar **…** menu (split, zoom) and Close button. The right sidebar stays, with its tabs above it.
 
 ![Three agents in one tab, with the Git panel](screenshots/split.png)
 

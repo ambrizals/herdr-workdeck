@@ -195,14 +195,13 @@ export function step(s, e) {
 export function folds({ panes = [], header = false, spacePage = false, buttons = false, sidebar = true } = {}) {
   return header && !spacePage && !buttons && sidebar && panes.length > 1 && panes.every((p) => p.terminal && !p.mod && !p.zoomed);
 }
-/** The menu's rows, the window's tools in the top bar's order. The right sidebar is not in it: it stays on screen. */
+/** The menu's rows, the window's tools in the top bar's order. The right sidebar and Close are not in it: they stay on screen. */
 export function menuRows({ zoomed = false, canMove = false } = {}) {
   return [
     ...(canMove ? [{ id: "move", label: "Move to another workspace", icon: "mods/workdeck-pane-controls/move-space.svg" }] : []),
     { id: "right", label: "Split right", icon: "mods/workdeck-pane-controls/split-right.svg" },
     { id: "down", label: "Split down", icon: "mods/workdeck-pane-controls/split-down.svg" },
     { id: "zoom", label: zoomed ? "Restore window" : "Zoom window", icon: `mods/workdeck-pane-controls/${zoomed ? "unzoom" : "zoom"}.svg` },
-    { id: "close", label: "Close window", icon: "mods/workdeck-pane-controls/close.svg" },
   ];
 }
 export const MENU = { width: 236, row: 30, pad: 5 };

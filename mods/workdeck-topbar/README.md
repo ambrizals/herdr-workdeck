@@ -36,7 +36,7 @@
 | `usage-control.js` | When the popup is open: one per bar. Reads macOS's Reduce motion |
 | `usage-popup.js` | The popup of subagents that rolls down under the bar |
 | `usage-pane.js` | In a split, each window's own header with its title and usage bar |
-| `split-menu.js` | In a split, a window's "…" menu, and the strip with the right panel's tabs |
+| `split-menu.js` | In a split, a window's "…" menu and Close button, and the strip with the right panel's tabs |
 | `modules.js` | The parts someone turned off in Setup check (shared "modules.off"): they are left out here, and say so when asked for |
 | `node.sh` | Runs node wherever it is installed: an app started from the Dock doesn't have the terminal's PATH |
 | `pins.js` | A copy of workdeck-agents/pins.js (a mod can't import another's files): change them together |

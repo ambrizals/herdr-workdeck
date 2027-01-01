@@ -1,5 +1,5 @@
 // In a split the top bar is folded to nothing (usage-logic.js `folds`). Its window tools go into a menu in each window's
-// header (this mod again, props { paneMenu, pane }). The right sidebar stays on screen: its tabs get a strip of their
+// header, with Close beside it (this mod again, props { paneMenu, pane }). The right sidebar stays on screen: its tabs get a strip of their
 // own above it (this mod, props { sideHead }, the layout's "side-head"), and while it is closed each header has its button.
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
@@ -26,7 +26,7 @@ function toggleSidebar() {
   run(panel?.hidden ? "layout.show" : "layout.hide", { id: "panel" });
 }
 
-/** The end of a window header's title row: the sidebar's button while it is closed, and the "..." menu. */
+/** The end of a window header's title row: the sidebar's button while it is closed, the "..." menu, and Close. */
 export function paneTools(view, t, p) {
   const panel = find(layout(), "panel"), waits = waiting().length;
   return [
@@ -38,6 +38,8 @@ export function paneTools(view, t, p) {
       const at = e?.position ? { at: { x: Math.max(8, e.position.x - MENU.width + 12), y: e.position.y + 12 } } : {};
       openOverlay({ mod: "workdeck-topbar", kind: "popup", width: MENU.width, height, ...at, props: { paneMenu: true, pane: p.pane, canMove, space } });
     }).child(svg("mods/workdeck-topbar/more.svg").size(14).flex_none().text_color(t.muted)),
+    press(small(t, `pane-close-${p.pane}`, "Close window"), () => run("pane.close", { pane: p.pane }))
+      .child(svg("mods/workdeck-pane-controls/close.svg").size(14).flex_none().text_color(t.muted)),
   ];
 }
 
@@ -54,7 +56,6 @@ function choose(row) {
   if (row.id === "move") openOverlay({ mod: "workdeck-menu", kind: "popup", width: 228, height: 320, props: { tab: "move-space", target: { kind: "pane", pane, terminal: p.terminal, space } } });
   else if (row.id === "right" || row.id === "down") run("pane.split", { direction: row.id, pane });
   else if (row.id === "zoom") run("pane.zoom", { pane });
-  else if (row.id === "close") run("pane.close", { pane });
 }
 
 export function renderPaneMenu(view, cx) {

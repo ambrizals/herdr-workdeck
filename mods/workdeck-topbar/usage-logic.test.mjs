@@ -138,7 +138,7 @@ test("only a split of plain terminals folds the top bar", () => {
   for (const off of [{ header: false }, { spacePage: true }, { buttons: true }, { sidebar: false }]) assert.equal(folds({ ...at, ...off }), false);
 });
 test("the split window's menu has the window's tools", () => {
-  assert.deepEqual(menuRows().map((x) => x.id), ["right", "down", "zoom", "close"]);
-  assert.deepEqual(menuRows({ canMove: true, zoomed: true }).map((x) => x.label), ["Move to another workspace", "Split right", "Split down", "Restore window", "Close window"]);
-  assert.equal(menuHeight(menuRows()), 2 + 2 * MENU.pad + 4 * MENU.row);
+  assert.deepEqual(menuRows().map((x) => x.id), ["right", "down", "zoom"]);
+  assert.deepEqual(menuRows({ canMove: true, zoomed: true }).map((x) => x.label), ["Move to another workspace", "Split right", "Split down", "Restore window"]);
+  assert.equal(menuHeight(menuRows()), 2 + 2 * MENU.pad + 3 * MENU.row);
 });
