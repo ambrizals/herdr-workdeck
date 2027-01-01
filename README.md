@@ -8,6 +8,8 @@ A [Herdr](https://herdr.dev) layout for running several coding agents (Claude Co
 
 *Sample projects and balances.*
 
+**[Watch the demo video](https://youtu.be/BWgkCG-6Hpo)**: three agents work on a made-up shop. They draw a design, a sketch and a data model with Workdeck's tools, build a checkout, and the Tests tab finds a bug and confirms the fix.
+
 ## Screenshots
 
 All with made-up data.
